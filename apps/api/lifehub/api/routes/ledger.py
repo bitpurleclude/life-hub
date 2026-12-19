@@ -1,0 +1,529 @@
+# -*- coding: utf-8 -*-
+"""收支接口：总览、全景、月度、明细、待确认、划转、导入、规则。
+
+真实模式下账本并入之前，除了这里标注的以外全部返回 501（见 deps.ledger）。
+"""
+from __future__ import annotations
+
+import re
+from calendar import monthrange
+from datetime import date, timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, UploadFile
+
+from lifehub.api import deps
+from lifehub.api.common import ApiError, ledger_not_connected, not_found, q
+from lifehub.api.ledger_manager import FileExistsConflictError, InvalidUploadError
+from lifehub.api.schemas import (
+    BillStatementOut, CalendarDayOut, CalendarMonthOut, CalendarOut, CalendarQuery, CategoryListOut, CategoryOut, DayOut,
+    DayQuery, GroupOut, ImportHistoryOut, ImportRunOut, ImportsOut, InboxFileOut, LedgerOverviewOut, MailSyncRunOut,
+    MailSyncStateOut, MonthGroupOut, MonthOut, PanoramaOut, PanoramaQuery, PendingOut, ReconFindingOut, ReconOut,
+    ReportFileOut, RuleCreate, RuleListOut, RuleOut, RulePatch, StatementActionOut, StatementsOut, StatementSyncResultOut,
+    StoredFilesOut, TotalsOut, TransactionListOut, TransactionOut, TransactionPatch, TransactionQuery, TransfersOut,
+)
+from lifehub.core.finance import mom_ratio, round_fen, savings_rate
+from lifehub.ledger import EFF_DIRECTION, PLATFORM_LABELS, PENDING_SQL, SCOPE_LABELS, Ledger
+from lifehub.ledger_demo import build_demo_panorama, demo_panorama_day
+from lifehub.settings import Settings
+from lifehub.statement_sync import StatementSyncError, StatementSyncRunner
+
+router = APIRouter(prefix="/ledger", tags=["ledger"])
+CAPABILITIES_DEMO = {"excel_report": True, "review_pack": True, "render_pdf": False, "ai_review_apply": False}
+CAPABILITIES_REAL = {"excel_report": False, "review_pack": False, "render_pdf": False, "ai_review_apply": False}
+CAPABILITIES = CAPABILITIES_DEMO
+
+
+def _tx(led: Ledger, tx_id: int) -> dict:
+    row = led.get(tx_id)
+    if row is None:
+        raise not_found(f"交易 #{tx_id}")
+    return TransactionOut(**row)
+
+
+def _group(rows: list[dict], label_of: dict | None = None) -> list[GroupOut]:
+    total = sum(r["amt"] for r in rows) or 1.0
+    label_of = label_of or {}
+    return [GroupOut(key=r["k"] or "未分类", label=label_of.get(r["k"], r["k"] or "未分类"), count=r["n"],
+                     amount_yuan=round_fen(r["amt"]), ratio=r["amt"] / total) for r in rows]
+
+
+def _month(day: str) -> str:
+    return day[:7]
+
+
+def _month_groups(led: Ledger, col: str, labels: dict, like: str, prev_month: str, spend: float) -> list[MonthGroupOut]:
+    """本月的分组，带 上月同组金额 与 环比。"""
+    prev_rows = {r["k"]: r["amt"] for r in led.by(col, "AND t.tx_time LIKE ?", (f"{prev_month}-%",))}
+    out = []
+    for r in led.by(col, "AND t.tx_time LIKE ?", (like,)):
+        key = r["k"] or "未分类"
+        p = prev_rows.get(r["k"])
+        out.append(MonthGroupOut(key=key, label=labels.get(r["k"], key), count=r["n"], amount_yuan=round_fen(r["amt"]),
+                                 ratio=r["amt"] / spend if spend else 0,
+                                 prev_amount_yuan=None if p is None else round_fen(p),
+                                 mom_ratio=mom_ratio(r["amt"], p)))
+    return out
+
+
+def _prev_month(month: str) -> str:
+    y, m = int(month[:4]), int(month[5:7])
+    return f"{y - 1}-12" if m == 1 else f"{y}-{m - 1:02d}"
+
+
+# ================================================================ 读
+@router.get("/overview", response_model=LedgerOverviewOut, summary="总览：核心数字、分类汇总、逐月收支")
+def overview(led: Ledger = Depends(deps.ledger)):
+    months = led.months()
+    totals = led.totals()
+    bank = led.q("SELECT balance FROM transactions WHERE platform='bank' AND balance IS NOT NULL ORDER BY tx_time, id")
+    spend = float(totals["spend"])
+    income = float(totals["income"])
+    return LedgerOverviewOut(
+        from_month=months[0] if months else None, to_month=months[-1] if months else None,
+        totals=TotalsOut(
+            spend_yuan=round_fen(spend),
+            income_yuan=round_fen(income),
+            net_yuan=round_fen(income - spend),
+            savings_rate=savings_rate(income, spend),
+            transfer_out_yuan=round_fen(totals["transfer_out"]),
+            transfer_in_yuan=round_fen(totals["transfer_in"]),
+            balance_opening_yuan=bank[0]["balance"] if bank else None,
+            balance_closing_yuan=bank[-1]["balance"] if bank else None,
+        ),
+        by_platform=_group(led.by("platform"), PLATFORM_LABELS),
+        by_category=_group(led.by("category")),
+        monthly=[dict(month=r["k"], income_yuan=round_fen(r["income"]), expense_yuan=round_fen(r["expense"]),
+                      net_yuan=round_fen(r["income"] - r["expense"]), tx_count=r["n"])
+                 for r in led.flow("month")],
+        pending_count=led.pending_count(),
+    )
+
+
+@router.get("/calendar", response_model=CalendarOut, summary="全景：某一年的逐月汇总；给了 month 再带该月逐日汇总")
+def calendar(query: q(CalendarQuery), led: Ledger = Depends(deps.ledger)):
+    year, month = query.year, query.month
+    years = sorted({int(m[:4]) for m in led.months()})
+    if year not in years and years:
+        raise ApiError(404, "not_found", f"{year} 年没有账目", {"available_years": years})
+    by_m = {r["k"]: r for r in led.flow("month", "AND t.tx_time LIKE ?", (f"{year}-%",))}
+    days = []
+    if month is not None:
+        first, length = date(year, month, 1), monthrange(year, month)[1]
+        by_d = {r["k"]: r for r in led.flow("day", "AND t.tx_time LIKE ?", (f"{year}-{month:02d}-%",))}
+        for i in range(length):
+            d = (first + timedelta(days=i)).isoformat()
+            r = by_d.get(d)
+            days.append(CalendarDayOut(date=d, expense_yuan=round_fen(r["expense"]) if r else 0.0,
+                                       income_yuan=round_fen(r["income"]) if r else 0.0, tx_count=r["n"] if r else 0))
+    return CalendarOut(
+        year=year, available_years=years,
+        months=[CalendarMonthOut(month=f"{year}-{m:02d}", expense_yuan=round_fen(by_m.get(f"{year}-{m:02d}", {}).get("expense", 0)),
+                                 income_yuan=round_fen(by_m.get(f"{year}-{m:02d}", {}).get("income", 0)),
+                                 tx_count=by_m.get(f"{year}-{m:02d}", {}).get("n", 0)) for m in range(1, 13)],
+        days=days,
+    )
+
+
+@router.get("/panorama", response_model=PanoramaOut, summary="年月全景：全部年份的年→月→日三层聚合（支持 demo=true 多年虚构预览）")
+def panorama(query: q(PanoramaQuery), led: Ledger | None = Depends(deps.ledger_optional)):
+    if query.demo:
+        return PanoramaOut(**build_demo_panorama())
+    if led is None:
+        raise ledger_not_connected()
+    return PanoramaOut(**led.panorama())
+
+
+@router.get("/days/{day}", response_model=DayOut, summary="某一天的逐笔花销（demo=true 返回多年全景演示明细）")
+def day(day: str, query: q(DayQuery), led: Ledger | None = Depends(deps.ledger_optional)):
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise ApiError(422, "validation_failed", "日期格式应为 YYYY-MM-DD")
+    if query.demo:
+        return DayOut(**demo_panorama_day(day))
+    if led is None:
+        raise ledger_not_connected()
+    rows = led.day_items(day)
+    expense = sum(-r["amount_yuan"] for r in rows if r["direction"] == "expense")
+    income = sum(r["amount_yuan"] for r in rows if r["direction"] == "income")
+    return DayOut(date=day, expense_yuan=round_fen(expense), income_yuan=round_fen(income), tx_count=len(rows),
+                  items=[TransactionOut(**r) for r in rows])
+
+
+@router.get("/months/{month}", response_model=MonthOut, summary="月度：单月收支、环比、分类与平台构成（与总控台统一采用迟发工资归月口径）")
+def month_detail(month: str, led: Ledger = Depends(deps.ledger)):
+    if not re.fullmatch(r"\d{4}-\d{2}", month):
+        raise ApiError(422, "validation_failed", "月份格式应为 YYYY-MM")
+    months = led.months()
+    if month not in months:
+        raise ApiError(404, "not_found", f"{month} 没有账目", {"available_months": months})
+    prev_month, like = _prev_month(month), f"{month}-%"
+    # 统一采用迟发工资归月口径（不截断半月、不丢弃入职前月份），使总控台/买车/月度三处同月口径一致
+    aligned = {
+        r["k"]: r
+        for r in led.aligned_monthly_flow(limit=None, drop_incomplete_tail=False, trim_before_first_salary=False)
+    }
+    cur_raw = aligned.get(month, {"income": 0.0, "expense": 0.0})
+    prev_raw = aligned.get(prev_month, {"income": 0.0, "expense": 0.0})
+    cur_income = float(cur_raw["income"])
+    cur_expense = float(cur_raw["expense"])
+    prev_income = float(prev_raw["income"])
+    prev_expense = float(prev_raw["expense"])
+    top = led.scoped(f"{EFF_DIRECTION}='expense' AND t.tx_time LIKE ?", (like,), order="t.amount", limit=5)
+    return MonthOut(
+        month=month, available_months=months,
+        expense_yuan=round_fen(cur_expense),
+        income_yuan=round_fen(cur_income),
+        net_yuan=round_fen(cur_income - cur_expense),
+        savings_rate=savings_rate(cur_income, cur_expense),
+        prev_expense_yuan=round_fen(prev_expense),
+        prev_income_yuan=round_fen(prev_income),
+        expense_mom_ratio=mom_ratio(cur_expense, prev_expense),
+        income_mom_ratio=mom_ratio(cur_income, prev_income),
+        by_category=_month_groups(led, "category", {None: "未分类"}, like, prev_month, cur_expense),
+        by_platform=_month_groups(led, "platform", PLATFORM_LABELS, like, prev_month, cur_expense),
+        top_expenses=[TransactionOut(**r) for r in top],
+    )
+
+
+@router.get("/transactions", response_model=TransactionListOut, summary="明细：分页、筛选、搜索")
+def transactions(query: q(TransactionQuery), led: Ledger = Depends(deps.ledger)):
+    for name, value in (("month", query.month), ("date", query.date)):
+        if value and not re.fullmatch(r"\d{4}-\d{2}(-\d{2})?" if name == "date" else r"\d{4}-\d{2}", value):
+            raise ApiError(422, "validation_failed", f"{name} 格式不对")
+    return TransactionListOut(**led.transactions(
+        month=query.month, platform=query.platform, category=query.category, direction=query.direction,
+        status=query.status, q=query.q, date=query.date, page=query.page, page_size=query.page_size))
+
+
+@router.get("/transactions/{tx_id}", response_model=TransactionOut, summary="单笔详情：含原始字段与关系网")
+def transaction(tx_id: int, led: Ledger = Depends(deps.ledger)):
+    return _tx(led, tx_id)
+
+
+@router.get("/pending", response_model=PendingOut, summary="待确认清单")
+def pending(led: Ledger = Depends(deps.ledger)):
+    rows = led.scoped(PENDING_SQL, order="t.tx_time, t.id")
+    return PendingOut(count=len(rows), items=[TransactionOut(**r) for r in rows])
+
+
+@router.get("/transfers", response_model=TransfersOut, summary="划转与还款：不计收支")
+def transfers(led: Ledger = Depends(deps.ledger)):
+    rows = led.scoped(f"{EFF_DIRECTION}='transfer'", order="t.tx_time, t.id")
+    return TransfersOut(count=len(rows), out_yuan=round(sum(-r["amount_yuan"] for r in rows if r["amount_yuan"] < 0), 2),
+                        in_yuan=round(sum(r["amount_yuan"] for r in rows if r["amount_yuan"] > 0), 2),
+                        items=[TransactionOut(**r) for r in rows])
+
+
+def _rule_out(r: dict) -> RuleOut:
+    return RuleOut(
+        id=r["id"], platform=r["platform"], platform_label=PLATFORM_LABELS.get(r["platform"], "任意平台"),
+        scope=r["scope"], scope_label=SCOPE_LABELS.get(r["scope"], r["scope"]),
+        pattern=r["pattern"], category=r["category"], note=r["note"] or "", amount_yuan=r["amount"], date=r["date"],
+        priority=r["priority"], enabled=bool(r["enabled"]), builtin=bool(r["builtin"]),
+    )
+
+
+@router.get("/rules", response_model=RuleListOut, summary="分类规则")
+def rules(led: Ledger = Depends(deps.ledger)):
+    return RuleListOut(items=[_rule_out(r) for r in led.rules()])
+
+
+@router.get("/categories", response_model=CategoryListOut, summary="类目表")
+def categories(led: Ledger = Depends(deps.ledger)):
+    return CategoryListOut(items=[CategoryOut(name=c["name"], kind=c["kind"], star=bool(c["star"]),
+                                              display_order=c["display_order"], note=c["note"] or "") for c in led.categories()])
+
+
+@router.get("/imports", response_model=ImportsOut, summary="导入页：待处理文件、勾稽报告、导入历史、可下载文件")
+def imports(led: Ledger = Depends(deps.ledger), s: Settings = Depends(deps.settings)):
+    info = led.imports_info()
+    last = info["last_recon"]
+    return ImportsOut(
+        inbox=[InboxFileOut(name=f["name"], size_bytes=f["size_bytes"], platform=f["platform"],
+                            platform_label=PLATFORM_LABELS.get(f["platform"], f["platform"]), status=f["status"]) for f in info["inbox"]],
+        last_recon=ReconOut(ts=last["ts"], ok=last["ok"],
+                            findings=[ReconFindingOut(level=x["level"], code=x["code"], message=x["message"]) for x in last["findings"]]) if last else None,
+        history=[ImportHistoryOut(id=h["id"], ts=h["ts"], platform=h["platform"],
+                                  platform_label=PLATFORM_LABELS.get(h["platform"], h["platform"]), name=h["orig_name"],
+                                  rows_new=h["rows_new"], rows_dup=h["rows_dup"], status=h["status"], message=h["message"] or "")
+                 for h in info["history"]],
+        files=[ReportFileOut(name=f["name"], size_bytes=f["size_bytes"], kind=f["kind"], demo=bool(f.get("demo"))) for f in info["files"]],
+        capabilities=dict(CAPABILITIES_DEMO if s.demo else CAPABILITIES_REAL),
+    )
+
+
+# ================================================================ 写
+def _edit(led: Ledger, tx_id: int, body: TransactionPatch, confirmed: int | None = None) -> TransactionOut:
+    try:
+        row = led.patch(tx_id, category=body.category, note=body.note,
+                        confirmed=confirmed if confirmed is not None else (None if body.confirmed is None else int(body.confirmed)),
+                        duplicate_of=body.duplicate_of, clear_dup=body.clear_dup)
+    except ValueError as exc:
+        raise ApiError(400, "invalid_change", str(exc))
+    if row is None:
+        raise not_found(f"交易 #{tx_id}")
+    return TransactionOut(**row)
+
+
+@router.patch("/transactions/{tx_id}", response_model=TransactionOut, summary="改一笔：只允许改分类、备注、确认、重复标记")
+def edit_transaction(tx_id: int, body: TransactionPatch, led: Ledger = Depends(deps.ledger)):
+    return _edit(led, tx_id, body)
+
+
+@router.post("/transactions/{tx_id}/confirm", response_model=TransactionOut, summary="确认一笔的归类")
+def confirm_transaction(tx_id: int, led: Ledger = Depends(deps.ledger)):
+    return _edit(led, tx_id, TransactionPatch(), confirmed=1)
+
+
+def _guess_platform(name: str) -> str:
+    low = name.lower()
+    for key, words in (("bank", ("银行", "bank", ".pdf")), ("jd", ("京东", "jd")), ("meituan", ("美团", "meituan")),
+                       ("wechat", ("微信", "wechat"))):
+        if any(w in low for w in words):
+            return key
+    return "alipay"
+
+
+@router.post("/imports", response_model=StoredFilesOut, summary="上传账单到待处理区（单次最多 20 个，单个不超过 50MB）")
+async def upload(
+    files: Annotated[list[UploadFile], File()],
+    led: Ledger = Depends(deps.ledger),
+    mgr=Depends(deps.ledger_manager),
+):
+    if len(files) > 20:
+        raise ApiError(413, "too_many_files", f"单次最多上传 20 个文件（当前提交了 {len(files)} 个）")
+    stored = []
+    for f in files:
+        data = await f.read(50 * 1024 * 1024 + 1)
+        if len(data) > 50 * 1024 * 1024:
+            raise ApiError(413, "file_too_large", f"{f.filename} 超过 50MB")
+        plat = _guess_platform(f.filename or "")
+        if mgr is not None:
+            try:
+                item = mgr.add_uploaded_file(f.filename or "未命名", data, plat)
+            except FileExistsConflictError as exc:
+                raise ApiError(409, "file_already_exists", str(exc))
+            except InvalidUploadError as exc:
+                raise ApiError(422, "invalid_upload", str(exc))
+        else:
+            item = led.demo_upload(f.filename or "未命名", len(data), plat)
+        stored.append(InboxFileOut(name=item["name"], size_bytes=item["size_bytes"], platform=item["platform"],
+                                   platform_label=PLATFORM_LABELS.get(item["platform"], item["platform"]), status=item["status"]))
+    return StoredFilesOut(stored=stored)
+
+
+@router.post("/imports/run", response_model=ImportRunOut, summary="开始导入：真实模式下免重启热重导最新归档报表；演示模式执行演示导入")
+def run_import(led: Ledger = Depends(deps.ledger), mgr=Depends(deps.ledger_manager)):
+    try:
+        if mgr is not None:
+            return ImportRunOut(**mgr.sync_from_archive(force=True))
+        return ImportRunOut(**led.demo_run_import())
+    except ValueError as exc:
+        raise ApiError(400, "inbox_empty", str(exc))
+
+
+@router.post("/recon", response_model=ReconOut, summary="重新勾稽")
+def recon(led: Ledger = Depends(deps.ledger), s: Settings = Depends(deps.settings)):
+    if not s.demo:
+        raise ApiError(501, "not_implemented", "真实模式下不支持站内重新勾稽，请通过归档报表重新导入触发核对")
+    last = led.demo_recon()
+    return ReconOut(ts=last["ts"], ok=last["ok"],
+                    findings=[ReconFindingOut(level=x["level"], code=x["code"], message=x["message"]) for x in last["findings"]])
+
+
+@router.post("/reports/{kind}", response_model=ReportFileOut, summary="生成 Excel 报表（excel）或 AI 复核包（review-pack）")
+def report(kind: str, led: Ledger = Depends(deps.ledger), s: Settings = Depends(deps.settings)):
+    if kind not in {"excel", "review-pack"}:
+        raise not_found(f"生成动作 {kind}")
+    if not s.demo:
+        raise ApiError(501, "not_implemented", "真实模式下不支持站内生成报表或复核包，请从上游消费核算导出归档")
+    return ReportFileOut(**led.demo_report("review_pack" if kind == "review-pack" else "excel"))
+
+
+@router.post("/rules", response_model=RuleOut, status_code=201, summary="新增分类规则")
+def add_rule(body: RuleCreate, led: Ledger = Depends(deps.ledger)):
+    try:
+        r = led.add_rule(platform=body.platform, scope=body.scope, pattern=body.pattern, category=body.category, note=body.note,
+                         amount=body.amount_yuan, date=body.date, priority=body.priority)
+    except ValueError as exc:
+        raise ApiError(400, "invalid_rule", str(exc))
+    return _rule_out(r)
+
+
+@router.patch("/rules/{rule_id}", response_model=RuleOut, summary="停用或启用规则")
+def toggle_rule(rule_id: int, body: RulePatch, led: Ledger = Depends(deps.ledger)):
+    r = led.set_rule(rule_id, enabled=body.enabled)
+    if r is None:
+        raise not_found(f"规则 #{rule_id}")
+    return _rule_out(r)
+
+
+@router.delete("/rules/{rule_id}", status_code=204, summary="删除规则（内置规则不能删，只能停用）")
+def delete_rule(rule_id: int, led: Ledger = Depends(deps.ledger)):
+    if not led.delete_rule(rule_id):
+        raise ApiError(400, "rule_not_deletable", f"规则 #{rule_id} 不存在，或者是内置规则")
+
+
+# ================================================================ 银行对账单自动同步
+@router.get("/statements", response_model=StatementsOut, summary="银行信用卡对账单列表、同步游标与运行历史")
+def list_statements(
+    led: Ledger = Depends(deps.ledger),
+    s: Settings = Depends(deps.settings),
+    runner: StatementSyncRunner = Depends(deps.statement_runner),
+):
+    items = [
+        BillStatementOut(
+            id=r["id"],
+            bank_code=r["bank_code"],
+            bank_label=PLATFORM_LABELS.get(r["bank_code"], r["bank_code"]),
+            bill_period=r["bill_period"],
+            cycle_start=r.get("cycle_start"),
+            cycle_end=r.get("cycle_end"),
+            due_date=r.get("due_date"),
+            currency=r.get("currency") or "CNY",
+            prev_balance_yuan=r.get("prev_balance_yuan"),
+            new_charges_yuan=r.get("new_charges_yuan"),
+            payments_credits_yuan=r.get("payments_credits_yuan"),
+            statement_total_yuan=r.get("statement_total_yuan"),
+            parsed_net_yuan=r.get("parsed_net_yuan"),
+            reconcile_diff_yuan=r.get("reconcile_diff_yuan"),
+            tx_count=int(r.get("tx_count") or 0),
+            status=r["status"],
+            parser_version=r["parser_version"],
+            email_subject=r.get("email_subject") or "",
+            error_message=r.get("error_message") or "",
+            imported_at=r["imported_at"],
+        )
+        for r in led.list_statements(limit=100)
+    ]
+    states = [
+        MailSyncStateOut(
+            mailbox_key=st["mailbox_key"],
+            last_uid=int(st.get("last_uid") or 0),
+            last_sync_at=st.get("last_sync_at"),
+            last_status=st.get("last_status") or "idle",
+            last_error=st.get("last_error") or "",
+        )
+        for st in led.list_sync_states()
+    ]
+    runs = [
+        MailSyncRunOut(
+            id=rn["id"],
+            started_at=rn["started_at"],
+            finished_at=rn.get("finished_at"),
+            trigger=rn["trigger"],
+            emails_scanned=int(rn.get("emails_scanned") or 0),
+            statements_new=int(rn.get("statements_new") or 0),
+            statements_failed=int(rn.get("statements_failed") or 0),
+            tx_inserted=int(rn.get("tx_inserted") or 0),
+            tx_deduped=int(rn.get("tx_deduped") or 0),
+            status=rn["status"],
+            summary=rn.get("summary") or "",
+        )
+        for rn in led.list_sync_runs(limit=20)
+    ]
+    return StatementsOut(
+        configured=bool(runner.mail_configured),
+        scheduler_enabled=bool(s.statement_sync_scheduler_enabled and not s.demo),
+        sync_hours=s.statement_sync_hours,
+        sync_states=states,
+        recent_runs=runs,
+        items=items,
+    )
+
+
+@router.post("/statements/sync", response_model=StatementSyncResultOut, summary="手动触发一次专用邮箱对账单拉取与入账")
+def sync_statements(
+    s: Settings = Depends(deps.settings),
+    led: Ledger = Depends(deps.ledger),
+    runner: StatementSyncRunner = Depends(deps.statement_runner),
+):
+    if s.demo:
+        return StatementSyncResultOut(
+            status="ok",
+            emails_scanned=0,
+            statements_new=0,
+            statements_failed=0,
+            tx_inserted=0,
+            tx_deduped=0,
+            summary="演示模式下不连接真实邮箱，当前展示为编造示例账单",
+        )
+    try:
+        res = runner.sync_imap(trigger="manual")
+    except StatementSyncError as exc:
+        raise ApiError(400, "statement_sync_failed", str(exc))
+    return StatementSyncResultOut(
+        status=res["status"],
+        emails_scanned=int(res.get("emails_scanned") or 0),
+        statements_new=int(res.get("statements_new") or 0),
+        statements_failed=int(res.get("statements_failed") or 0),
+        tx_inserted=int(res.get("tx_inserted") or 0),
+        tx_deduped=int(res.get("tx_deduped") or 0),
+        summary=str(res.get("summary") or ""),
+    )
+
+
+@router.post("/statements/upload", response_model=StatementActionOut, summary="手工上传单封 .eml 或 .html 银行电子对账单并解析入账")
+async def upload_statement(
+    file: Annotated[UploadFile, File()],
+    led: Ledger = Depends(deps.ledger),
+    runner: StatementSyncRunner = Depends(deps.statement_runner),
+):
+    data = await file.read(10 * 1024 * 1024 + 1)
+    if len(data) > 10 * 1024 * 1024:
+        raise ApiError(413, "file_too_large", f"{file.filename or '账单文件'} 超过 10MB 上限")
+    if not data:
+        raise ApiError(422, "invalid_upload", "上传的对账单文件为空")
+    try:
+        res = runner.ingest_bytes(data, filename=file.filename or "statement.eml", trigger="upload", require_bank=True)
+    except StatementSyncError as exc:
+        raise ApiError(422, "invalid_statement", str(exc))
+    return StatementActionOut(
+        status=str(res.get("status") or "ok"),
+        statement_id=res.get("statement_id"),
+        bank_code=res.get("bank_code"),
+        bill_period=res.get("bill_period"),
+        rows_inserted=int(res.get("rows_inserted") or 0),
+        rows_deduped=int(res.get("rows_deduped") or 0),
+        reconcile_diff_yuan=res.get("reconcile_diff_yuan"),
+        message=str(res.get("message") or ""),
+    )
+
+
+@router.post("/statements/{statement_id}/reparse", response_model=StatementActionOut, summary="从本地原件库无损重新解析已留档的某期对账单")
+def reparse_statement(
+    statement_id: int,
+    s: Settings = Depends(deps.settings),
+    led: Ledger = Depends(deps.ledger),
+    runner: StatementSyncRunner = Depends(deps.statement_runner),
+):
+    if s.demo:
+        row = led.get_statement(statement_id)
+        if row is None:
+            raise not_found(f"账单 #{statement_id}")
+        return StatementActionOut(
+            status="ok",
+            statement_id=statement_id,
+            bank_code=row["bank_code"],
+            bill_period=row["bill_period"],
+            rows_inserted=0,
+            rows_deduped=0,
+            reconcile_diff_yuan=row.get("reconcile_diff_yuan"),
+            message="演示模式账单无需重新解析",
+        )
+    try:
+        res = runner.reparse_statement(statement_id)
+    except StatementSyncError as exc:
+        if "不存在" in str(exc):
+            raise not_found(f"账单 #{statement_id}")
+        raise ApiError(400, "reparse_failed", str(exc))
+    return StatementActionOut(
+        status=str(res.get("status") or "ok"),
+        statement_id=res.get("statement_id"),
+        bank_code=res.get("bank_code"),
+        bill_period=res.get("bill_period"),
+        rows_inserted=int(res.get("rows_inserted") or 0),
+        rows_deduped=int(res.get("rows_deduped") or 0),
+        reconcile_diff_yuan=res.get("reconcile_diff_yuan"),
+        message=str(res.get("message") or ""),
+    )

@@ -1,0 +1,9 @@
+# 演示数据：事项元数据。
+key: ledger
+name: 收支
+type: record
+as_of: 2026-12-09
+stage: 运行中
+headline: 演示账本：流水全部是编造的
+next_action: 演示：处理待确认的归类
+route: /ledger/overview

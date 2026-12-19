@@ -1,0 +1,112 @@
+@import "tailwindcss";
+
+@theme {
+  /* 画布与表面：增强暖宣纸画布与象牙白卡片的层次区分度 */
+  --color-canvas: #F3F0E8;
+  --color-sidebar: #ECE8DD;
+  --color-surface: #FFFDF9;
+  --color-surface-muted: #EFECE3;
+  --color-surface-hover: #F7F4EC;
+  --color-border: #DFD9CB;
+  --color-border-strong: #C9C1B0;
+
+  /* 墨色层级 */
+  --color-ink: #1B1A17;
+  --color-ink-secondary: #524E46;
+  --color-ink-muted: #847E73;
+
+  /* 品牌与语义色 */
+  --color-pine: #1F5C4A;
+  --color-pine-hover: #17493A;
+  --color-pine-soft: #E5F0EB;
+
+  --color-rust: #B93D2E;
+  --color-rust-soft: #FBEBE8;
+
+  --color-amber: #AD6512;
+  --color-amber-soft: #FAF0DF;
+
+  --color-indigo: #28517B;
+  --color-indigo-soft: #E8EFF6;
+
+  --color-slate: #645F56;
+  --color-slate-soft: #ECE8DF;
+
+  /* 图表序列色 */
+  --color-chart-1: #1F5C4A;
+  --color-chart-2: #28517B;
+  --color-chart-3: #C47B2B;
+  --color-chart-4: #B93D2E;
+  --color-chart-5: #6E5A8A;
+  --color-chart-6: #4E7A74;
+
+  /* 字体 */
+  --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-serif: "Newsreader", "Noto Serif SC", "Songti SC", Georgia, serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, monospace;
+
+  /* 圆角与投影 */
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+  --radius-badge: 0.375rem;
+  --shadow-card: 0 1px 3px rgba(27, 26, 23, 0.05), 0 1px 1px rgba(27, 26, 23, 0.03);
+  --shadow-popover: 0 10px 28px rgba(27, 26, 23, 0.12);
+}
+
+:root {
+  --chart-1: #1F5C4A;
+  --chart-2: #28517B;
+  --chart-3: #C47B2B;
+  --chart-4: #B93D2E;
+  --chart-5: #6E5A8A;
+  --chart-6: #4E7A74;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    overflow-x: clip;
+  }
+}
+
+.num {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #CFC9BC;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #B5AE9E;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

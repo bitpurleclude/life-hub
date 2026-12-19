@@ -1,0 +1,90 @@
+# life-hub Nginx 站点配置（公网 IP 非标 HTTPS 端口）
+# 安装路径：/etc/nginx/conf.d/lifehub.conf
+
+# 登录接口防爆破限流：单 IP 每分钟最多 5 次，允许突发 3 次
+limit_req_zone $binary_remote_addr zone=lifehub_login:10m rate=5r/m;
+
+server {
+    listen __LISTEN_PORT__ ssl http2;
+    listen [::]:__LISTEN_PORT__ ssl http2;
+    server_name __SERVER_IP__ _;
+
+    # 隐藏 Nginx 版本号
+    server_tokens off;
+
+    # TLS 证书（默认自签 SAN IP 证书；未来有域名可直接替换为正规证书）
+    ssl_certificate     /etc/nginx/ssl/lifehub/fullchain.pem;
+    ssl_certificate_key /etc/nginx/ssl/lifehub/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers on;
+    ssl_session_cache   shared:LIFEHUB_SSL:10m;
+    ssl_session_timeout 1d;
+
+    # 如果误用 http://IP:__LISTEN_PORT__ 访问，自动跳转到 https://
+    error_page 497 https://$http_host$request_uri;
+
+    # 账单上传单文件上限 50MB，留足表单冗余
+    client_max_body_size 60m;
+
+    # 基础安全响应头
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "same-origin" always;
+
+    # Gzip 压缩
+    gzip on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml image/svg+xml;
+
+    # 前端构建产物（SPA）
+    root /opt/lifehub/web-dist;
+    index index.html;
+
+    # 登录接口单独限流
+    location = /api/v1/auth/login {
+        limit_req zone=lifehub_login burst=3 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+
+    # 后端 API 反代（透传含非标端口的 $http_host 以匹配 CSRF Origin 校验）
+    location /api/ {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+    }
+
+    # 健康检查（不返回任何业务数据）
+    location = /healthz {
+        proxy_pass http://127.0.0.1:8787/healthz;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+    }
+
+    # 前端带 hash 的静态资源强缓存
+    location /assets/ {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+
+    # SPA 前端路由回退（index.html 禁用缓存确保更新即时生效）
+    location / {
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "same-origin" always;
+        try_files $uri $uri/ /index.html;
+    }
+}

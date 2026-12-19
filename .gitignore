@@ -1,0 +1,32 @@
+# Excel 打开时的锁文件
+~$*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# 后端运行期状态（待办勾选、拍板结果），不进仓库
+.lifehub/
+
+# 本机私有环境与部署参数（含服务器地址/数据仓路径，绝不进仓库）
+.env.local
+.deploy.env
+deploy/.deploy.env
+dist-oss/
+
+# 前端
+node_modules/
+apps/web/dist/
+
+# 打镜像时前端构建产物临时拷到这里，只留占位文件
+apps/api/web/*
+!apps/api/web/.gitkeep
+
+# 本地代理上下文（记忆/工作流草稿，不进仓库）
+.zcode/
+
+# Windows 杂项
+Thumbs.db
+desktop.ini

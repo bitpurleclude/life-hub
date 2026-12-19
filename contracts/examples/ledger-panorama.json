@@ -1,0 +1,1242 @@
+{
+  "mode": "ledger",
+  "years": [
+    {
+      "year": 2026,
+      "expenseYuan": 83008.72,
+      "incomeYuan": 99463.5,
+      "netYuan": 16454.78,
+      "txCount": 811,
+      "activeMonths": 8,
+      "months": [
+        {
+          "month": 1,
+          "key": "2026-01",
+          "expenseYuan": 0.0,
+          "incomeYuan": 0.0,
+          "netYuan": 0.0,
+          "txCount": 0,
+          "days": {}
+        },
+        {
+          "month": 2,
+          "key": "2026-02",
+          "expenseYuan": 0.0,
+          "incomeYuan": 0.0,
+          "netYuan": 0.0,
+          "txCount": 0,
+          "days": {}
+        },
+        {
+          "month": 3,
+          "key": "2026-03",
+          "expenseYuan": 0.0,
+          "incomeYuan": 0.0,
+          "netYuan": 0.0,
+          "txCount": 0,
+          "days": {}
+        },
+        {
+          "month": 4,
+          "key": "2026-04",
+          "expenseYuan": 0.0,
+          "incomeYuan": 0.0,
+          "netYuan": 0.0,
+          "txCount": 0,
+          "days": {}
+        },
+        {
+          "month": 5,
+          "key": "2026-05",
+          "expenseYuan": 9133.26,
+          "incomeYuan": 12345.0,
+          "netYuan": 3211.74,
+          "txCount": 101,
+          "days": {
+            "1": {
+              "expenseYuan": 1461.79,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "2": {
+              "expenseYuan": 565.99,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "3": {
+              "expenseYuan": 86.12,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "4": {
+              "expenseYuan": 422.59,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "5": {
+              "expenseYuan": 124.84,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "7": {
+              "expenseYuan": 141.86,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "8": {
+              "expenseYuan": 260.06,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "9": {
+              "expenseYuan": 434.45,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "10": {
+              "expenseYuan": 176.18,
+              "incomeYuan": 12345.0,
+              "txCount": 4
+            },
+            "11": {
+              "expenseYuan": 56.5,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "12": {
+              "expenseYuan": 96.84,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "13": {
+              "expenseYuan": 19.0,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "14": {
+              "expenseYuan": 88.9,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "15": {
+              "expenseYuan": 377.67,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "16": {
+              "expenseYuan": 158.37,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "17": {
+              "expenseYuan": 155.49,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "18": {
+              "expenseYuan": 537.35,
+              "incomeYuan": 0.0,
+              "txCount": 9
+            },
+            "19": {
+              "expenseYuan": 660.0,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "20": {
+              "expenseYuan": 173.75,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "21": {
+              "expenseYuan": 619.25,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "22": {
+              "expenseYuan": 655.25,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "23": {
+              "expenseYuan": 208.03,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "24": {
+              "expenseYuan": 84.96,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "25": {
+              "expenseYuan": 858.68,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "27": {
+              "expenseYuan": 76.51,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "28": {
+              "expenseYuan": 82.43,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "29": {
+              "expenseYuan": 370.11,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "30": {
+              "expenseYuan": 63.78,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "31": {
+              "expenseYuan": 116.51,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            }
+          }
+        },
+        {
+          "month": 6,
+          "key": "2026-06",
+          "expenseYuan": 8423.29,
+          "incomeYuan": 12579.5,
+          "netYuan": 4156.21,
+          "txCount": 102,
+          "days": {
+            "1": {
+              "expenseYuan": 377.34,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "2": {
+              "expenseYuan": 1122.05,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "3": {
+              "expenseYuan": 187.96,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "4": {
+              "expenseYuan": 133.35,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "5": {
+              "expenseYuan": 189.4,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "6": {
+              "expenseYuan": 89.23,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "7": {
+              "expenseYuan": 174.82,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "8": {
+              "expenseYuan": 416.95,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "9": {
+              "expenseYuan": 373.07,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "10": {
+              "expenseYuan": 1224.17,
+              "incomeYuan": 12345.0,
+              "txCount": 9
+            },
+            "11": {
+              "expenseYuan": 432.31,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "12": {
+              "expenseYuan": 87.63,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "13": {
+              "expenseYuan": 81.38,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "14": {
+              "expenseYuan": 53.92,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "15": {
+              "expenseYuan": 263.38,
+              "incomeYuan": 234.5,
+              "txCount": 5
+            },
+            "16": {
+              "expenseYuan": 661.48,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "17": {
+              "expenseYuan": 126.17,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "18": {
+              "expenseYuan": 62.93,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "19": {
+              "expenseYuan": 140.21,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "20": {
+              "expenseYuan": 163.65,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "21": {
+              "expenseYuan": 740.44,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "22": {
+              "expenseYuan": 16.73,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "23": {
+              "expenseYuan": 239.96,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "24": {
+              "expenseYuan": 183.95,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "25": {
+              "expenseYuan": 324.33,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "26": {
+              "expenseYuan": 65.37,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "27": {
+              "expenseYuan": 70.33,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "28": {
+              "expenseYuan": 152.86,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "29": {
+              "expenseYuan": 176.45,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "30": {
+              "expenseYuan": 91.47,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            }
+          }
+        },
+        {
+          "month": 7,
+          "key": "2026-07",
+          "expenseYuan": 9570.59,
+          "incomeYuan": 12345.0,
+          "netYuan": 2774.41,
+          "txCount": 101,
+          "days": {
+            "1": {
+              "expenseYuan": 96.54,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "2": {
+              "expenseYuan": 460.27,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "3": {
+              "expenseYuan": 112.41,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "4": {
+              "expenseYuan": 23.7,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "5": {
+              "expenseYuan": 378.35,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "6": {
+              "expenseYuan": 221.09,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "7": {
+              "expenseYuan": 264.07,
+              "incomeYuan": 0.0,
+              "txCount": 7
+            },
+            "8": {
+              "expenseYuan": 1100.67,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "9": {
+              "expenseYuan": 306.03,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "10": {
+              "expenseYuan": 299.0,
+              "incomeYuan": 12345.0,
+              "txCount": 2
+            },
+            "11": {
+              "expenseYuan": 336.55,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "12": {
+              "expenseYuan": 485.19,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "13": {
+              "expenseYuan": 196.45,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "14": {
+              "expenseYuan": 369.25,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "15": {
+              "expenseYuan": 16.28,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "16": {
+              "expenseYuan": 204.78,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "17": {
+              "expenseYuan": 53.08,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "19": {
+              "expenseYuan": 59.97,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "20": {
+              "expenseYuan": 432.77,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "21": {
+              "expenseYuan": 268.46,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "22": {
+              "expenseYuan": 110.58,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "23": {
+              "expenseYuan": 62.76,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "24": {
+              "expenseYuan": 30.83,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "25": {
+              "expenseYuan": 589.04,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "26": {
+              "expenseYuan": 1413.41,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "27": {
+              "expenseYuan": 35.64,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "28": {
+              "expenseYuan": 35.43,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "29": {
+              "expenseYuan": 548.19,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "30": {
+              "expenseYuan": 870.05,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "31": {
+              "expenseYuan": 189.75,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            }
+          }
+        },
+        {
+          "month": 8,
+          "key": "2026-08",
+          "expenseYuan": 13841.26,
+          "incomeYuan": 12345.0,
+          "netYuan": -1496.26,
+          "txCount": 101,
+          "days": {
+            "2": {
+              "expenseYuan": 1715.94,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "3": {
+              "expenseYuan": 152.21,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "4": {
+              "expenseYuan": 165.12,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "5": {
+              "expenseYuan": 100.77,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "6": {
+              "expenseYuan": 265.74,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "7": {
+              "expenseYuan": 186.24,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "8": {
+              "expenseYuan": 226.64,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "9": {
+              "expenseYuan": 241.13,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "10": {
+              "expenseYuan": 719.89,
+              "incomeYuan": 12345.0,
+              "txCount": 5
+            },
+            "11": {
+              "expenseYuan": 299.0,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "12": {
+              "expenseYuan": 3444.89,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "13": {
+              "expenseYuan": 1717.52,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "14": {
+              "expenseYuan": 93.36,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "15": {
+              "expenseYuan": 68.79,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "16": {
+              "expenseYuan": 1568.88,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "17": {
+              "expenseYuan": 113.87,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "18": {
+              "expenseYuan": 111.18,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "19": {
+              "expenseYuan": 67.09,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "20": {
+              "expenseYuan": 39.44,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "21": {
+              "expenseYuan": 190.56,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "23": {
+              "expenseYuan": 27.14,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "24": {
+              "expenseYuan": 242.18,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "25": {
+              "expenseYuan": 230.98,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "26": {
+              "expenseYuan": 611.09,
+              "incomeYuan": 0.0,
+              "txCount": 7
+            },
+            "27": {
+              "expenseYuan": 312.25,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "28": {
+              "expenseYuan": 483.16,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "29": {
+              "expenseYuan": 119.1,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "30": {
+              "expenseYuan": 24.38,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "31": {
+              "expenseYuan": 302.72,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            }
+          }
+        },
+        {
+          "month": 9,
+          "key": "2026-09",
+          "expenseYuan": 11610.58,
+          "incomeYuan": 12579.5,
+          "netYuan": 968.92,
+          "txCount": 102,
+          "days": {
+            "1": {
+              "expenseYuan": 144.22,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "2": {
+              "expenseYuan": 527.97,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "3": {
+              "expenseYuan": 101.17,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "4": {
+              "expenseYuan": 76.67,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "5": {
+              "expenseYuan": 57.84,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "6": {
+              "expenseYuan": 1772.26,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "7": {
+              "expenseYuan": 69.72,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "8": {
+              "expenseYuan": 351.63,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "9": {
+              "expenseYuan": 200.28,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "10": {
+              "expenseYuan": 93.89,
+              "incomeYuan": 12345.0,
+              "txCount": 2
+            },
+            "11": {
+              "expenseYuan": 734.31,
+              "incomeYuan": 0.0,
+              "txCount": 7
+            },
+            "12": {
+              "expenseYuan": 361.32,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "13": {
+              "expenseYuan": 121.85,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "14": {
+              "expenseYuan": 684.25,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "15": {
+              "expenseYuan": 212.5,
+              "incomeYuan": 234.5,
+              "txCount": 6
+            },
+            "16": {
+              "expenseYuan": 256.0,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "17": {
+              "expenseYuan": 387.14,
+              "incomeYuan": 0.0,
+              "txCount": 8
+            },
+            "18": {
+              "expenseYuan": 225.28,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "19": {
+              "expenseYuan": 312.43,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "20": {
+              "expenseYuan": 423.56,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "21": {
+              "expenseYuan": 92.4,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "22": {
+              "expenseYuan": 129.35,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "23": {
+              "expenseYuan": 295.14,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "24": {
+              "expenseYuan": 231.99,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "25": {
+              "expenseYuan": 507.09,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "26": {
+              "expenseYuan": 224.25,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "27": {
+              "expenseYuan": 43.71,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "28": {
+              "expenseYuan": 52.94,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "29": {
+              "expenseYuan": 2357.07,
+              "incomeYuan": 0.0,
+              "txCount": 7
+            },
+            "30": {
+              "expenseYuan": 562.35,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            }
+          }
+        },
+        {
+          "month": 10,
+          "key": "2026-10",
+          "expenseYuan": 10643.42,
+          "incomeYuan": 12345.0,
+          "netYuan": 1701.58,
+          "txCount": 101,
+          "days": {
+            "1": {
+              "expenseYuan": 75.18,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "2": {
+              "expenseYuan": 70.27,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "3": {
+              "expenseYuan": 182.81,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "4": {
+              "expenseYuan": 133.69,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "5": {
+              "expenseYuan": 126.92,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "6": {
+              "expenseYuan": 626.41,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "7": {
+              "expenseYuan": 331.95,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "8": {
+              "expenseYuan": 160.27,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "9": {
+              "expenseYuan": 160.39,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "10": {
+              "expenseYuan": 37.3,
+              "incomeYuan": 12345.0,
+              "txCount": 2
+            },
+            "11": {
+              "expenseYuan": 1324.04,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "12": {
+              "expenseYuan": 315.97,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "13": {
+              "expenseYuan": 977.88,
+              "incomeYuan": 0.0,
+              "txCount": 7
+            },
+            "14": {
+              "expenseYuan": 132.34,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "15": {
+              "expenseYuan": 221.52,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "16": {
+              "expenseYuan": 203.65,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "17": {
+              "expenseYuan": 169.01,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "18": {
+              "expenseYuan": 181.15,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "19": {
+              "expenseYuan": 285.39,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "21": {
+              "expenseYuan": 144.8,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "22": {
+              "expenseYuan": 298.06,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "23": {
+              "expenseYuan": 154.82,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "24": {
+              "expenseYuan": 20.78,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "25": {
+              "expenseYuan": 588.95,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "26": {
+              "expenseYuan": 1576.79,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "27": {
+              "expenseYuan": 1328.3,
+              "incomeYuan": 0.0,
+              "txCount": 8
+            },
+            "28": {
+              "expenseYuan": 54.87,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "29": {
+              "expenseYuan": 417.65,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "30": {
+              "expenseYuan": 289.94,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "31": {
+              "expenseYuan": 52.32,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            }
+          }
+        },
+        {
+          "month": 11,
+          "key": "2026-11",
+          "expenseYuan": 8657.37,
+          "incomeYuan": 12345.0,
+          "netYuan": 3687.63,
+          "txCount": 101,
+          "days": {
+            "1": {
+              "expenseYuan": 308.83,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "2": {
+              "expenseYuan": 1983.7,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "3": {
+              "expenseYuan": 102.35,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "4": {
+              "expenseYuan": 210.38,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "5": {
+              "expenseYuan": 694.86,
+              "incomeYuan": 0.0,
+              "txCount": 7
+            },
+            "6": {
+              "expenseYuan": 355.18,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "8": {
+              "expenseYuan": 37.44,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "9": {
+              "expenseYuan": 85.11,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "10": {
+              "expenseYuan": 0.0,
+              "incomeYuan": 12345.0,
+              "txCount": 1
+            },
+            "11": {
+              "expenseYuan": 185.33,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "12": {
+              "expenseYuan": 100.81,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "13": {
+              "expenseYuan": 114.92,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "14": {
+              "expenseYuan": 63.27,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "15": {
+              "expenseYuan": 250.18,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "16": {
+              "expenseYuan": 26.88,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            },
+            "17": {
+              "expenseYuan": 658.66,
+              "incomeYuan": 0.0,
+              "txCount": 6
+            },
+            "18": {
+              "expenseYuan": 529.0,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "19": {
+              "expenseYuan": 69.44,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "20": {
+              "expenseYuan": 226.47,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "21": {
+              "expenseYuan": 451.63,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "22": {
+              "expenseYuan": 361.53,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "23": {
+              "expenseYuan": 296.48,
+              "incomeYuan": 0.0,
+              "txCount": 4
+            },
+            "24": {
+              "expenseYuan": 96.09,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "25": {
+              "expenseYuan": 439.12,
+              "incomeYuan": 0.0,
+              "txCount": 5
+            },
+            "26": {
+              "expenseYuan": 214.64,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "27": {
+              "expenseYuan": 118.15,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "28": {
+              "expenseYuan": 62.25,
+              "incomeYuan": 0.0,
+              "txCount": 3
+            },
+            "29": {
+              "expenseYuan": 59.08,
+              "incomeYuan": 0.0,
+              "txCount": 2
+            },
+            "30": {
+              "expenseYuan": 555.59,
+              "incomeYuan": 0.0,
+              "txCount": 10
+            }
+          }
+        },
+        {
+          "month": 12,
+          "key": "2026-12",
+          "expenseYuan": 11128.95,
+          "incomeYuan": 12579.5,
+          "netYuan": 1450.55,
+          "txCount": 102,
+          "days": {
+            "1": {
+              "expenseYuan": 428.38,
+              "incomeYuan": 0.0,
+              "txCount": 8
+            },
+            "2": {
+              "expenseYuan": 772.17,
+              "incomeYuan": 0.0,
+              "txCount": 11
+            },
+            "3": {
+              "expenseYuan": 924.81,
+              "incomeYuan": 0.0,
+              "txCount": 13
+            },
+            "4": {
+              "expenseYuan": 2255.55,
+              "incomeYuan": 0.0,
+              "txCount": 18
+            },
+            "5": {
+              "expenseYuan": 2526.58,
+              "incomeYuan": 0.0,
+              "txCount": 11
+            },
+            "6": {
+              "expenseYuan": 1440.52,
+              "incomeYuan": 0.0,
+              "txCount": 19
+            },
+            "7": {
+              "expenseYuan": 665.05,
+              "incomeYuan": 0.0,
+              "txCount": 11
+            },
+            "8": {
+              "expenseYuan": 1816.89,
+              "incomeYuan": 0.0,
+              "txCount": 8
+            },
+            "10": {
+              "expenseYuan": 0.0,
+              "incomeYuan": 12345.0,
+              "txCount": 1
+            },
+            "15": {
+              "expenseYuan": 0.0,
+              "incomeYuan": 234.5,
+              "txCount": 1
+            },
+            "16": {
+              "expenseYuan": 299.0,
+              "incomeYuan": 0.0,
+              "txCount": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "expenseYuan": 83008.72,
+    "incomeYuan": 99463.5,
+    "netYuan": 16454.78,
+    "txCount": 811,
+    "years": 1,
+    "activeMonths": 8,
+    "monthlyAvgYuan": 10376.09,
+    "peakMonth": {
+      "key": "2026-08",
+      "expenseYuan": 13841.26,
+      "count": 101
+    },
+    "peakYear": {
+      "year": 2026,
+      "expenseYuan": 83008.72
+    },
+    "rangeLabel": "2026.05 — 2026.12",
+    "firstMonth": "2026-05",
+    "lastMonth": "2026-12"
+  }
+}

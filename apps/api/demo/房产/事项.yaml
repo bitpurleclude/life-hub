@@ -1,0 +1,9 @@
+# 演示数据：事项元数据。
+key: house
+name: 买房
+type: decision
+as_of: 2026-12-01
+stage: 测算中
+headline: 新房走公积金直付最省现金，具体时间取决于买车落地后的结余
+next_action: 确认公积金账户余额与已缴月数
+route: /house/plan

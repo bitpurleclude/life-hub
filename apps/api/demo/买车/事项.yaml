@@ -1,0 +1,9 @@
+# 演示数据：事项元数据。
+key: car
+name: 买车
+type: decision
+as_of: 2026-12-01
+stage: 决赛对比中
+headline: 主推两台已进入试驾阶段，另有一条规则问题等你拍板
+next_action: 到店试驾并索取书面报价，旧车估价
+route: /car/select

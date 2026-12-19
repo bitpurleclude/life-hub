@@ -1,0 +1,106 @@
+# 演示数据：品牌级条件库（全部编造，不含真实品牌/数字/地名）。
+- id: qingyun
+  name: "示例青云汽车"
+  parent_group: "示例华东汽车集团"
+  huawei_relation: qiankun
+  monthly_sales: 18000
+  sales_month: "2026-11"
+  sales_trend: "演示趋势：品牌月销稳定增长"
+  has_local_store: false
+  dealer_note: "示例城市主城区有展厅"
+  finance_policy:
+    summary: "示例：低首付 60 期低息方案（常规费率）"
+    zero_interest_months: 0
+    promo_fee_rate: 0.0199
+    valid_until: 2026-12-31
+  warranty:
+    powertrain_lifetime: true
+    free_maintenance_years: 0
+    summary: "示例：首任车主三电终身质保"
+  as_of: 2026-12-01
+
+- id: beichen
+  name: "示例北辰汽车"
+  parent_group: "示例北方集团"
+  huawei_relation: hima
+  monthly_sales: 14500
+  sales_month: "2026-11"
+  sales_trend: "演示趋势：主力车型交付平稳"
+  has_local_store: true
+  dealer_note: "示例本地有体验中心"
+  finance_policy:
+    summary: "示例：60 期前 2 年 0 息 + 现金直降与置换补贴"
+    zero_interest_months: 24
+    promo_fee_rate: 0.018
+    min_down_payment_yuan: 30000
+    cash_discount_yuan: 5000
+    trade_in_bonus_yuan: 5000
+    valid_until: 2026-12-31
+    note: "示例品牌政策：支持叠加现金礼与置换补贴"
+  warranty:
+    powertrain_lifetime: true
+    free_maintenance_years: 0
+    summary: "示例：首任三电终身质保"
+  as_of: 2026-12-01
+
+- id: xingye
+  name: "示例星野汽车"
+  parent_group: "示例联合生态"
+  huawei_relation: hi_plus
+  monthly_sales: 6200
+  sales_month: "2026-11"
+  sales_trend: "演示趋势：近期新款带动回暖"
+  has_local_store: false
+  dealer_note: "示例周边城市有体验店"
+  finance_policy:
+    summary: "示例：5 年 0 息（最高 16 万限额）+ 5 年免费保养"
+    zero_interest_months: 60
+    zero_interest_cap_yuan: 160000
+    promo_fee_rate: 0.0
+    adas_voucher_yuan: 20000
+    valid_until: 2026-12-31
+  warranty:
+    powertrain_lifetime: true
+    free_maintenance_years: 5
+    summary: "示例：三电终身质保 + 5 年免费保养"
+  as_of: 2026-12-01
+
+- id: yuanshan
+  name: "示例远山汽车"
+  parent_group: "示例西南集团"
+  huawei_relation: none
+  monthly_sales: 32000
+  sales_month: "2026-11"
+  sales_trend: "演示趋势：走量渠道稳健"
+  has_local_store: true
+  dealer_note: "示例本地网点齐全"
+  finance_policy:
+    summary: "示例：2 年 0 息或 5 年低息"
+    zero_interest_months: 24
+    promo_fee_rate: 0.0199
+    valid_until: 2026-12-31
+  warranty:
+    powertrain_lifetime: true
+    free_maintenance_years: 0
+    summary: "示例：三电终身质保"
+  as_of: 2026-12-01
+
+- id: wangchuan
+  name: "示例望川汽车"
+  parent_group: "示例新创联盟"
+  huawei_relation: hi_plus
+  monthly_sales: 2400
+  sales_month: "2026-11"
+  sales_trend: "演示趋势：品牌整体销量承压"
+  has_local_store: false
+  dealer_note: "示例需跨区试驾"
+  finance_policy:
+    summary: "示例：前 3 年 0 息金融方案"
+    zero_interest_months: 36
+    promo_fee_rate: 0.022
+    valid_until: 2026-12-31
+  warranty:
+    powertrain_lifetime: true
+    free_maintenance_years: 0
+    summary: "示例：首任三电终身质保"
+  as_of: 2026-12-01

@@ -1,0 +1,74 @@
+{
+  "items": [
+    {
+      "id": "car-verify-01",
+      "matter": "car",
+      "kind": "verify",
+      "title": "到店试驾并索取书面报价",
+      "detail": "演示条目：主推的两台车各试驾一次，报价单注明有效期。",
+      "proposal": "",
+      "deadline": "2026-12-20",
+      "daysLeft": 10,
+      "status": "open",
+      "resolution": "",
+      "updatedAt": null,
+      "asOf": null
+    },
+    {
+      "id": "car-verify-02",
+      "matter": "car",
+      "kind": "verify",
+      "title": "旧车二手估价",
+      "detail": "演示条目：先估价，再决定报废还是卖出。",
+      "proposal": "",
+      "deadline": null,
+      "daysLeft": null,
+      "status": "open",
+      "resolution": "",
+      "updatedAt": null,
+      "asOf": null
+    },
+    {
+      "id": "car-rule-01",
+      "matter": "car",
+      "kind": "decision",
+      "title": "月销红线按车型级还是品牌级",
+      "detail": "演示条目：两种口径会得出不同的梯队。",
+      "proposal": "只认车型级上险数；品牌存续另设门槛。",
+      "deadline": null,
+      "daysLeft": null,
+      "status": "open",
+      "resolution": "",
+      "updatedAt": null,
+      "asOf": null
+    },
+    {
+      "id": "car-rule-02",
+      "matter": "car",
+      "kind": "decision",
+      "title": "是否恢复月供红线",
+      "detail": "演示条目：月供 3000、月总支出 4000 的红线目前只是沿用，没有正式恢复。",
+      "proposal": "恢复为正式红线，或在页面上去掉标红。",
+      "deadline": null,
+      "daysLeft": null,
+      "status": "open",
+      "resolution": "",
+      "updatedAt": null,
+      "asOf": null
+    },
+    {
+      "id": "house-verify-01",
+      "matter": "house",
+      "kind": "verify",
+      "title": "确认公积金账户余额",
+      "detail": "演示条目：余额越高，买房时间越早。",
+      "proposal": "",
+      "deadline": null,
+      "daysLeft": null,
+      "status": "open",
+      "resolution": "",
+      "updatedAt": null,
+      "asOf": null
+    }
+  ]
+}

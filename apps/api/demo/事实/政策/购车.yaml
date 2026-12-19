@@ -1,0 +1,35 @@
+# 演示数据：结构与真实政策文件一致，数字为示例值。
+as_of: 2026-12-01
+sources:
+  - 示例来源
+
+purchase_tax:
+  rate: 0.05
+  vat_rate: 0.13
+  valid_until: 2027-12-31
+  basis: 示例
+
+insurance_first_year:
+  rate_of_price: 0.042
+  basis: 示例
+
+registration_fee_yuan: 500
+
+scrappage_subsidy:
+  rate: 0.12
+  cap_yuan: 20000
+  deadline: 2027-12-31
+  region: 示例省
+  basis: 示例
+  conditions: 示例
+
+trade_in_subsidy:
+  rate: 0.08
+  cap_yuan: 15000
+  basis: 示例
+
+auto_loan:
+  fee_rate: 0.0199
+  months_default: 60
+  method: flat_fee
+  basis: 示例

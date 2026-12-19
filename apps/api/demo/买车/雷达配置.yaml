@@ -1,0 +1,37 @@
+# 演示数据：买车情报雷达默认配置（全部编造，不含真实品牌/数字/地名）
+as_of: 2026-12-01
+region: "示例华东市"
+price_min_yuan: 100000
+price_max_yuan: 230000
+target_profile: "示例画像：五座纯电为主，预算10-23万元，关注高阶城区辅助驾驶与低息金融方案"
+
+routine_interval_days: 3
+routine_run_time: "08:30"
+monthly_enabled: true
+monthly_day: 12
+monthly_run_time: "09:00"
+lookback_days_routine: 14
+lookback_days_monthly: 35
+
+focus_topics:
+  - "示例：新上市纯电五座车型与年度改款变种"
+  - "示例：车企免息/低息金融政策及到期续期"
+  - "示例：限时现金直降与权益包拆解"
+  - "示例：以旧换新补贴与地方购车政策"
+  - "示例：品牌与车型月度销量红线监测"
+
+watch_keywords:
+  - "示例青云 A3"
+  - "示例北辰 L7"
+  - "示例星野"
+  - "示例远山 S5"
+  - "示例望川"
+
+exclude_keywords:
+  - "示例超跑"
+  - "示例商用车"
+
+trusted_sources:
+  - "示例车企官网"
+  - "示例行业销量月报"
+  - "示例地方商务公告"

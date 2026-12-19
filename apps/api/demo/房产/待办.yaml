@@ -1,0 +1,7 @@
+# 演示数据：买房的待办（全部编造）。
+items:
+  - id: house-verify-01
+    kind: verify
+    matter: house
+    title: 确认公积金账户余额
+    detail: 演示条目：余额越高，买房时间越早。

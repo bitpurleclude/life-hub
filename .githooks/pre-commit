@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+PY="${ROOT}/.venv/bin/python"
+if [ ! -x "$PY" ]; then
+  PY="$(command -v python3 || command -v python)"
+fi
+
+cd "${ROOT}/apps/api"
+if [ -d "${ROOT}/事实" ] || [ -n "${LIFEHUB_DATA_ROOT:-}" ]; then
+  "$PY" -m lifehub check
+fi
+"$PY" -m lifehub check --demo
+"$PY" -m pytest -q
+
+# 当暂存区包含前端或契约变更时，自动运行前端类型检查与单测
+STAGED="$(git -C "${ROOT}" diff --cached --name-only)"
+if echo "${STAGED}" | grep -qE '^(apps/web/|contracts/openapi\.json)'; then
+  if command -v pnpm >/dev/null 2>&1; then
+    cd "${ROOT}/apps/web"
+    pnpm typecheck
+    pnpm test
+  fi
+fi

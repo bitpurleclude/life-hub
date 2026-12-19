@@ -1,0 +1,134 @@
+{
+  "asOf": "2026-12-01",
+  "axes": [
+    {
+      "key": "adas",
+      "name": "智驾",
+      "weight": 0.22,
+      "rubric": "示例评分依据：高阶=8-8.5，基础=4-6.5。"
+    },
+    {
+      "key": "purchase",
+      "name": "购入",
+      "weight": 0.18,
+      "rubric": "按首付三成后的首期对照阶梯，见 purchase_ladder。"
+    },
+    {
+      "key": "running_cost",
+      "name": "用车成本",
+      "weight": 0.12,
+      "rubric": "示例评分依据：纯电 8-8.5，插混 6.5-7.5。"
+    },
+    {
+      "key": "viability",
+      "name": "安全（存续风险）",
+      "weight": 0.18,
+      "rubric": "示例评分依据：月销高于 5000 为 8 分以上，低于 1000 触发红线。"
+    },
+    {
+      "key": "space",
+      "name": "空间",
+      "weight": 0.07,
+      "rubric": "示例评分依据。"
+    },
+    {
+      "key": "brand",
+      "name": "品牌",
+      "weight": 0.08,
+      "rubric": "示例评分依据。"
+    },
+    {
+      "key": "form",
+      "name": "形态契合",
+      "weight": 0.15,
+      "rubric": "示例评分依据：五座纯电 9 分以上。"
+    }
+  ],
+  "purchaseLadder": [
+    {
+      "maxFirstPaymentYuan": 20000.0,
+      "score": 9.5
+    },
+    {
+      "maxFirstPaymentYuan": 30000.0,
+      "score": 9.0
+    },
+    {
+      "maxFirstPaymentYuan": 40000.0,
+      "score": 8.0
+    },
+    {
+      "maxFirstPaymentYuan": 50000.0,
+      "score": 7.5
+    },
+    {
+      "maxFirstPaymentYuan": 60000.0,
+      "score": 6.5
+    },
+    {
+      "maxFirstPaymentYuan": 70000.0,
+      "score": 6.0
+    },
+    {
+      "maxFirstPaymentYuan": null,
+      "score": 5.0
+    }
+  ],
+  "ladderScenario": {
+    "down_payment": 0.3,
+    "plan": "A"
+  },
+  "redLines": {
+    "status": "provisional",
+    "monthlyPaymentYuan": 3000.0,
+    "monthlyTotalYuan": 4000.0
+  },
+  "tagRules": {
+    "preferredPowertrain": "bev",
+    "preferredSeats": 5,
+    "preferHuaweiAdas": true,
+    "requireCityNca": true,
+    "latestHuaweiGen": "5",
+    "lowPriceThresholdYuan": 150000.0,
+    "brandSalesWarn": 3000,
+    "modelSalesDanger": 1500,
+    "modelSalesSafe": 5000,
+    "promoExpiringDays": 14
+  },
+  "statusDefinitions": [
+    {
+      "key": "main",
+      "label": "主推",
+      "order": 0
+    },
+    {
+      "key": "danger",
+      "label": "红线预警",
+      "order": 1
+    },
+    {
+      "key": "watch",
+      "label": "待上市",
+      "order": 2
+    },
+    {
+      "key": "alt",
+      "label": "备选",
+      "order": 3
+    },
+    {
+      "key": "budget",
+      "label": "兜底",
+      "order": 4
+    },
+    {
+      "key": "out",
+      "label": "出局",
+      "order": 5
+    }
+  ],
+  "bodyTypes": {
+    "sedan": "轿车系",
+    "suv": "SUV 系"
+  }
+}

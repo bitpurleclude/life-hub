@@ -1,0 +1,211 @@
+{
+  "generatedAt": "2026-12-10T00:00:00",
+  "dataMode": "demo",
+  "note": "示例响应来自演示模式，全部是编造的数据。写操作不在示例里，请求体与返回结构看 openapi.json。",
+  "openapi": "openapi.json",
+  "examples": [
+    {
+      "name": "auth-status",
+      "method": "GET",
+      "path": "/api/v1/auth/status",
+      "exampleUrl": null,
+      "file": "examples/auth-status.json"
+    },
+    {
+      "name": "meta",
+      "method": "GET",
+      "path": "/api/v1/meta",
+      "exampleUrl": null,
+      "file": "examples/meta.json"
+    },
+    {
+      "name": "checks",
+      "method": "GET",
+      "path": "/api/v1/checks",
+      "exampleUrl": null,
+      "file": "examples/checks.json"
+    },
+    {
+      "name": "overview",
+      "method": "GET",
+      "path": "/api/v1/overview",
+      "exampleUrl": null,
+      "file": "examples/overview.json"
+    },
+    {
+      "name": "tasks",
+      "method": "GET",
+      "path": "/api/v1/tasks",
+      "exampleUrl": null,
+      "file": "examples/tasks.json"
+    },
+    {
+      "name": "matter-content",
+      "method": "GET",
+      "path": "/api/v1/matters/{matter}/content",
+      "exampleUrl": "/api/v1/matters/car/content",
+      "file": "examples/matter-content.json"
+    },
+    {
+      "name": "car-cars",
+      "method": "GET",
+      "path": "/api/v1/car/cars",
+      "exampleUrl": "/api/v1/car/cars?downPayment=0.3&plan=A",
+      "file": "examples/car-cars.json"
+    },
+    {
+      "name": "car-prefs",
+      "method": "GET",
+      "path": "/api/v1/car/prefs",
+      "exampleUrl": null,
+      "file": "examples/car-prefs.json"
+    },
+    {
+      "name": "car-rules",
+      "method": "GET",
+      "path": "/api/v1/car/rules",
+      "exampleUrl": null,
+      "file": "examples/car-rules.json"
+    },
+    {
+      "name": "car-finance",
+      "method": "GET",
+      "path": "/api/v1/car/finance",
+      "exampleUrl": "/api/v1/car/finance?priceYuan=150000&downPayment=0.3&plan=A",
+      "file": "examples/car-finance.json"
+    },
+    {
+      "name": "car-radar",
+      "method": "GET",
+      "path": "/api/v1/car/radar",
+      "exampleUrl": "/api/v1/car/radar?downPayment=0.3&plan=A",
+      "file": "examples/car-radar.json"
+    },
+    {
+      "name": "car-garage",
+      "method": "GET",
+      "path": "/api/v1/car/garage",
+      "exampleUrl": null,
+      "file": "examples/car-garage.json"
+    },
+    {
+      "name": "house-scenarios",
+      "method": "GET",
+      "path": "/api/v1/house/scenarios",
+      "exampleUrl": null,
+      "file": "examples/house-scenarios.json"
+    },
+    {
+      "name": "house-calc",
+      "method": "GET",
+      "path": "/api/v1/house/calc",
+      "exampleUrl": "/api/v1/house/calc?cashYuan=100000&monthlySaveYuan=6000",
+      "file": "examples/house-calc.json"
+    },
+    {
+      "name": "house-renovation",
+      "method": "GET",
+      "path": "/api/v1/house/renovation",
+      "exampleUrl": null,
+      "file": "examples/house-renovation.json"
+    },
+    {
+      "name": "plan-car-house",
+      "method": "GET",
+      "path": "/api/v1/plan/car-house",
+      "exampleUrl": "/api/v1/plan/car-house?downPayment=0.3&plan=A",
+      "file": "examples/plan-car-house.json"
+    },
+    {
+      "name": "ledger-overview",
+      "method": "GET",
+      "path": "/api/v1/ledger/overview",
+      "exampleUrl": null,
+      "file": "examples/ledger-overview.json"
+    },
+    {
+      "name": "ledger-calendar",
+      "method": "GET",
+      "path": "/api/v1/ledger/calendar",
+      "exampleUrl": "/api/v1/ledger/calendar?year=2026&month=11",
+      "file": "examples/ledger-calendar.json"
+    },
+    {
+      "name": "ledger-panorama",
+      "method": "GET",
+      "path": "/api/v1/ledger/panorama",
+      "exampleUrl": null,
+      "file": "examples/ledger-panorama.json"
+    },
+    {
+      "name": "ledger-day",
+      "method": "GET",
+      "path": "/api/v1/ledger/days/{day}",
+      "exampleUrl": "/api/v1/ledger/days/2026-11-15",
+      "file": "examples/ledger-day.json"
+    },
+    {
+      "name": "ledger-month",
+      "method": "GET",
+      "path": "/api/v1/ledger/months/{month}",
+      "exampleUrl": "/api/v1/ledger/months/2026-11",
+      "file": "examples/ledger-month.json"
+    },
+    {
+      "name": "ledger-transactions",
+      "method": "GET",
+      "path": "/api/v1/ledger/transactions",
+      "exampleUrl": "/api/v1/ledger/transactions?page=1&pageSize=20",
+      "file": "examples/ledger-transactions.json"
+    },
+    {
+      "name": "ledger-transaction",
+      "method": "GET",
+      "path": "/api/v1/ledger/transactions/{tx_id}",
+      "exampleUrl": "/api/v1/ledger/transactions/1",
+      "file": "examples/ledger-transaction.json"
+    },
+    {
+      "name": "ledger-pending",
+      "method": "GET",
+      "path": "/api/v1/ledger/pending",
+      "exampleUrl": null,
+      "file": "examples/ledger-pending.json"
+    },
+    {
+      "name": "ledger-transfers",
+      "method": "GET",
+      "path": "/api/v1/ledger/transfers",
+      "exampleUrl": null,
+      "file": "examples/ledger-transfers.json"
+    },
+    {
+      "name": "ledger-rules",
+      "method": "GET",
+      "path": "/api/v1/ledger/rules",
+      "exampleUrl": null,
+      "file": "examples/ledger-rules.json"
+    },
+    {
+      "name": "ledger-categories",
+      "method": "GET",
+      "path": "/api/v1/ledger/categories",
+      "exampleUrl": null,
+      "file": "examples/ledger-categories.json"
+    },
+    {
+      "name": "ledger-imports",
+      "method": "GET",
+      "path": "/api/v1/ledger/imports",
+      "exampleUrl": null,
+      "file": "examples/ledger-imports.json"
+    },
+    {
+      "name": "ledger-statements",
+      "method": "GET",
+      "path": "/api/v1/ledger/statements",
+      "exampleUrl": null,
+      "file": "examples/ledger-statements.json"
+    }
+  ]
+}

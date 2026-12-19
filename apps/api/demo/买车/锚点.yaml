@@ -1,0 +1,72 @@
+# 演示数据：回归锚点。结构与真实的 买车/锚点.yaml 一致；数值由计算内核在演示数据上生成。
+cars:
+  qingyun-a3-max:
+    first_payment_0p1w_yuan: 35000
+    upfront_0p1w_yuan: 51000
+    monthly_payment_yuan: 1665
+    monthly_total_yuan: 2365
+    income_ratio_pct: 16
+    weighted: 7.77
+  beichen-l7:
+    first_payment_0p1w_yuan: 43000
+    upfront_0p1w_yuan: 62000
+    monthly_payment_yuan: 2050
+    monthly_total_yuan: 2770
+    income_ratio_pct: 18
+    weighted: 8.02
+  yuanshan-s5:
+    first_payment_0p1w_yuan: 39000
+    upfront_0p1w_yuan: 56000
+    monthly_payment_yuan: 1832
+    monthly_total_yuan: 2522
+    income_ratio_pct: 17
+    weighted: 7.67
+  langjing-c2:
+    first_payment_0p1w_yuan: 37000
+    upfront_0p1w_yuan: 53000
+    monthly_payment_yuan: 1743
+    monthly_total_yuan: 2433
+    income_ratio_pct: 16
+    weighted: 7.38
+  haifeng-x1:
+    first_payment_0p1w_yuan: 27000
+    upfront_0p1w_yuan: 39000
+    monthly_payment_yuan: 1281
+    monthly_total_yuan: 1981
+    income_ratio_pct: 13
+    weighted: 7.51
+  yunling-t9:
+    first_payment_0p1w_yuan: 40000
+    upfront_0p1w_yuan: 58000
+    monthly_payment_yuan: 1922
+    monthly_total_yuan: 2672
+    income_ratio_pct: 18
+    weighted: 7.52
+  shiguang-y2:
+    first_payment_0p1w_yuan: 54000
+    upfront_0p1w_yuan: 74000
+    monthly_payment_yuan: 2435
+    monthly_total_yuan: 3155
+    income_ratio_pct: 21
+    weighted: 7.12
+  xingye-m5:
+    first_payment_0p1w_yuan: 58000
+    upfront_0p1w_yuan: 78000
+    monthly_payment_yuan: 2332
+    monthly_total_yuan: 3132
+    income_ratio_pct: 21
+    weighted: 7.36
+  taoyuan-z3:
+    first_payment_0p1w_yuan: 50000
+    upfront_0p1w_yuan: 70000
+    monthly_payment_yuan: 2306
+    monthly_total_yuan: 3156
+    income_ratio_pct: 21
+    weighted: 7.32
+  wangchuan-gt:
+    first_payment_0p1w_yuan: 62000
+    upfront_0p1w_yuan: 82000
+    monthly_payment_yuan: 2691
+    monthly_total_yuan: 3411
+    income_ratio_pct: 23
+    weighted: 6.26

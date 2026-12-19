@@ -1,0 +1,19 @@
+# 演示数据：结构与真实政策文件一致，数字为示例值。
+as_of: 2026-12-01
+sources:
+  - 示例来源
+
+first_home:
+  min_down_ratio: 0.15
+  deed_tax_rate: 0.01
+  basis: 示例
+
+housing_fund_loan:
+  annual_rate: 0.026
+  max_years_new: 30
+  max_years_second_hand: 20
+  direct_down_payment_new_home: true
+  basis: 示例
+
+commercial_loan:
+  annual_rate: 0.03

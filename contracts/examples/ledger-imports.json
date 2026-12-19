@@ -1,0 +1,143 @@
+{
+  "inbox": [
+    {
+      "name": "示例账单_本期.zip",
+      "sizeBytes": 48640,
+      "platform": "alipay",
+      "platformLabel": "支付宝",
+      "status": "ready"
+    },
+    {
+      "name": "示例银行流水.pdf",
+      "sizeBytes": 182044,
+      "platform": "bank",
+      "platformLabel": "银行卡",
+      "status": "ready"
+    }
+  ],
+  "lastRecon": {
+    "ts": "2026-12-08 12:05:00",
+    "ok": true,
+    "findings": [
+      {
+        "level": "ok",
+        "code": "balance",
+        "message": "银行期初 + 流水 = 期末，差额 0.00"
+      },
+      {
+        "level": "warn",
+        "code": "pending",
+        "message": "有 8 笔待确认归类"
+      },
+      {
+        "level": "warn",
+        "code": "dup_suspect",
+        "message": "有 1 组疑似重复，待复核"
+      }
+    ]
+  },
+  "history": [
+    {
+      "id": 8,
+      "ts": "2026-05-01 12:00:00",
+      "platform": "alipay",
+      "platformLabel": "支付宝",
+      "name": "示例账单_202605.zip",
+      "rowsNew": 116,
+      "rowsDup": 4,
+      "status": "ok",
+      "message": "导入 116 笔，跳过 4 行"
+    },
+    {
+      "id": 7,
+      "ts": "2026-06-01 12:00:00",
+      "platform": "alipay",
+      "platformLabel": "支付宝",
+      "name": "示例账单_202606.zip",
+      "rowsNew": 116,
+      "rowsDup": 4,
+      "status": "ok",
+      "message": "导入 116 笔，跳过 4 行"
+    },
+    {
+      "id": 6,
+      "ts": "2026-07-01 12:00:00",
+      "platform": "alipay",
+      "platformLabel": "支付宝",
+      "name": "示例账单_202607.zip",
+      "rowsNew": 116,
+      "rowsDup": 4,
+      "status": "ok",
+      "message": "导入 116 笔，跳过 4 行"
+    },
+    {
+      "id": 5,
+      "ts": "2026-08-01 12:00:00",
+      "platform": "alipay",
+      "platformLabel": "支付宝",
+      "name": "示例账单_202608.zip",
+      "rowsNew": 116,
+      "rowsDup": 4,
+      "status": "ok",
+      "message": "导入 116 笔，跳过 4 行"
+    },
+    {
+      "id": 4,
+      "ts": "2026-09-01 12:00:00",
+      "platform": "alipay",
+      "platformLabel": "支付宝",
+      "name": "示例账单_202609.zip",
+      "rowsNew": 116,
+      "rowsDup": 4,
+      "status": "ok",
+      "message": "导入 116 笔，跳过 4 行"
+    },
+    {
+      "id": 3,
+      "ts": "2026-10-01 12:00:00",
+      "platform": "alipay",
+      "platformLabel": "支付宝",
+      "name": "示例账单_202610.zip",
+      "rowsNew": 116,
+      "rowsDup": 4,
+      "status": "ok",
+      "message": "导入 116 笔，跳过 4 行"
+    },
+    {
+      "id": 2,
+      "ts": "2026-11-01 12:00:00",
+      "platform": "alipay",
+      "platformLabel": "支付宝",
+      "name": "示例账单_202611.zip",
+      "rowsNew": 116,
+      "rowsDup": 4,
+      "status": "ok",
+      "message": "导入 116 笔，跳过 4 行"
+    },
+    {
+      "id": 1,
+      "ts": "2026-12-01 12:00:00",
+      "platform": "alipay",
+      "platformLabel": "支付宝",
+      "name": "示例账单_202612.zip",
+      "rowsNew": 116,
+      "rowsDup": 4,
+      "status": "ok",
+      "message": "导入 116 笔，跳过 4 行"
+    }
+  ],
+  "files": [
+    {
+      "name": "统一收支报表_演示_20261201.xlsx",
+      "sizeBytes": 194560,
+      "kind": "excel",
+      "demo": true
+    }
+  ],
+  "capabilities": {
+    "excel_report": true,
+    "review_pack": true,
+    "render_pdf": false,
+    "ai_review_apply": false
+  }
+}

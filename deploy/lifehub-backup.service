@@ -1,0 +1,15 @@
+[Unit]
+Description=life-hub Daily SQLite Online Backup
+
+[Service]
+Type=oneshot
+User=lifehub
+Group=lifehub
+WorkingDirectory=/opt/lifehub/app/apps/api
+EnvironmentFile=/etc/lifehub/lifehub.env
+ExecStart=/opt/lifehub/venv/bin/python -m lifehub backup --keep 14
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/lifehub

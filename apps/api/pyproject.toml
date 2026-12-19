@@ -1,0 +1,20 @@
+[project]
+name = "lifehub"
+version = "0.1.0"
+description = "life-hub 后端：计算内核、接口、命令行"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+    "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "jsonschema>=4.23", "referencing>=0.35"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`:Warning"]

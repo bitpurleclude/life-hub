@@ -1,0 +1,87 @@
+# 演示数据：结构与真实的 买车/规则.yaml 一致。
+as_of: 2026-12-01
+axes:
+  - key: adas
+    name: 智驾
+    weight: 0.22
+    rubric: 示例评分依据：高阶=8-8.5，基础=4-6.5。
+  - key: purchase
+    name: 购入
+    weight: 0.18
+    rubric: 按首付三成后的首期对照阶梯，见 purchase_ladder。
+  - key: running_cost
+    name: 用车成本
+    weight: 0.12
+    rubric: 示例评分依据：纯电 8-8.5，插混 6.5-7.5。
+  - key: viability
+    name: 安全（存续风险）
+    weight: 0.18
+    rubric: 示例评分依据：月销高于 5000 为 8 分以上，低于 1000 触发红线。
+  - key: space
+    name: 空间
+    weight: 0.07
+    rubric: 示例评分依据。
+  - key: brand
+    name: 品牌
+    weight: 0.08
+    rubric: 示例评分依据。
+  - key: form
+    name: 形态契合
+    weight: 0.15
+    rubric: 示例评分依据：五座纯电 9 分以上。
+purchase_ladder:
+  scenario:
+    down_payment: 0.3
+    plan: A
+  steps:
+    - {max_first_payment_yuan: 20000, score: 9.5}
+    - {max_first_payment_yuan: 30000, score: 9}
+    - {max_first_payment_yuan: 40000, score: 8}
+    - {max_first_payment_yuan: 50000, score: 7.5}
+    - {max_first_payment_yuan: 60000, score: 6.5}
+    - {max_first_payment_yuan: 70000, score: 6}
+    - {max_first_payment_yuan: null, score: 5}
+red_lines:
+  status: provisional
+  monthly_payment_yuan: 3000
+  monthly_total_yuan: 4000
+status_definitions:
+  - {key: main, label: 主推, order: 0}
+  - {key: danger, label: 红线预警, order: 1}
+  - {key: watch, label: 待上市, order: 2}
+  - {key: alt, label: 备选, order: 3}
+  - {key: budget, label: 兜底, order: 4}
+  - {key: out, label: 出局, order: 5}
+body_types:
+  sedan: 轿车系
+  suv: SUV 系
+freshness:
+  price_days: 30
+  sales_days: 45
+  score_days: 60
+  profile_days: 60
+  policy_days: 90
+display:
+  down_payment_options: [0.3, 0.4, 0.5]
+  default_down_payment: 0.3
+  months: 60
+  plan_options:
+    - {id: A, label: 方案A · 补贴到账后, description: 示例：含置换补贴（口径见 事实/政策/购车.yaml），补贴事后到账}
+    - {id: B, label: 方案B · 无补贴, description: 示例：不算补贴}
+affordability:
+  emergency_months: 3
+  reserve_savings_ratio: 0.2
+  fallback_upkeep_monthly_yuan: 720
+  complete_month_min_day: 25
+  ledger_sample_months: 6
+tag_rules:
+  preferred_powertrain: bev
+  preferred_seats: 5
+  prefer_huawei_adas: true
+  require_city_nca: true
+  latest_huawei_gen: "5"
+  low_price_threshold_yuan: 150000
+  brand_sales_warn: 3000
+  model_sales_danger: 1500
+  model_sales_safe: 5000
+  promo_expiring_days: 14

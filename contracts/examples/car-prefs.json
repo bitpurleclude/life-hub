@@ -1,0 +1,13 @@
+{
+  "selectedCarIds": [],
+  "downPayment": null,
+  "plan": null,
+  "cashflowBasis": null,
+  "financeMode": null,
+  "financeOverrides": null,
+  "activeGroupFilter": null,
+  "activeBodyFilter": null,
+  "activeBrandFilter": null,
+  "activeStageFilter": null,
+  "updatedAt": null
+}

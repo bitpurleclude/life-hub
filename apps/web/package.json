@@ -1,0 +1,31 @@
+{
+  "name": "life-hub-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vue-tsc -b && vite build",
+    "typecheck": "vue-tsc -b --noEmit",
+    "test": "vitest run",
+    "preview": "vite preview --host",
+    "gen:api": "openapi-typescript ../../contracts/openapi.json -o src/api/schema.d.ts"
+  },
+  "dependencies": {
+    "@tanstack/vue-query": "^5.74.4",
+    "echarts": "^6.1.0",
+    "lucide-vue-next": "^0.511.0",
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.4",
+    "@vitejs/plugin-vue": "^5.2.3",
+    "openapi-typescript": "^7.13.0",
+    "tailwindcss": "^4.1.4",
+    "typescript": "~5.8.3",
+    "vite": "^6.3.2",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^2.2.8"
+  }
+}

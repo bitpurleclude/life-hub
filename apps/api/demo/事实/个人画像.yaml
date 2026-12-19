@@ -1,0 +1,62 @@
+# 演示数据：全部是编造的，结构和真实数据完全一致。不要把真实数字抄进来。
+as_of: 2026-12-01
+
+income:
+  monthly_net_yuan:
+    value: 15000
+    as_of: 2026-12
+    source: 示例
+    basis: 月到手（示例数字）
+
+living:
+  narrow_monthly_yuan:
+    value: 2200
+    as_of: 2026-12-01
+    source: 示例
+    basis: 窄口径生活费（示例）
+  full_monthly_yuan:
+    value: 4800
+    as_of: 2026-11
+    source: 示例
+    basis: 账本全口径月支出（示例）
+  cash_save_monthly_yuan:
+    value: 6800
+    as_of: 2026-12-01
+    source: 示例
+    basis: 现金月结余（示例）
+
+savings:
+  cash_yuan:
+    value: 80000
+    as_of: 2026-12-01
+    source: 示例
+    basis: 现有存款（示例）
+  cap_yuan:
+    value: 120000
+    as_of: 2026-12-01
+    source: 示例
+    basis: 购车可用的现金上限（示例）
+
+housing_fund:
+  monthly_deposit_yuan:
+    value: 2400
+    as_of: 2026-12-01
+    source: 示例
+    basis: 个人与单位合计（示例）
+  balance_yuan:
+    value: 30000
+    as_of: 2026-12-01
+    source: 示例
+    basis: 演示“未经确认”的提示
+    confirmed: false
+
+household:
+  city: 示例市
+  first_home: true
+  drivers: 通勤为主（示例）
+  monthly_mileage_km: 800
+  home_charging: true
+  parking: 免费
+  old_car:
+    owner: 本人
+    fuel_monthly_yuan: 600

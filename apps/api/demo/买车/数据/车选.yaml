@@ -1,0 +1,334 @@
+# 演示数据：候选清单（全部编造，共 10 台）。金额单位为元。
+- id: qingyun-a3-max
+  brand_id: qingyun
+  name: "示例青云 A3 Max"
+  status: main
+  market_stage: on_sale
+  body_type: suv
+  seats: 5
+  powertrain_kind: bev
+  powertrain: "纯电五座SUV"
+  adas_vendor: huawei
+  adas_gen: "5"
+  adas_level: pro
+  adas_tier: "高阶"
+  adas_desc: "城区领航辅助（示例）"
+  city_nca: true
+  lidar: "激光视觉融合（示例）"
+  guide_price_yuan: 129800
+  price_yuan: 129800
+  price_as_of: 2026-12-01
+  interest_free: false
+  upkeep_monthly_yuan: 700
+  model_monthly_sales: 7200
+  sales_month: "2026-11"
+  sales_status: verified
+  specs:
+    dimensions_mm: "4850×1920×1640"
+    wheelbase_mm: 2920
+    battery_kwh: "75 kWh 磷酸铁锂（示例）"
+    cltc_km: 640
+    voltage_platform: "800V"
+    charge_rate: "4C快充"
+    zero_to_hundred_s: 6.1
+    cockpit: "智能座舱 5.0（示例）"
+    chassis: "独立悬架（示例）"
+    comfort: "座椅通风加热、大容积前备箱"
+  scores: {adas: 8.5, purchase: 8, running_cost: 8, viability: 6, space: 8.5, brand: 5, form: 9.5}
+  manual_caveats: ["OTA条款须写合同（示例）"]
+  note: "演示条目：性价比取向的主推车。"
+  as_of: 2026-12-01
+
+- id: beichen-l7
+  brand_id: beichen
+  name: "示例北辰 L7"
+  status: main
+  market_stage: on_sale
+  body_type: suv
+  seats: 5
+  powertrain_kind: bev
+  powertrain: "纯电五座SUV"
+  adas_vendor: huawei
+  adas_gen: "5"
+  adas_level: max
+  adas_tier: "高阶"
+  adas_desc: "城区领航辅助 + 高线激光雷达（示例）"
+  city_nca: true
+  lidar: "高线数激光雷达（示例）"
+  guide_price_yuan: 169800
+  price_yuan: 159800
+  price_as_of: 2026-12-01
+  interest_free: false
+  upkeep_monthly_yuan: 720
+  model_monthly_sales: 5600
+  sales_month: "2026-11"
+  sales_status: verified
+  finance_offer:
+    summary: "示例车型专属：前 3 年 0 息（最高 12 万限额）"
+    zero_interest_months: 36
+    zero_interest_cap_yuan: 120000
+    cash_discount_yuan: 6000
+    note: "演示车型覆盖品牌金融政策分支"
+  specs:
+    dimensions_mm: "4820×1910×1635"
+    wheelbase_mm: 2930
+    battery_kwh: "82 kWh 超充电池（示例）"
+    cltc_km: 660
+    voltage_platform: "800V"
+    charge_rate: "5C超充"
+    zero_to_hundred_s: 5.7
+    cockpit: "智能座舱 5.2（示例）"
+    chassis: "可变阻尼底盘（示例）"
+    comfort: "零重力座椅、冷暖箱"
+  scores: {adas: 8, purchase: 7.5, running_cost: 8, viability: 8, space: 8, brand: 7.5, form: 9}
+  note: "演示条目：稳妥位。"
+  as_of: 2026-12-01
+
+- id: yuanshan-s5
+  brand_id: yuanshan
+  name: "示例远山 S5"
+  status: alt
+  market_stage: on_sale
+  body_type: suv
+  seats: 5
+  powertrain_kind: bev
+  powertrain: "纯电五座SUV"
+  adas_vendor: self
+  adas_gen: "基础"
+  adas_level: non_huawei
+  adas_tier: "基础"
+  adas_desc: "仅高速领航（示例）"
+  city_nca: false
+  lidar: "无"
+  price_yuan: 142800
+  price_as_of: 2026-12-01
+  interest_free: false
+  upkeep_monthly_yuan: 690
+  model_monthly_sales: 8100
+  sales_month: "2026-11"
+  sales_status: verified
+  specs:
+    dimensions_mm: "4750×1900×1670"
+    wheelbase_mm: 2830
+    battery_kwh: "70 kWh（示例）"
+    cltc_km: 600
+    voltage_platform: "800V"
+    charge_rate: "快充"
+  scores: {adas: 6.5, purchase: 8, running_cost: 8, viability: 8, space: 7, brand: 7, form: 9}
+  note: "演示条目：智驾妥协换价格。"
+  as_of: 2026-12-01
+
+- id: langjing-c2
+  brand_id: yuanshan
+  name: "示例朗境 C2"
+  status: alt
+  market_stage: facelift_expected
+  launch_window: "2027 H1"
+  facelift_note: "示例：预计明年上半年推出高阶智驾改款"
+  body_type: sedan
+  seats: 5
+  powertrain_kind: bev
+  powertrain: "纯电轿车"
+  adas_vendor: huawei
+  adas_gen: "SE"
+  adas_level: se
+  adas_tier: "基础"
+  adas_desc: "仅高速领航（示例）"
+  city_nca: false
+  lidar: "无"
+  price_yuan: 135900
+  price_as_of: 2026-12-01
+  interest_free: false
+  upkeep_monthly_yuan: 690
+  model_monthly_sales: 5400
+  sales_month: "2026-11"
+  sales_status: verified
+  specs:
+    dimensions_mm: "4880×1890×1480"
+    wheelbase_mm: 2900
+    battery_kwh: "60 kWh（示例）"
+    cltc_km: 550
+    voltage_platform: "400V"
+    charge_rate: "3C快充"
+  scores: {adas: 4, purchase: 8, running_cost: 8.5, viability: 8, space: 7, brand: 8.5, form: 9.5}
+  note: "演示条目：五座轿车备选。"
+  as_of: 2026-12-01
+
+- id: haifeng-x1
+  brand_id: yuanshan
+  name: "示例海风 X1"
+  status: budget
+  market_stage: on_sale
+  body_type: sedan
+  seats: 5
+  powertrain_kind: phev
+  powertrain: "插混轿车"
+  adas_vendor: self
+  adas_gen: "C"
+  adas_level: non_huawei
+  adas_tier: "基础"
+  adas_desc: "高快领航（示例）"
+  city_nca: false
+  lidar: "无"
+  price_yuan: 99900
+  price_as_of: 2026-12-01
+  interest_free: false
+  upkeep_monthly_yuan: 700
+  model_monthly_sales: 19000
+  sales_month: "2026-11"
+  sales_status: verified
+  scores: {adas: 5, purchase: 9, running_cost: 7.5, viability: 9, space: 7, brand: 10, form: 6.5}
+  note: "演示条目：便宜上车的兜底方案。"
+  as_of: 2026-12-01
+
+- id: yunling-t9
+  brand_id: qingyun
+  name: "示例云岭 T9（待上市）"
+  status: watch
+  market_stage: upcoming
+  launch_window: "2027 Q2"
+  facelift_note: "示例：预计明年二季度上市，主打高性价比五座纯电"
+  body_type: suv
+  seats: 5
+  powertrain_kind: bev
+  powertrain: "纯电五座SUV"
+  adas_vendor: huawei
+  adas_gen: "5"
+  adas_level: pro
+  adas_tier: "档位待公布"
+  adas_desc: "预计为高阶（示例）"
+  city_nca: true
+  lidar: "待官宣"
+  price_yuan: 149800
+  price_as_of: 2026-12-01
+  interest_free: false
+  upkeep_monthly_yuan: 750
+  sales_status: pending_new_model
+  scores: {adas: 7, purchase: 7.5, running_cost: 7, viability: 8.5, space: 8, brand: 9, form: 6.5}
+  note: "演示条目：分数为预估口径。"
+  as_of: 2026-12-01
+
+- id: shiguang-y2
+  brand_id: beichen
+  name: "示例拾光 Y2"
+  status: danger
+  market_stage: on_sale
+  body_type: suv
+  seats: 5
+  powertrain_kind: bev
+  powertrain: "纯电五座SUV"
+  adas_vendor: huawei
+  adas_gen: "5"
+  adas_level: max
+  adas_tier: "高阶"
+  adas_desc: "城区领航辅助（示例）"
+  city_nca: true
+  lidar: "激光雷达（示例）"
+  price_yuan: 189800
+  price_as_of: 2026-12-01
+  interest_free: false
+  upkeep_monthly_yuan: 720
+  model_monthly_sales: 1050
+  sales_month: "2026-11"
+  sales_status: verified
+  scores: {adas: 8.5, purchase: 6.5, running_cost: 8, viability: 2.5, space: 8, brand: 8.5, form: 9.5}
+  note: "演示条目：销量踩线的红线预警。"
+  as_of: 2026-12-01
+
+- id: xingye-m5
+  brand_id: xingye
+  name: "示例星野 M5"
+  status: alt
+  market_stage: on_sale
+  body_type: suv
+  seats: 5
+  powertrain_kind: bev
+  powertrain: "纯电五座SUV"
+  adas_vendor: huawei
+  adas_gen: "5"
+  adas_level: max
+  adas_tier: "高阶"
+  adas_desc: "城区领航辅助（示例）"
+  city_nca: true
+  lidar: "高线激光雷达（示例）"
+  guide_price_yuan: 215900
+  price_yuan: 199900
+  price_as_of: 2026-12-01
+  interest_free: true
+  upkeep_monthly_yuan: 800
+  model_monthly_sales: 4200
+  sales_month: "2026-11"
+  sales_status: verified
+  specs:
+    dimensions_mm: "4900×1970×1620"
+    wheelbase_mm: 2940
+    battery_kwh: "88 kWh 超充电池（示例）"
+    cltc_km: 720
+    voltage_platform: "800V"
+    charge_rate: "5C超充"
+    zero_to_hundred_s: 5.5
+    cockpit: "智能座舱 5.0（示例）"
+    chassis: "双叉臂底盘（示例）"
+    comfort: "双零重力座椅、5年免费保养"
+  scores: {adas: 8.5, purchase: 6.5, running_cost: 7.5, viability: 5.5, space: 8, brand: 6.5, form: 9}
+  note: "演示条目：五年零息。"
+  as_of: 2026-12-01
+
+- id: taoyuan-z3
+  brand_id: qingyun
+  name: "示例桃源 Z3"
+  status: out
+  market_stage: on_sale
+  body_type: suv
+  seats: 6
+  powertrain_kind: reev
+  powertrain: "增程六座"
+  adas_vendor: huawei
+  adas_gen: "5"
+  adas_level: pro
+  adas_tier: "高阶"
+  adas_desc: "城区领航辅助（示例）"
+  city_nca: true
+  lidar: "激光视觉（示例）"
+  price_yuan: 179800
+  price_as_of: 2026-12-01
+  interest_free: false
+  upkeep_monthly_yuan: 850
+  scores: {adas: 8.5, purchase: 7.5, running_cost: 6, viability: 9, space: 9.5, brand: 8, form: 3}
+  note: "演示条目：六座增程，与画像不符，出局。"
+  as_of: 2026-12-01
+
+- id: wangchuan-gt
+  brand_id: wangchuan
+  name: "示例望川 GT"
+  status: out
+  market_stage: on_sale
+  body_type: sedan
+  seats: 5
+  powertrain_kind: bev
+  powertrain: "纯电轿跑"
+  adas_vendor: huawei
+  adas_gen: "5"
+  adas_level: max
+  adas_tier: "高阶"
+  adas_desc: "城区领航辅助（示例）"
+  city_nca: true
+  lidar: "高线激光雷达（示例）"
+  price_yuan: 209800
+  price_as_of: 2026-12-01
+  interest_free: false
+  upkeep_monthly_yuan: 720
+  model_monthly_sales: 980
+  sales_month: "2026-11"
+  sales_status: verified
+  specs:
+    dimensions_mm: "5020×1980×1470"
+    wheelbase_mm: 3000
+    battery_kwh: "86 kWh（示例）"
+    cltc_km: 760
+    voltage_platform: "800V"
+    charge_rate: "超充"
+    chassis: "双腔空悬（示例）"
+  scores: {adas: 8.5, purchase: 6, running_cost: 7.5, viability: 2, space: 7, brand: 4.5, form: 8}
+  note: "演示条目：月销踩线，出局。"
+  as_of: 2026-12-01

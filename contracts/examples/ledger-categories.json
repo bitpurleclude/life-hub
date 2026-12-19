@@ -1,0 +1,95 @@
+{
+  "items": [
+    {
+      "name": "餐饮美食",
+      "kind": "expense",
+      "star": false,
+      "displayOrder": 0,
+      "note": "一日三餐、外卖、饮品"
+    },
+    {
+      "name": "交通出行",
+      "kind": "expense",
+      "star": false,
+      "displayOrder": 1,
+      "note": "地铁、打车、加油、停车"
+    },
+    {
+      "name": "商超日用",
+      "kind": "expense",
+      "star": false,
+      "displayOrder": 2,
+      "note": "超市、便利店、日用"
+    },
+    {
+      "name": "居家物业",
+      "kind": "expense",
+      "star": false,
+      "displayOrder": 3,
+      "note": "物业、水电、宽带"
+    },
+    {
+      "name": "医疗健康",
+      "kind": "expense",
+      "star": false,
+      "displayOrder": 4,
+      "note": "药房、诊所、医院"
+    },
+    {
+      "name": "数码电器",
+      "kind": "expense",
+      "star": false,
+      "displayOrder": 5,
+      "note": "数码、家电、订阅"
+    },
+    {
+      "name": "服饰美容",
+      "kind": "expense",
+      "star": false,
+      "displayOrder": 6,
+      "note": "服装、理发、护肤"
+    },
+    {
+      "name": "娱乐休闲",
+      "kind": "expense",
+      "star": false,
+      "displayOrder": 7,
+      "note": "电影、运动、演出"
+    },
+    {
+      "name": "通讯网络",
+      "kind": "expense",
+      "star": false,
+      "displayOrder": 8,
+      "note": "话费、流量、会员"
+    },
+    {
+      "name": "其他支出",
+      "kind": "expense",
+      "star": false,
+      "displayOrder": 9,
+      "note": "没有归入以上类目的支出"
+    },
+    {
+      "name": "工资收入",
+      "kind": "income",
+      "star": false,
+      "displayOrder": 10,
+      "note": "工资、奖金"
+    },
+    {
+      "name": "其他收入",
+      "kind": "income",
+      "star": false,
+      "displayOrder": 11,
+      "note": "退款之外的零星收入"
+    },
+    {
+      "name": "划转还款",
+      "kind": "transfer",
+      "star": false,
+      "displayOrder": 12,
+      "note": "还款、账户间划转，不计收支"
+    }
+  ]
+}

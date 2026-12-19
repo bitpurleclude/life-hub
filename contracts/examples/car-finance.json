@@ -1,0 +1,33 @@
+{
+  "priceYuan": 150000.0,
+  "downPayment": 0.3,
+  "plan": "A",
+  "interestFree": false,
+  "upkeepMonthlyYuan": 0.0,
+  "finance": {
+    "months": 60,
+    "feeRate": 0.0199,
+    "downPaymentYuan": 45000,
+    "loanPrincipalYuan": 105000,
+    "purchaseTaxYuan": 6637,
+    "insuranceYuan": 6300,
+    "registrationYuan": 500,
+    "upfrontCashYuan": 58437,
+    "subsidyYuan": 18000,
+    "firstPaymentYuan": 40437,
+    "netFirstPaymentYuan": 40437,
+    "subsidySurplusYuan": 0,
+    "totalInterestYuan": 10447.5,
+    "monthlyPaymentYuan": 1924.13,
+    "monthlyTotalYuan": 1924.13,
+    "incomeRatio": 0.128275,
+    "paymentOverLimit": false,
+    "totalOverLimit": false,
+    "optionId": "standard",
+    "optionLabel": "常规1.99%",
+    "belowMinDown": false,
+    "minDownPaymentYuan": null,
+    "downPaymentRatio": 0.3,
+    "policyDownApplied": false
+  }
+}

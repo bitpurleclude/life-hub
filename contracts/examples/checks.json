@@ -1,0 +1,18 @@
+{
+  "errors": 0,
+  "warnings": 2,
+  "findings": [
+    {
+      "level": "warn",
+      "code": "fact_unconfirmed",
+      "message": "公积金余额（30,000 元）还没经你确认：演示“未经确认”的提示",
+      "matter": null
+    },
+    {
+      "level": "warn",
+      "code": "deadline_soon",
+      "message": "“到店试驾并索取书面报价”还剩 10 天（2026-12-20）",
+      "matter": "car"
+    }
+  ]
+}

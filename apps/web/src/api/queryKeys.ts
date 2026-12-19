@@ -1,0 +1,48 @@
+/**
+ * 全站 TanStack Query Key 统一注册表。
+ *
+ * 约定：
+ * - 跨模块联动依赖（例如账本写入影响总控台、买车可负担、房产基线、车房联动）通过此处前缀一次性失效，
+ *   避免各视图硬编码字符串导致漏刷新或命名漂移。
+ */
+
+export const QUERY_KEYS = {
+  meta: ['meta'] as const,
+  overview: ['overview'] as const,
+  checks: ['checks'] as const,
+  tasks: (matter?: string) => (matter ? (['tasks', matter] as const) : (['tasks'] as const)),
+  matterContent: (matter: string) => ['matter-content', matter] as const,
+
+  car: {
+    carsPrefix: ['car-cars'] as const,
+    prefs: ['car-prefs'] as const,
+    rules: ['car-rules'] as const,
+    radarPrefix: ['car-radar'] as const,
+    financeCustomPrefix: ['car-finance-custom'] as const,
+    garage: ['car-garage'] as const,
+  },
+
+  house: {
+    scenariosPrefix: ['house-scenarios'] as const,
+    calcPrefix: ['house-calc'] as const,
+    carHousePlanPrefix: ['car-house-plan'] as const,
+    renovation: ['house-renovation'] as const,
+  },
+
+  ledger: {
+    all: ['ledger'] as const,
+    overview: ['ledger', 'overview'] as const,
+    calendar: (year: number, month?: number) => ['ledger', 'calendar', year, month] as const,
+    panorama: (demo: boolean) => ['ledger', 'panorama', demo] as const,
+    day: (dateStr: string | null, demo: boolean) => ['ledger', 'day', dateStr, demo] as const,
+    month: (month: string) => ['ledger', 'month', month] as const,
+    transactions: (query: unknown) => ['ledger', 'transactions', query] as const,
+    txDetail: (txId: number | null) => ['ledger', 'tx-detail', txId] as const,
+    pending: ['ledger', 'pending'] as const,
+    transfers: ['ledger', 'transfers'] as const,
+    imports: ['ledger', 'imports'] as const,
+    rules: ['ledger', 'rules'] as const,
+    categories: ['ledger', 'categories'] as const,
+    statements: ['ledger', 'statements'] as const,
+  },
+} as const

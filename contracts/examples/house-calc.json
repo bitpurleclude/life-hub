@@ -1,0 +1,302 @@
+{
+  "inputs": {
+    "scenarioId": "demo-new-home-basic",
+    "scenarioName": "示例 · 新房 60 万 · 公积金直付 · 简装",
+    "priceYuan": 600000.0,
+    "downYuan": 120000.0,
+    "fundDirect": true,
+    "costItems": [
+      {
+        "key": "deed_tax",
+        "label": "契税（示例）",
+        "amountYuan": 6000.0,
+        "derived": true,
+        "enabled": true,
+        "autoRule": "deed_tax"
+      },
+      {
+        "key": "maintenance",
+        "label": "维修资金（示例）",
+        "amountYuan": 6000.0,
+        "derived": false,
+        "enabled": true,
+        "autoRule": "none"
+      },
+      {
+        "key": "fees",
+        "label": "登记杂费（示例）",
+        "amountYuan": 1500.0,
+        "derived": false,
+        "enabled": true,
+        "autoRule": "none"
+      },
+      {
+        "key": "renovation",
+        "label": "基础硬装（示例）",
+        "amountYuan": 45000.0,
+        "derived": false,
+        "enabled": true,
+        "autoRule": "none"
+      },
+      {
+        "key": "furniture",
+        "label": "家具家电（示例）",
+        "amountYuan": 18000.0,
+        "derived": false,
+        "enabled": true,
+        "autoRule": "none"
+      },
+      {
+        "key": "emergency",
+        "label": "应急金（示例）",
+        "amountYuan": 15000.0,
+        "derived": true,
+        "enabled": true,
+        "autoRule": "emergency"
+      }
+    ],
+    "cashYuan": 100000.0,
+    "monthlySaveYuan": 6000.0,
+    "fundBalanceYuan": 30000.0,
+    "fundMonthlyYuan": 2400.0,
+    "startDate": "2026-12-01"
+  },
+  "baseline": {
+    "basis": "ledger",
+    "basisLabel": "账本实测（近 6 个完整月）",
+    "ledgerConnected": true,
+    "cashSourceLabel": "账本银行卡最新余额",
+    "cashAsOf": "2026-12-15",
+    "cashYuan": 88971.98,
+    "monthlySaveSourceLabel": "账本近 6 个完整月均净结余",
+    "monthlySaveYuan": 1965.41,
+    "ledgerSampleMonths": [
+      "2026-06",
+      "2026-07",
+      "2026-08",
+      "2026-09",
+      "2026-10",
+      "2026-11"
+    ],
+    "ledgerAvgIncomeYuan": 12423.17,
+    "ledgerAvgExpenseYuan": 10457.75,
+    "ledgerAvgNetYuan": 1965.41,
+    "planCashYuan": 80000.0,
+    "planMonthlySaveYuan": 6800.0,
+    "fundBalanceYuan": 30000.0,
+    "fundMonthlyYuan": 2400.0,
+    "fundBalanceAsOf": "2026-12-01",
+    "fundBalanceConfirmed": false,
+    "fundBalanceNote": "演示“未经确认”的提示",
+    "startDate": "2026-12-01"
+  },
+  "policy": {
+    "minDownRatio": 0.15,
+    "deedTaxRate": 0.01,
+    "fundAnnualRate": 0.026,
+    "commercialAnnualRate": 0.03,
+    "maxYearsNew": 30,
+    "maxYearsSecondHand": 20,
+    "directDownPaymentNewHome": true,
+    "asOf": "2026-12-01"
+  },
+  "autoCostItems": true,
+  "monthsToReady": 10,
+  "readyMonth": "2027-10",
+  "affordableNow": false,
+  "totalNeedYuan": 211500,
+  "otherCostsYuan": 91500.0,
+  "cashNeededYuan": 157500,
+  "downCashYuan": 66000,
+  "fundBalanceAtReadyYuan": 54000,
+  "loans": [
+    {
+      "kind": "fund",
+      "kindLabel": "公积金贷款",
+      "principalYuan": 480000.0,
+      "annualRate": 0.026,
+      "years": 30,
+      "method": "equal_installment",
+      "firstPaymentYuan": 1921.63,
+      "lastMonthPaymentYuan": 1921.63,
+      "totalInterestYuan": 211787.02
+    }
+  ],
+  "monthlyPaymentYuan": 1921.63,
+  "lastMonthPaymentYuan": 1921.63,
+  "monthlyPaymentAfterFundYuan": 0.0,
+  "totalInterestYuan": 211787.02,
+  "timeline": [
+    {
+      "monthOffset": 0,
+      "month": "2026-12",
+      "cashYuan": 100000,
+      "fundBalanceYuan": 30000,
+      "needYuan": 181500,
+      "gapYuan": 81500,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 1,
+      "month": "2027-01",
+      "cashYuan": 106000,
+      "fundBalanceYuan": 32400,
+      "needYuan": 179100,
+      "gapYuan": 73100,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 2,
+      "month": "2027-02",
+      "cashYuan": 112000,
+      "fundBalanceYuan": 34800,
+      "needYuan": 176700,
+      "gapYuan": 64700,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 3,
+      "month": "2027-03",
+      "cashYuan": 118000,
+      "fundBalanceYuan": 37200,
+      "needYuan": 174300,
+      "gapYuan": 56300,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 4,
+      "month": "2027-04",
+      "cashYuan": 124000,
+      "fundBalanceYuan": 39600,
+      "needYuan": 171900,
+      "gapYuan": 47900,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 5,
+      "month": "2027-05",
+      "cashYuan": 130000,
+      "fundBalanceYuan": 42000,
+      "needYuan": 169500,
+      "gapYuan": 39500,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 6,
+      "month": "2027-06",
+      "cashYuan": 136000,
+      "fundBalanceYuan": 44400,
+      "needYuan": 167100,
+      "gapYuan": 31100,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 7,
+      "month": "2027-07",
+      "cashYuan": 142000,
+      "fundBalanceYuan": 46800,
+      "needYuan": 164700,
+      "gapYuan": 22700,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 8,
+      "month": "2027-08",
+      "cashYuan": 148000,
+      "fundBalanceYuan": 49200,
+      "needYuan": 162300,
+      "gapYuan": 14300,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 9,
+      "month": "2027-09",
+      "cashYuan": 154000,
+      "fundBalanceYuan": 51600,
+      "needYuan": 159900,
+      "gapYuan": 5900,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 10,
+      "month": "2027-10",
+      "cashYuan": 160000,
+      "fundBalanceYuan": 54000,
+      "needYuan": 157500,
+      "gapYuan": 0,
+      "isMilestone": true
+    },
+    {
+      "monthOffset": 11,
+      "month": "2027-11",
+      "cashYuan": 166000,
+      "fundBalanceYuan": 56400,
+      "needYuan": 155100,
+      "gapYuan": 0,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 12,
+      "month": "2027-12",
+      "cashYuan": 172000,
+      "fundBalanceYuan": 58800,
+      "needYuan": 152700,
+      "gapYuan": 0,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 13,
+      "month": "2028-01",
+      "cashYuan": 178000,
+      "fundBalanceYuan": 61200,
+      "needYuan": 150300,
+      "gapYuan": 0,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 14,
+      "month": "2028-02",
+      "cashYuan": 184000,
+      "fundBalanceYuan": 63600,
+      "needYuan": 147900,
+      "gapYuan": 0,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 15,
+      "month": "2028-03",
+      "cashYuan": 190000,
+      "fundBalanceYuan": 66000,
+      "needYuan": 145500,
+      "gapYuan": 0,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 16,
+      "month": "2028-04",
+      "cashYuan": 196000,
+      "fundBalanceYuan": 68400,
+      "needYuan": 143100,
+      "gapYuan": 0,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 17,
+      "month": "2028-05",
+      "cashYuan": 202000,
+      "fundBalanceYuan": 70800,
+      "needYuan": 140700,
+      "gapYuan": 0,
+      "isMilestone": false
+    },
+    {
+      "monthOffset": 18,
+      "month": "2028-06",
+      "cashYuan": 208000,
+      "fundBalanceYuan": 73200,
+      "needYuan": 138300,
+      "gapYuan": 0,
+      "isMilestone": false
+    }
+  ]
+}

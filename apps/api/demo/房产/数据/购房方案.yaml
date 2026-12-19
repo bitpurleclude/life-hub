@@ -1,0 +1,58 @@
+# 演示数据：购房方案（全部编造）。金额单位为元。
+as_of: 2026-12-01
+start_date: 2026-12-01
+sources:
+  - 示例来源
+
+scenarios:
+  - id: demo-new-home-basic
+    name: 示例 · 新房 60 万 · 公积金直付 · 简装
+    recommended: true
+    price_yuan: 600000
+    down_yuan: 120000
+    fund_direct: true
+    cost_items:
+      - {key: deed_tax, label: 契税（示例）, amount_yuan: 6000}
+      - {key: maintenance, label: 维修资金（示例）, amount_yuan: 6000}
+      - {key: fees, label: 登记杂费（示例）, amount_yuan: 1500}
+      - {key: renovation, label: 基础硬装（示例）, amount_yuan: 45000}
+      - {key: furniture, label: 家具家电（示例）, amount_yuan: 18000}
+      - {key: emergency, label: 应急金（示例）, amount_yuan: 15000}
+    loans:
+      - {kind: fund, principal_yuan: 480000, annual_rate: 0.026, years: 30}
+    note: 演示方案：先做基础硬装入住。
+
+  - id: demo-new-home-full
+    name: 示例 · 新房 60 万 · 公积金直付 · 正常装修
+    price_yuan: 600000
+    down_yuan: 120000
+    fund_direct: true
+    cost_items:
+      - {key: deed_tax, label: 契税（示例）, amount_yuan: 6000}
+      - {key: maintenance, label: 维修资金（示例）, amount_yuan: 6000}
+      - {key: fees, label: 登记杂费（示例）, amount_yuan: 1500}
+      - {key: renovation, label: 装修（示例）, amount_yuan: 81000}
+      - {key: furniture, label: 家具家电（示例）, amount_yuan: 30000}
+      - {key: emergency, label: 应急金（示例）, amount_yuan: 24000}
+    loans:
+      - {kind: fund, principal_yuan: 480000, annual_rate: 0.026, years: 30}
+
+  - id: demo-second-hand
+    name: 示例 · 二手房 66 万 · 带装修
+    price_yuan: 660000
+    down_yuan: 132000
+    fund_direct: false
+    cost_items:
+      - {key: deed_tax, label: 契税（示例）, amount_yuan: 6600}
+      - {key: agency, label: 中介与杂费（示例）, amount_yuan: 8000}
+      - {key: furniture, label: 家具家电补充（示例）, amount_yuan: 12000}
+      - {key: emergency, label: 应急金（示例）, amount_yuan: 24000}
+    loans:
+      - {kind: fund, principal_yuan: 528000, annual_rate: 0.026, years: 20}
+    note: 演示方案：二手不能用公积金直付首付。
+
+# 回归锚点：由计算内核在演示数据上生成，用来演示锚点检查怎么工作。
+anchors:
+  - {scenario_id: demo-new-home-basic, months_to_ready: 12, monthly_payment_yuan: 1922}
+  - {scenario_id: demo-new-home-full, months_to_ready: 18, monthly_payment_yuan: 1922}
+  - {scenario_id: demo-second-hand, months_to_ready: 16, monthly_payment_yuan: 2824}

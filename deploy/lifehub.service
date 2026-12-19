@@ -1,0 +1,25 @@
+[Unit]
+Description=life-hub Personal Finance & Life Decision API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lifehub
+Group=lifehub
+WorkingDirectory=/opt/lifehub/app/apps/api
+EnvironmentFile=/etc/lifehub/lifehub.env
+# SQLite 与 LedgerManager 内存队列要求单进程运行（--workers 1），且仅监听本机回环由 Nginx 反代
+ExecStart=/opt/lifehub/venv/bin/python -m uvicorn lifehub.api.main:create_app --factory --host 127.0.0.1 --port 8787 --workers 1 --log-level info
+Restart=on-failure
+RestartSec=3
+
+# 基础进程安全加固：/opt/lifehub/app 与 /opt/lifehub/data 保持完全只读，运行期状态/账本/网页上传均落在 /var/lib/lifehub
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/lifehub
+
+[Install]
+WantedBy=multi-user.target

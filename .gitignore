@@ -30,3 +30,7 @@ apps/api/web/*
 # Windows 杂项
 Thumbs.db
 desktop.ini
+
+# 本机私有 AI 上下文说明（绝不提交到公开仓）
+.lifehub.local.md
+CLAUDE.local.md

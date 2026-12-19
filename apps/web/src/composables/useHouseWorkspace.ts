@@ -12,6 +12,8 @@ import {
   type CarHousePlanQuery,
   type HouseCalcParams,
 } from '@/api'
+import { QUERY_KEYS } from '@/api/queryKeys'
+import { useNotice } from '@/composables/useNotice'
 import type {
   HouseResultOut,
   HouseScenarioOut,
@@ -94,7 +96,7 @@ export function useHouseWorkspace() {
   const pendingBasisSync = ref(false)
   const committedParams = ref<HouseCalcParams>({ cashflowBasis: cashflowBasis.value })
 
-  const notice = ref<{ tone: 'pine' | 'rust' | 'amber'; text: string } | null>(null)
+  const { notice, showNotice, dismissNotice } = useNotice()
   const modalOpen = ref(false)
   const modalMode = ref<ScenarioModalMode>('create')
   const modalTarget = ref<HouseScenarioSummary | null>(null)
@@ -147,7 +149,7 @@ export function useHouseWorkspace() {
 
   // 1. 买车偏好（一次性水合车房联动默认首付/补贴方案）
   const carPrefsQuery = useQuery({
-    queryKey: ['car-prefs'],
+    queryKey: QUERY_KEYS.car.prefs,
     queryFn: fetchCarPrefs,
     retry: false,
     staleTime: 5 * 60_000,
@@ -181,7 +183,7 @@ export function useHouseWorkspace() {
 
   // 2. 预设 + 自建购房方案列表
   const scenariosQuery = useQuery({
-    queryKey: computed(() => ['house-scenarios', cashflowBasis.value]),
+    queryKey: computed(() => [...QUERY_KEYS.house.scenariosPrefix, cashflowBasis.value]),
     queryFn: ({ signal }) =>
       fetchHouseScenarios({ cashflowBasis: cashflowBasis.value }, signal),
     placeholderData: keepPreviousData,
@@ -233,7 +235,7 @@ export function useHouseWorkspace() {
 
   // 3. 主测算结果（保帧刷新 + AbortSignal 取消旧请求）
   const calcQuery = useQuery({
-    queryKey: computed(() => ['house-calc', committedParams.value]),
+    queryKey: computed(() => [...QUERY_KEYS.house.calcPrefix, committedParams.value]),
     queryFn: ({ signal }) => fetchHouseCalc(committedParams.value, signal),
     placeholderData: keepPreviousData,
     enabled: computed(() => initialized.value),
@@ -252,7 +254,7 @@ export function useHouseWorkspace() {
   })
 
   const carHouseQuery = useQuery({
-    queryKey: computed(() => ['car-house-plan', carHouseParams.value]),
+    queryKey: computed(() => [...QUERY_KEYS.house.carHousePlanPrefix, carHouseParams.value]),
     queryFn: ({ signal }) => fetchCarHousePlan(carHouseParams.value, signal),
     placeholderData: keepPreviousData,
     enabled: computed(() => initialized.value),
@@ -333,8 +335,8 @@ export function useHouseWorkspace() {
       modalOpen.value = false
       modalError.value = null
       applySavedScenario(created)
-      queryClient.invalidateQueries({ queryKey: ['house-scenarios'] })
-      notice.value = { tone: 'pine', text: `已新建并切换到自建方案「${created.name}」` }
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.house.scenariosPrefix })
+      showNotice('pine', `已新建并切换到自建方案「${created.name}」`)
     },
     onError: (err) => {
       modalError.value = getErrorMessage(err)
@@ -350,14 +352,14 @@ export function useHouseWorkspace() {
       if (updated.id === selectedScenarioId.value) {
         applySavedScenario(updated)
       }
-      queryClient.invalidateQueries({ queryKey: ['house-scenarios'] })
-      notice.value = { tone: 'pine', text: `已保存自建方案「${updated.name}」` }
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.house.scenariosPrefix })
+      showNotice('pine', `已保存自建方案「${updated.name}」`)
     },
     onError: (err) => {
       const msg = getErrorMessage(err)
       modalError.value = msg
       if (!modalOpen.value) {
-        notice.value = { tone: 'rust', text: msg }
+        showNotice('rust', msg)
       }
     },
   })
@@ -379,11 +381,11 @@ export function useHouseWorkspace() {
           commitNow()
         }
       }
-      queryClient.invalidateQueries({ queryKey: ['house-scenarios'] })
-      notice.value = { tone: 'pine', text: '已删除自建购房方案' }
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.house.scenariosPrefix })
+      showNotice('pine', '已删除自建购房方案')
     },
     onError: (err) => {
-      notice.value = { tone: 'rust', text: getErrorMessage(err) }
+      showNotice('rust', getErrorMessage(err))
     },
   })
 
@@ -617,10 +619,6 @@ export function useHouseWorkspace() {
 
   function removeCustomScenario(id: string) {
     deleteScenarioMutation.mutate(id)
-  }
-
-  function dismissNotice() {
-    notice.value = null
   }
 
   function refetchAll() {

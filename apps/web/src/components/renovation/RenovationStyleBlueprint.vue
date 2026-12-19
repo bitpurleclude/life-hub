@@ -20,6 +20,8 @@ import {
 } from 'lucide-vue-next'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
+import ModalDialog from '@/framework/components/ModalDialog.vue'
+import { useConfirm } from '@/composables/useConfirm'
 import type { RenovationNoteOut, RenovationProfileIn, RenovationProfileOut } from '@/types'
 
 export interface RenovationNotePayload {
@@ -320,8 +322,16 @@ function submitNoteForm() {
   noteModalOpen.value = false
 }
 
-function handleDeleteNote(note: RenovationNoteOut) {
-  if (!window.confirm(`确定删除笔记「${note.title}」吗？`)) return
+const { confirm } = useConfirm()
+
+async function handleDeleteNote(note: RenovationNoteOut) {
+  const ok = await confirm({
+    title: '删除规划笔记',
+    message: `确定删除笔记「${note.title}」吗？`,
+    confirmText: '确认删除',
+    tone: 'rust',
+  })
+  if (!ok) return
   emit('deleteNote', note.id)
 }
 </script>
@@ -777,22 +787,13 @@ function handleDeleteNote(note: RenovationNoteOut) {
     </SurfaceCard>
 
     <!-- 笔记新增 / 编辑弹窗 -->
-    <Teleport to="body">
-      <div v-if="noteModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div class="fixed inset-0 bg-ink/35 backdrop-blur-[1px]" @click="closeNoteModal" />
-        <div class="relative z-10 w-full max-w-lg rounded-2xl border border-border bg-surface shadow-xl overflow-hidden">
-          <div class="px-5 py-4 border-b border-border flex items-center justify-between">
-            <h3 class="text-base font-semibold text-ink">{{ editingNoteId ? '编辑规划笔记' : '新增规划笔记' }}</h3>
-            <button
-              type="button"
-              class="h-8 w-8 rounded-lg flex items-center justify-center text-ink-muted hover:bg-surface-muted cursor-pointer"
-              @click="closeNoteModal"
-            >
-              <X class="h-4 w-4" />
-            </button>
-          </div>
-
-          <form class="p-5 space-y-3.5 max-h-[78vh] overflow-y-auto" @submit.prevent="submitNoteForm">
+    <ModalDialog
+      :open="noteModalOpen"
+      :title="editingNoteId ? '编辑规划笔记' : '新增规划笔记'"
+      max-width-class="max-w-lg"
+      @close="closeNoteModal"
+    >
+      <form class="space-y-3.5" @submit.prevent="submitNoteForm">
             <div v-if="noteFormError" class="rounded-lg bg-rust-soft px-3 py-2 text-xs text-rust">
               {{ noteFormError }}
             </div>
@@ -878,8 +879,6 @@ function handleDeleteNote(note: RenovationNoteOut) {
               </button>
             </div>
           </form>
-        </div>
-      </div>
-    </Teleport>
+    </ModalDialog>
   </div>
 </template>

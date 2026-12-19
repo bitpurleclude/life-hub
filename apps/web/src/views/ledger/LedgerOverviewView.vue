@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
-import { useRouter } from 'vue-router'
-import { ArrowRight } from 'lucide-vue-next'
-import { fetchLedgerOverview } from '@/api'
+import { ArrowRight, ArrowUpRight, TrendingDown, TrendingUp } from 'lucide-vue-next'
+import { fetchLedgerMonth, fetchLedgerOverview } from '@/api'
 import { LEDGER_QUERY_KEYS } from '@/composables/useLedgerMutations'
 import PageFrame from '@/framework/components/PageFrame.vue'
 import { MODULE_PATHS } from '@/framework/modules'
@@ -11,13 +11,57 @@ import SurfaceCard from '@/components/ui/SurfaceCard.vue'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import CashflowBarChart from '@/components/charts/CashflowBarChart.vue'
-import { formatCurrency, formatPercent } from '@/utils/format'
+import CategoryDonutChart from '@/components/charts/CategoryDonutChart.vue'
+import { formatCurrency, formatMonthLabel, formatPercent, getCurrentYearMonth } from '@/utils/format'
 
+const route = useRoute()
 const router = useRouter()
+
+const monthlySectionRef = ref<HTMLElement | null>(null)
+const selectedMonth = ref<string>((route.query.month as string) || getCurrentYearMonth())
+const hasUserPicked = ref<boolean>(Boolean(route.query.month))
+
+watch(
+  () => route.query.month,
+  (m) => {
+    if (typeof m === 'string' && m) {
+      selectedMonth.value = m
+      hasUserPicked.value = true
+    }
+  },
+)
 
 const { data, isLoading, error, refetch } = useQuery({
   queryKey: LEDGER_QUERY_KEYS.overview,
   queryFn: fetchLedgerOverview,
+})
+
+const {
+  data: monthData,
+  isLoading: monthLoading,
+  error: monthError,
+  refetch: refetchMonth,
+} = useQuery({
+  queryKey: computed(() => LEDGER_QUERY_KEYS.month(selectedMonth.value)),
+  queryFn: () => fetchLedgerMonth(selectedMonth.value),
+})
+
+watch(
+  () => data.value?.monthly,
+  (monthly) => {
+    if (!monthly || monthly.length === 0 || hasUserPicked.value) return
+    if (!monthly.some((m) => m.month === selectedMonth.value)) {
+      selectedMonth.value = monthly[monthly.length - 1]!.month
+    }
+  },
+  { immediate: true },
+)
+
+watch(monthData, (val) => {
+  if (!val || hasUserPicked.value) return
+  if (val.availableMonths.length > 0 && !val.availableMonths.includes(selectedMonth.value)) {
+    selectedMonth.value = val.availableMonths[val.availableMonths.length - 1]!
+  }
 })
 
 const chartColors = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5', '--chart-6']
@@ -25,18 +69,39 @@ const chartColors = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--char
 const netSavings = computed(() => data.value?.totals.netYuan ?? 0)
 const savingsRate = computed(() => data.value?.totals.savingsRate ?? null)
 
-function openMonth(month: string) {
-  router.push({ path: MODULE_PATHS.ledgerMonthly, query: { month } })
+const availableMonths = computed(() => {
+  if (monthData.value?.availableMonths?.length) return monthData.value.availableMonths
+  if (data.value?.monthly?.length) return data.value.monthly.map((m) => m.month)
+  return [selectedMonth.value]
+})
+
+const donutSlices = computed(() =>
+  (monthData.value?.byCategory ?? []).map((c, idx) => ({
+    id: c.key,
+    label: c.label,
+    amount: c.amountYuan,
+    ratio: c.ratio,
+    colorToken: chartColors[idx % chartColors.length],
+  })),
+)
+
+function selectMonth(month: string, scrollIntoView = false) {
+  selectedMonth.value = month
+  hasUserPicked.value = true
+  router.replace({ query: { ...route.query, month } })
+  if (scrollIntoView) {
+    monthlySectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 }
 </script>
 
 <template>
   <PageFrame
-    eyebrow="Ledger · Overview"
-    title="收支总览"
+    eyebrow="收支账本 · 总览与月度分析"
+    title="收支总览与月度分析"
     :subtitle="
       data
-        ? `统计区间：${data.fromMonth ?? '—'} 至 ${data.toMonth ?? '—'} · 点击月度柱状图可进入单月分析`
+        ? `统计区间：${data.fromMonth ?? '—'} 至 ${data.toMonth ?? '—'} · 点击任意月份柱状图或表格行即可原地切换下方单月深度分析`
         : '正在加载收支总览…'
     "
     :loading="isLoading && !data"
@@ -61,6 +126,7 @@ function openMonth(month: string) {
     </template>
 
     <template v-if="data">
+      <!-- 1. 全区间核心 KPI -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <MetricCard
           label="区间总收入"
@@ -101,20 +167,21 @@ function openMonth(month: string) {
         </MetricCard>
       </div>
 
+      <!-- 2. 全区间月度趋势 + 分类汇总 -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <SurfaceCard class="lg:col-span-7">
           <div class="flex items-center justify-between mb-3">
             <div>
               <h2 class="text-[15px] font-semibold text-ink">月度收支对照</h2>
-              <p class="text-xs text-ink-muted mt-0.5">点击任意月份柱子进入当月详细分析</p>
+              <p class="text-xs text-ink-muted mt-0.5">点击任意月份柱子或行，原地联动下方单月分析</p>
             </div>
-            <StatusBadge tone="pine">可点击钻取</StatusBadge>
+            <StatusBadge tone="pine">当前：{{ selectedMonth }}</StatusBadge>
           </div>
           <CashflowBarChart
             :data="data.monthly"
             :height="240"
             clickable
-            @select-month="openMonth"
+            @select-month="selectMonth($event, true)"
           />
 
           <div class="mt-4 pt-3 border-t border-border overflow-x-auto">
@@ -132,10 +199,14 @@ function openMonth(month: string) {
                 <tr
                   v-for="row in [...data.monthly].reverse()"
                   :key="row.month"
-                  class="hover:bg-surface-hover cursor-pointer"
-                  @click="openMonth(row.month)"
+                  class="cursor-pointer transition-colors"
+                  :class="row.month === selectedMonth ? 'bg-pine-soft/45' : 'hover:bg-surface-hover'"
+                  @click="selectMonth(row.month, true)"
                 >
-                  <td class="py-2 num font-medium text-ink">{{ row.month }}</td>
+                  <td class="py-2 num font-medium text-ink">
+                    {{ row.month }}
+                    <span v-if="row.month === selectedMonth" class="ml-1 text-[10px] text-pine">●</span>
+                  </td>
                   <td class="py-2 num text-right text-pine">{{ formatCurrency(row.incomeYuan, { decimals: 0 }) }}</td>
                   <td class="py-2 num text-right text-rust">{{ formatCurrency(row.expenseYuan, { decimals: 0 }) }}</td>
                   <td class="py-2 num text-right font-medium text-ink">{{ formatCurrency(row.netYuan, { decimals: 0, showSign: true }) }}</td>
@@ -148,7 +219,7 @@ function openMonth(month: string) {
 
         <SurfaceCard class="lg:col-span-5 space-y-5">
           <div>
-            <h2 class="text-[15px] font-semibold text-ink">分类支出汇总</h2>
+            <h2 class="text-[15px] font-semibold text-ink">区间分类支出汇总</h2>
             <p class="text-xs text-ink-muted mt-0.5">按支出金额降序，点击可筛选该类明细</p>
           </div>
 
@@ -186,6 +257,197 @@ function openMonth(month: string) {
           </ul>
         </SurfaceCard>
       </div>
+
+      <!-- 3. 单月深度分析（原地联动，无需跳页） -->
+      <section ref="monthlySectionRef" class="pt-2 space-y-5 scroll-mt-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
+          <div>
+            <h2 class="font-editorial text-lg font-semibold text-ink">
+              单月深度分析 · {{ formatMonthLabel(selectedMonth) }}
+            </h2>
+            <p class="text-xs text-ink-muted mt-0.5">
+              环比变化、支出分类构成、支付渠道构成与当月大额消费 Top 5
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select
+              :value="selectedMonth"
+              aria-label="选择分析月份"
+              class="num rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink focus:outline-none focus:border-pine cursor-pointer"
+              @change="selectMonth(($event.target as HTMLSelectElement).value)"
+            >
+              <option v-for="m in [...availableMonths].reverse()" :key="m" :value="m">
+                {{ formatMonthLabel(m) }}
+              </option>
+            </select>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-pine hover:border-pine cursor-pointer"
+              @click="router.push({ path: MODULE_PATHS.ledgerTransactions, query: { month: selectedMonth } })"
+            >
+              看当月流水
+              <ArrowUpRight class="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div v-if="monthError" class="rounded-xl border border-rust/30 bg-rust-soft/60 p-4 flex items-center justify-between gap-3 text-xs text-rust">
+          <span>加载 {{ formatMonthLabel(selectedMonth) }} 详情失败</span>
+          <button type="button" class="underline cursor-pointer" @click="refetchMonth()">重试</button>
+        </div>
+
+        <div v-else-if="monthLoading && !monthData" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div v-for="i in 3" :key="i" class="h-24 rounded-xl bg-surface-muted animate-pulse" />
+        </div>
+
+        <template v-else-if="monthData">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <MetricCard
+              label="本月收入"
+              :value="formatCurrency(monthData.incomeYuan)"
+              value-class="text-pine"
+              :hint="monthData.prevIncomeYuan !== null && monthData.prevIncomeYuan !== undefined ? `上月 ${formatCurrency(monthData.prevIncomeYuan)}` : undefined"
+            >
+              <template v-if="monthData.incomeMomRatio !== null && monthData.incomeMomRatio !== undefined" #badge>
+                <StatusBadge :tone="monthData.incomeMomRatio >= 0 ? 'pine' : 'amber'">
+                  环比 {{ formatPercent(monthData.incomeMomRatio, { showSign: true }) }}
+                </StatusBadge>
+              </template>
+            </MetricCard>
+
+            <MetricCard
+              label="本月支出"
+              :value="formatCurrency(monthData.expenseYuan)"
+              value-class="text-rust"
+              :hint="monthData.prevExpenseYuan !== null && monthData.prevExpenseYuan !== undefined ? `上月 ${formatCurrency(monthData.prevExpenseYuan)}` : undefined"
+            >
+              <template v-if="monthData.expenseMomRatio !== null && monthData.expenseMomRatio !== undefined" #badge>
+                <StatusBadge :tone="monthData.expenseMomRatio <= 0 ? 'pine' : 'rust'">
+                  <component :is="monthData.expenseMomRatio <= 0 ? TrendingDown : TrendingUp" class="h-3 w-3" />
+                  环比 {{ formatPercent(monthData.expenseMomRatio, { showSign: true }) }}
+                </StatusBadge>
+              </template>
+            </MetricCard>
+
+            <MetricCard
+              label="本月净结余"
+              :value="formatCurrency(monthData.netYuan, { showSign: true })"
+              :hint="monthData.savingsRate !== null && monthData.savingsRate !== undefined ? `储蓄率 ${formatPercent(monthData.savingsRate)}` : undefined"
+            />
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <SurfaceCard class="lg:col-span-7">
+              <div class="mb-4">
+                <h3 class="text-[15px] font-semibold text-ink">当月支出分类构成</h3>
+                <p class="text-xs text-ink-muted mt-0.5">悬停扇区或图例查看单类金额与占比</p>
+              </div>
+              <CategoryDonutChart
+                :slices="donutSlices"
+                :total-amount="monthData.expenseYuan"
+                center-label="本月支出"
+              />
+            </SurfaceCard>
+
+            <SurfaceCard class="lg:col-span-5">
+              <div class="mb-4">
+                <h3 class="text-[15px] font-semibold text-ink">支付平台构成</h3>
+                <p class="text-xs text-ink-muted mt-0.5">各渠道消费占比与笔数</p>
+              </div>
+              <ul class="space-y-4">
+                <li v-for="p in monthData.byPlatform" :key="p.key">
+                  <div class="flex items-center justify-between text-xs mb-1.5">
+                    <span class="font-medium text-ink">
+                      {{ p.label }}
+                      <span class="num text-ink-muted font-normal ml-1">{{ p.count }} 笔</span>
+                    </span>
+                    <span class="num">
+                      <span class="text-ink-muted mr-2">{{ formatPercent(p.ratio) }}</span>
+                      <strong class="text-ink">{{ formatCurrency(p.amountYuan) }}</strong>
+                    </span>
+                  </div>
+                  <div class="h-2 w-full rounded-full bg-surface-muted overflow-hidden">
+                    <div
+                      class="h-full rounded-full bg-indigo/80"
+                      :style="{ width: `${Math.max(3, p.ratio * 100)}%` }"
+                    />
+                  </div>
+                </li>
+              </ul>
+            </SurfaceCard>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <SurfaceCard :padded="false" class="lg:col-span-7">
+              <div class="p-4 sm:p-5 border-b border-border">
+                <h3 class="text-[15px] font-semibold text-ink">分类环比对照表</h3>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full min-w-[480px] border-collapse text-left text-[13px]">
+                  <thead>
+                    <tr class="bg-surface-muted/80 text-xs font-medium text-ink-secondary border-b border-border">
+                      <th class="py-2.5 pl-4 pr-3">分类</th>
+                      <th class="py-2.5 px-3 text-right">本月</th>
+                      <th class="py-2.5 px-3 text-right">上月</th>
+                      <th class="py-2.5 px-3 text-right">环比</th>
+                      <th class="py-2.5 pl-3 pr-4 text-right">占比</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-border">
+                    <tr
+                      v-for="(c, idx) in monthData.byCategory"
+                      :key="c.key"
+                      class="hover:bg-surface-hover cursor-pointer"
+                      @click="router.push({ path: MODULE_PATHS.ledgerTransactions, query: { month: selectedMonth, category: c.key } })"
+                    >
+                      <td class="py-2.5 pl-4 pr-3 font-medium text-ink flex items-center gap-2">
+                        <span class="h-2.5 w-2.5 rounded-xs" :style="{ backgroundColor: `var(${chartColors[idx % chartColors.length]})` }" />
+                        {{ c.label }}
+                      </td>
+                      <td class="py-2.5 px-3 text-right num font-semibold text-ink">{{ formatCurrency(c.amountYuan) }}</td>
+                      <td class="py-2.5 px-3 text-right num text-ink-secondary">
+                        {{ c.prevAmountYuan !== null && c.prevAmountYuan !== undefined ? formatCurrency(c.prevAmountYuan) : '—' }}
+                      </td>
+                      <td class="py-2.5 px-3 text-right num">
+                        <StatusBadge v-if="c.momRatio !== null && c.momRatio !== undefined" :tone="c.momRatio <= 0 ? 'pine' : 'rust'">
+                          {{ formatPercent(c.momRatio, { showSign: true }) }}
+                        </StatusBadge>
+                        <span v-else class="text-ink-muted">—</span>
+                      </td>
+                      <td class="py-2.5 pl-3 pr-4 text-right num text-ink-secondary">{{ formatPercent(c.ratio) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </SurfaceCard>
+
+            <SurfaceCard class="lg:col-span-5">
+              <div class="mb-3.5">
+                <h3 class="text-[15px] font-semibold text-ink">当月大额支出 Top 5</h3>
+                <p class="text-xs text-ink-muted mt-0.5">单笔金额最高的消费记录</p>
+              </div>
+              <ul class="divide-y divide-border">
+                <li
+                  v-for="tx in monthData.topExpenses"
+                  :key="tx.id"
+                  class="py-3 first:pt-1 last:pb-1 flex items-start justify-between gap-3 text-xs"
+                >
+                  <div class="min-w-0">
+                    <div class="text-sm font-medium text-ink truncate">{{ tx.counterparty || tx.summary }}</div>
+                    <div class="text-ink-secondary truncate mt-0.5">{{ tx.item || tx.summary }}</div>
+                    <div class="num text-[11px] text-ink-muted mt-0.5">
+                      {{ tx.date }} · {{ tx.category || '未分类' }} · {{ tx.platformLabel }}
+                    </div>
+                  </div>
+                  <span class="num text-sm font-semibold text-rust shrink-0">
+                    {{ formatCurrency(tx.amountYuan) }}
+                  </span>
+                </li>
+              </ul>
+            </SurfaceCard>
+          </div>
+        </template>
+      </section>
     </template>
   </PageFrame>
 </template>

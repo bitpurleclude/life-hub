@@ -5,11 +5,11 @@ import SurfaceCard from '@/components/ui/SurfaceCard.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import PercentRatioControl from '@/components/ui/PercentRatioControl.vue'
 import CarFinanceOptionPicker from '@/components/car/CarFinanceOptionPicker.vue'
+import CarFirstPaymentText from '@/components/car/CarFirstPaymentText.vue'
 import { formatCurrency, formatWan } from '@/utils/format'
 import type {
   CarFinanceMode,
   CarHousePlanOptionView,
-  CarHousePlanRowView,
   CarHousePlanView,
 } from './types'
 
@@ -88,14 +88,6 @@ const hasFinanceOverrides = computed(
 const activeRows = computed(() =>
   (props.plan?.rows ?? []).filter((r) => r.status !== 'out'),
 )
-
-function getSubsidySurplus(row: CarHousePlanRowView): number {
-  return row.subsidySurplusYuan ?? Math.max(0, -(row.firstPaymentYuan ?? 0))
-}
-
-function getNetFirstPayment(row: CarHousePlanRowView): number {
-  return row.netFirstPaymentYuan ?? Math.max(0, row.firstPaymentYuan ?? 0)
-}
 
 function delayTone(delayMonths?: number | null): 'pine' | 'amber' | 'rust' | 'slate' {
   if (delayMonths === null || delayMonths === undefined) return 'slate'
@@ -267,33 +259,16 @@ function delayTone(delayMonths?: number | null): 'pine' | 'amber' | 'rust' | 'sl
               {{ formatWan(row.priceYuan) }}
             </td>
             <td class="py-2.5 px-3 text-right num text-ink-secondary whitespace-nowrap">
-              <template v-if="getSubsidySurplus(row) > 0">
-                <span class="text-pine font-semibold">¥0</span>
-                <span class="block text-[10.5px] text-pine">
-                  补贴倒盈 +{{ formatCurrency(getSubsidySurplus(row), { decimals: 0 }) }}
-                </span>
-                <span
-                  v-if="row.upfrontCashYuan"
-                  class="block text-[10px] text-ink-muted"
-                >
-                  签约垫付 {{ formatWan(row.upfrontCashYuan) }}
-                </span>
-              </template>
-              <template v-else>
-                <span>{{ formatWan(getNetFirstPayment(row)) }}</span>
-                <span
-                  v-if="row.upfrontCashYuan && row.upfrontCashYuan !== getNetFirstPayment(row)"
-                  class="block text-[10px] text-ink-muted"
-                >
-                  垫付 {{ formatWan(row.upfrontCashYuan) }}
-                </span>
-              </template>
-              <span
-                v-if="row.policyDownApplied"
-                class="inline-block mt-0.5 rounded bg-pine-soft/70 px-1 py-0.2 text-[9.5px] font-medium text-pine"
-              >
-                政策首付 {{ Math.round((row.downPaymentRatio ?? 0) * 100) }}%
-              </span>
+              <CarFirstPaymentText
+                :first-payment-yuan="row.firstPaymentYuan"
+                :net-first-payment-yuan="row.netFirstPaymentYuan"
+                :subsidy-surplus-yuan="row.subsidySurplusYuan"
+                :upfront-cash-yuan="row.upfrontCashYuan"
+                :policy-down-applied="row.policyDownApplied"
+                :down-payment-ratio="row.downPaymentRatio"
+                show-upfront-sub
+                surplus-prefix="补贴倒盈 +"
+              />
             </td>
             <td class="py-2.5 px-3 text-right num text-ink-secondary whitespace-nowrap">
               <span>{{ formatCurrency(row.monthlyTotalYuan, { decimals: 0 }) }}</span>

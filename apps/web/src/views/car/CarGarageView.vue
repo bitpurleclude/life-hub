@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
   Calculator,
@@ -19,6 +19,10 @@ import StageChecklistBoard, {
   type StageRecord,
 } from '@/framework/components/StageChecklistBoard.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
+import MetricCard from '@/components/ui/MetricCard.vue'
+import { QUERY_KEYS } from '@/api/queryKeys'
+import { useConfirm } from '@/composables/useConfirm'
+import { useNotice } from '@/composables/useNotice'
 import GarageCostSandbox from '@/components/garage/GarageCostSandbox.vue'
 import GarageAccessoriesPanel, {
   type GarageAccessoryPayload,
@@ -30,6 +34,7 @@ import {
   createCarGarageEntry,
   deleteCarGarageEntry,
   fetchCarGarage,
+  getErrorMessage,
   resetCarGarage,
   saveCarGarageProfile,
   updateCarGarageEntry,
@@ -44,7 +49,7 @@ import { formatCurrency } from '@/utils/format'
 
 type GarageTabKey = 'sandbox' | 'pitfalls' | 'delivery' | 'schedules'
 
-const QUERY_KEY = ['car-garage'] as const
+const QUERY_KEY = QUERY_KEYS.car.garage
 
 const PITFALL_CATEGORIES: PitfallCategoryOption[] = [
   { key: 'delivery', label: '提车验车' },
@@ -68,30 +73,8 @@ const MODE_LABEL: Record<CarGarageProfileOut['mode'], string> = {
 
 const queryClient = useQueryClient()
 const activeTab = ref<GarageTabKey>('sandbox')
-const notice = ref<{ tone: 'pine' | 'rust' | 'amber'; text: string } | null>(null)
-let noticeTimer: ReturnType<typeof setTimeout> | null = null
-
-function showNotice(tone: 'pine' | 'rust' | 'amber', text: string) {
-  notice.value = { tone, text }
-  if (noticeTimer) clearTimeout(noticeTimer)
-  noticeTimer = setTimeout(() => {
-    notice.value = null
-  }, 4500)
-}
-
-function dismissNotice() {
-  if (noticeTimer) clearTimeout(noticeTimer)
-  notice.value = null
-}
-
-onBeforeUnmount(() => {
-  if (noticeTimer) clearTimeout(noticeTimer)
-})
-
-function extractErrorMessage(err: unknown): string {
-  if (err instanceof Error && err.message) return err.message
-  return '操作失败，请稍后重试'
-}
+const { notice, showNotice, dismissNotice } = useNotice()
+const { confirm } = useConfirm()
 
 const { data, isLoading, error, refetch } = useQuery({
   queryKey: QUERY_KEY,
@@ -106,32 +89,32 @@ function applyWorkspace(next: CarGarageWorkspaceOut, msg: string) {
 const saveProfileMutation = useMutation({
   mutationFn: (payload: CarGarageProfileIn) => saveCarGarageProfile(payload),
   onSuccess: (next) => applyWorkspace(next, '车辆档案与养车成本已保存并重算'),
-  onError: (err) => showNotice('rust', extractErrorMessage(err)),
+  onError: (err) => showNotice('rust', getErrorMessage(err)),
 })
 
 const createEntryMutation = useMutation({
   mutationFn: (body: CarGarageEntryUpsertIn) => createCarGarageEntry(body),
   onSuccess: (next) => applyWorkspace(next, '条目已新增并保存'),
-  onError: (err) => showNotice('rust', extractErrorMessage(err)),
+  onError: (err) => showNotice('rust', getErrorMessage(err)),
 })
 
 const updateEntryMutation = useMutation({
   mutationFn: ({ entryId, body }: { entryId: string; body: CarGarageEntryUpsertIn }) =>
     updateCarGarageEntry(entryId, body),
   onSuccess: (next) => applyWorkspace(next, '条目更新已保存'),
-  onError: (err) => showNotice('rust', extractErrorMessage(err)),
+  onError: (err) => showNotice('rust', getErrorMessage(err)),
 })
 
 const deleteEntryMutation = useMutation({
   mutationFn: (entryId: string) => deleteCarGarageEntry(entryId),
   onSuccess: (next) => applyWorkspace(next, '条目已删除'),
-  onError: (err) => showNotice('rust', extractErrorMessage(err)),
+  onError: (err) => showNotice('rust', getErrorMessage(err)),
 })
 
 const resetMutation = useMutation({
   mutationFn: () => resetCarGarage(),
   onSuccess: (next) => applyWorkspace(next, '已恢复默认用车筹备模板'),
-  onError: (err) => showNotice('rust', extractErrorMessage(err)),
+  onError: (err) => showNotice('rust', getErrorMessage(err)),
 })
 
 const isBusy = computed(
@@ -195,10 +178,14 @@ function handleSaveProfile(payload: CarGarageProfileIn) {
   saveProfileMutation.mutate(payload)
 }
 
-function handleResetTemplate() {
-  if (!window.confirm('确定恢复默认用车手账模板吗？当前自定义的档案参数与所有条目将被覆盖重置。')) {
-    return
-  }
+async function handleResetTemplate() {
+  const ok = await confirm({
+    title: '恢复默认用车手账模板',
+    message: '确定恢复默认用车手账模板吗？当前自定义的档案参数与所有条目将被覆盖重置。',
+    confirmText: '确认恢复',
+    tone: 'rust',
+  })
+  if (!ok) return
   resetMutation.mutate()
 }
 
@@ -449,73 +436,57 @@ const tabs = computed(() => {
     <template v-if="data">
       <!-- 顶部 4 枚核心 KPI 卡片 -->
       <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <!-- 1. 预估月均养车 -->
-        <div
-          class="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5 shadow-[var(--shadow-card)] flex flex-col justify-between gap-2"
+        <MetricCard
+          label="预估月均养车"
+          :hint="baselineCompare.text"
+          :hint-class="`num font-medium ${baselineCompare.colorClass}`"
         >
-          <div class="flex items-center justify-between gap-2 min-w-0">
-            <span class="text-xs font-medium text-ink-secondary truncate">预估月均养车</span>
+          <template #badge>
             <StatusBadge tone="pine">{{ POWER_KIND_LABEL[data.profile.powerKind] }}</StatusBadge>
-          </div>
-          <div class="num text-2xl sm:text-[26px] font-semibold tracking-tight leading-tight text-ink truncate">
+          </template>
+          <template #value>
             {{ formatCurrency(data.summary.monthlyAvgYuan, { decimals: 0 }) }}
             <span class="text-xs font-normal text-ink-muted">/月</span>
-          </div>
-          <div class="num text-xs font-medium truncate" :class="baselineCompare.colorClass">
-            {{ baselineCompare.text }}
-          </div>
-        </div>
+          </template>
+        </MetricCard>
 
-        <!-- 2. 年度养车总计 -->
-        <div
-          class="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5 shadow-[var(--shadow-card)] flex flex-col justify-between gap-2"
+        <MetricCard
+          label="年度养车总计"
+          :value="formatCurrency(data.summary.annualTotalYuan, { decimals: 0 })"
+          :hint="`约 ${data.summary.costPerKmYuan.toFixed(2)} 元/公里 · 纯能耗 ${data.summary.energyCostPerKmYuan.toFixed(2)} 元/公里`"
+          hint-class="num"
         >
-          <div class="flex items-center justify-between gap-2 min-w-0">
-            <span class="text-xs font-medium text-ink-secondary truncate">年度养车总计</span>
+          <template #badge>
             <span class="num text-[11px] text-ink-muted shrink-0">
               {{ data.profile.annualKm.toLocaleString('zh-CN') }} km
             </span>
-          </div>
-          <div class="num text-2xl sm:text-[26px] font-semibold tracking-tight leading-tight text-ink truncate">
-            {{ formatCurrency(data.summary.annualTotalYuan, { decimals: 0 }) }}
-          </div>
-          <div class="num text-xs text-ink-muted truncate">
-            约 {{ data.summary.costPerKmYuan.toFixed(2) }} 元/公里 · 纯能耗 {{ data.summary.energyCostPerKmYuan.toFixed(2) }} 元/公里
-          </div>
-        </div>
+          </template>
+        </MetricCard>
 
-        <!-- 3. 提车配件预算 -->
-        <div
-          class="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5 shadow-[var(--shadow-card)] flex flex-col justify-between gap-2"
+        <MetricCard
+          label="提车配件预算"
+          :value="formatCurrency(data.summary.accessoriesRecommendedYuan, { decimals: 0 })"
+          :hint="`必备 ${formatCurrency(data.summary.accessoriesEssentialYuan, { decimals: 0 })} · 全量 ${formatCurrency(data.summary.accessoriesTotalYuan, { decimals: 0 })} · 已购 ${data.summary.accessoriesBoughtCount}/${data.summary.accessoriesCount}`"
+          hint-class="num"
         >
-          <div class="flex items-center justify-between gap-2 min-w-0">
-            <span class="text-xs font-medium text-ink-secondary truncate">提车配件预算</span>
+          <template #badge>
             <StatusBadge tone="amber">必备+建议</StatusBadge>
-          </div>
-          <div class="num text-2xl sm:text-[26px] font-semibold tracking-tight leading-tight text-ink truncate">
-            {{ formatCurrency(data.summary.accessoriesRecommendedYuan, { decimals: 0 }) }}
-          </div>
-          <div class="num text-xs text-ink-muted truncate">
-            必备 {{ formatCurrency(data.summary.accessoriesEssentialYuan, { decimals: 0 }) }} · 全量 {{ formatCurrency(data.summary.accessoriesTotalYuan, { decimals: 0 }) }} · 已购 {{ data.summary.accessoriesBoughtCount }}/{{ data.summary.accessoriesCount }}
-          </div>
-        </div>
+          </template>
+        </MetricCard>
 
-        <!-- 4. 避坑与提车筹备 -->
-        <div
-          class="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5 shadow-[var(--shadow-card)] flex flex-col justify-between gap-2"
+        <MetricCard
+          label="避坑与提车筹备"
+          :hint="`提车检查项 ${data.summary.checklistCheckedCount}/${data.summary.checklistTotal} · 阶段 ${data.summary.stageDoneCount}/${data.summary.stageTotal}`"
+          hint-class="num"
         >
-          <div class="flex items-center justify-between gap-2 min-w-0">
-            <span class="text-xs font-medium text-ink-secondary truncate">避坑与提车筹备</span>
+          <template #badge>
             <StatusBadge tone="rust" dot>红线 {{ data.summary.pitfallRedlineCount }}</StatusBadge>
-          </div>
-          <div class="num text-2xl sm:text-[26px] font-semibold tracking-tight leading-tight text-ink truncate">
+          </template>
+          <template #value>
             已掌握 {{ data.summary.pitfallCheckedCount }}/{{ data.summary.pitfallTotal }}
             <span class="text-xs font-normal text-ink-muted">条</span>
-          </div>
-          <div class="num text-xs text-ink-muted truncate">
-            提车检查项 {{ data.summary.checklistCheckedCount }}/{{ data.summary.checklistTotal }} · 阶段 {{ data.summary.stageDoneCount }}/{{ data.summary.stageTotal }}
-          </div>
-        </div>
+          </template>
+        </MetricCard>
       </section>
 
       <!-- 4 个子模块标签导航 -->

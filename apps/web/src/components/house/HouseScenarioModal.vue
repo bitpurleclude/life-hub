@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { Building2, Check, Copy, Home, Loader2, SlidersHorizontal, X } from 'lucide-vue-next'
+import { computed, nextTick, ref, watch } from 'vue'
+import { Building2, Check, Copy, Home, Loader2, SlidersHorizontal } from 'lucide-vue-next'
+import ModalDialog from '@/framework/components/ModalDialog.vue'
 import type { ScenarioModalMode, ScenarioTemplateKind } from './types'
 
 const props = withDefaults(
@@ -75,13 +76,6 @@ const submitLabel = computed(() => {
 
 const trimmedName = computed(() => name.value.trim())
 
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && props.open && !props.isSaving) {
-    event.preventDefault()
-    emit('close')
-  }
-}
-
 function requestClose() {
   if (props.isSaving) return
   emit('close')
@@ -110,67 +104,28 @@ watch(
       note.value = props.initialNote ?? ''
       templateKind.value = 'current'
       validationError.value = null
-      window.addEventListener('keydown', onKeydown)
       await nextTick()
       nameInputEl.value?.focus()
       if (props.mode === 'edit' || props.mode === 'saveAs') {
         nameInputEl.value?.select()
       }
-    } else {
-      window.removeEventListener('keydown', onKeydown)
     }
   },
   { immediate: true },
 )
-
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeydown)
-})
 </script>
 
 <template>
-  <Teleport to="body">
-    <div
-      v-if="open"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="modalTitle"
-    >
-      <!-- Backdrop -->
-      <div
-        class="fixed inset-0 bg-ink/35 backdrop-blur-[1px] transition-opacity"
-        @click="requestClose"
-      />
-
-      <!-- Dialog Card -->
-      <div
-        class="relative z-10 w-full max-w-[500px] rounded-xl border border-border bg-surface shadow-[var(--shadow-popover)] overflow-hidden"
-      >
-        <!-- Header -->
-        <div class="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
-          <div class="min-w-0">
-            <h2 class="text-base font-semibold text-ink leading-snug">
-              {{ modalTitle }}
-            </h2>
-            <p class="mt-0.5 text-xs text-ink-muted">
-              {{ modalSubtitle }}
-            </p>
-          </div>
-          <button
-            type="button"
-            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-surface-muted transition-colors"
-            :class="isSaving ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'"
-            :disabled="isSaving"
-            aria-label="关闭弹窗"
-            @click="requestClose"
-          >
-            <X class="h-4 w-4" />
-          </button>
-        </div>
-
-        <!-- Body -->
-        <form class="p-5 space-y-4 text-xs" @submit.prevent="handleSubmit">
+  <ModalDialog
+    :open="open"
+    :title="modalTitle"
+    :subtitle="modalSubtitle"
+    max-width-class="max-w-[500px]"
+    :close-on-backdrop="!isSaving"
+    :close-on-esc="!isSaving"
+    @close="requestClose"
+  >
+    <form class="space-y-4 text-xs" @submit.prevent="handleSubmit">
           <!-- Create mode template selector -->
           <div v-if="mode === 'create'" class="space-y-2">
             <span class="block font-medium text-ink-secondary">选择初始模板</span>
@@ -295,7 +250,5 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </form>
-      </div>
-    </div>
-  </Teleport>
+  </ModalDialog>
 </template>

@@ -28,6 +28,7 @@ import {
   triggerCarRadarRun,
   updateCarRadarConfig,
 } from '@/api'
+import { QUERY_KEYS } from '@/api/queryKeys'
 import type { CarRadarConfigUpdate, CarRadarItemOut, CarRadarOut } from '@/types'
 import DetailDrawer from '@/framework/components/DetailDrawer.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
@@ -137,7 +138,7 @@ const saveConfigMutation = useMutation({
   onSuccess: () => {
     feedback.value = { tone: 'pine', text: '巡检周期与关注配置已保存并立即生效' }
     configForm.webhookUrl = ''
-    queryClient.invalidateQueries({ queryKey: ['car-radar'] })
+    queryClient.invalidateQueries({ queryKey: QUERY_KEYS.car.radarPrefix })
   },
   onError: (err) => {
     feedback.value = { tone: 'rust', text: `保存配置失败：${getErrorMessage(err)}` }
@@ -148,7 +149,7 @@ const triggerRunMutation = useMutation({
   mutationFn: (mode: 'routine' | 'monthly') => triggerCarRadarRun({ mode }),
   onSuccess: (res) => {
     feedback.value = { tone: 'pine', text: res.message || '已启动联网检索，完成后自动刷新' }
-    queryClient.invalidateQueries({ queryKey: ['car-radar'] })
+    queryClient.invalidateQueries({ queryKey: QUERY_KEYS.car.radarPrefix })
   },
   onError: (err) => {
     feedback.value = { tone: 'amber', text: getErrorMessage(err) }
@@ -159,7 +160,7 @@ const patchItemMutation = useMutation({
   mutationFn: ({ id, status }: { id: string; status: CarRadarItemOut['status'] }) =>
     patchCarRadarItem(id, { status }),
   onSuccess: () => {
-    queryClient.invalidateQueries({ queryKey: ['car-radar'] })
+    queryClient.invalidateQueries({ queryKey: QUERY_KEYS.car.radarPrefix })
   },
   onError: (err) => {
     feedback.value = { tone: 'rust', text: `更新状态失败：${getErrorMessage(err)}` }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
   AlertTriangle,
@@ -20,6 +20,10 @@ import StageChecklistBoard, {
   type StageRecord,
 } from '@/framework/components/StageChecklistBoard.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
+import MetricCard from '@/components/ui/MetricCard.vue'
+import { QUERY_KEYS } from '@/api/queryKeys'
+import { useConfirm } from '@/composables/useConfirm'
+import { useNotice } from '@/composables/useNotice'
 import RenovationStyleBlueprint, {
   type RenovationNotePayload,
 } from '@/components/renovation/RenovationStyleBlueprint.vue'
@@ -46,7 +50,7 @@ import type {
 type ActiveTab = 'pitfalls' | 'style' | 'wishlist' | 'stages'
 type TierKey = RenovationProfileOut['activeTier']
 
-const QUERY_KEY = ['house-renovation'] as const
+const QUERY_KEY = QUERY_KEYS.house.renovation
 
 const TIER_OPTIONS: { key: TierKey; label: string; desc: string }[] = [
   { key: 'minimal', label: '极简入住', desc: '仅含必做硬装与必备家电家具' },
@@ -67,29 +71,8 @@ const BASE_PITFALL_CATEGORIES: PitfallCategoryOption[] = [
 
 const queryClient = useQueryClient()
 const activeTab = ref<ActiveTab>('pitfalls')
-
-const notice = ref<{ tone: 'pine' | 'rust' | 'amber'; text: string } | null>(null)
-let noticeTimer: ReturnType<typeof setTimeout> | null = null
-
-function showNotice(tone: 'pine' | 'rust' | 'amber', text: string) {
-  notice.value = { tone, text }
-  if (noticeTimer) clearTimeout(noticeTimer)
-  noticeTimer = setTimeout(() => {
-    notice.value = null
-  }, 4500)
-}
-
-function dismissNotice() {
-  notice.value = null
-  if (noticeTimer) {
-    clearTimeout(noticeTimer)
-    noticeTimer = null
-  }
-}
-
-onBeforeUnmount(() => {
-  if (noticeTimer) clearTimeout(noticeTimer)
-})
+const { notice, showNotice, dismissNotice } = useNotice()
+const { confirm } = useConfirm()
 
 // ==================== Query ====================
 const {
@@ -360,14 +343,14 @@ function handleSaveProfile(payload: RenovationProfileIn) {
   })
 }
 
-function handleResetTemplate() {
-  if (
-    !window.confirm(
-      '确定恢复为默认毛坯装修规划模板吗？这会重置你当前的自定义画像、避坑条目、意向清单与工序记录。',
-    )
-  ) {
-    return
-  }
+async function handleResetTemplate() {
+  const ok = await confirm({
+    title: '恢复默认装修规划模板',
+    message: '确定恢复为默认毛坯装修规划模板吗？这会重置你当前的自定义画像、避坑条目、意向清单与工序记录。',
+    confirmText: '确认恢复',
+    tone: 'rust',
+  })
+  if (!ok) return
   resetMutation.mutate()
 }
 
@@ -637,110 +620,113 @@ function handleDeleteStage(id: string) {
     <template v-if="workspace">
       <!-- 1. 顶部 4 格核心 KPI -->
       <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <!-- KPI 1: 当前档位预估总计 -->
-        <div
-          class="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5 shadow-[var(--shadow-card)] flex flex-col justify-between gap-2"
+        <MetricCard
+          label="当前档位预估总计"
+          value-class="!text-xl sm:!text-[26px]"
+          hint-wrap
         >
-          <div class="flex items-center justify-between gap-2 min-w-0">
-            <span class="text-xs font-medium text-ink-secondary truncate">当前档位预估总计</span>
+          <template #badge>
             <StatusBadge tone="pine">{{ activeTierLabel }}</StatusBadge>
-          </div>
-          <div
-            class="num text-xl sm:text-[26px] font-semibold tracking-tight leading-tight text-ink truncate"
-            :title="formatCurrency(workspace.summary.activeTotalYuan, { decimals: 0 })"
-          >
-            {{ formatWan(workspace.summary.activeTotalYuan) }}
-          </div>
-          <div class="text-[11.5px] text-ink-muted leading-snug num">
-            小计 {{ formatWan(workspace.summary.activeSubtotalYuan) }} + 备用金
-            {{ formatWan(workspace.summary.reserveYuan) }}
-            <span v-if="workspace.summary.unitPriceYuanPerSqm > 0">
-              · 约 {{ formatCurrency(workspace.summary.unitPriceYuanPerSqm, { decimals: 0 }) }}/㎡
+          </template>
+          <template #value>
+            <span :title="formatCurrency(workspace.summary.activeTotalYuan, { decimals: 0 })">
+              {{ formatWan(workspace.summary.activeTotalYuan) }}
             </span>
-          </div>
-        </div>
+          </template>
+          <template #hint>
+            <div class="text-[11.5px] text-ink-muted leading-snug num">
+              小计 {{ formatWan(workspace.summary.activeSubtotalYuan) }} + 备用金
+              {{ formatWan(workspace.summary.reserveYuan) }}
+              <span v-if="workspace.summary.unitPriceYuanPerSqm > 0">
+                · 约 {{ formatCurrency(workspace.summary.unitPriceYuanPerSqm, { decimals: 0 }) }}/㎡
+              </span>
+            </div>
+          </template>
+        </MetricCard>
 
-        <!-- KPI 2: 硬装 vs 家具家电 -->
-        <div
-          class="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5 shadow-[var(--shadow-card)] flex flex-col justify-between gap-2"
+        <MetricCard
+          label="硬装 vs 家具家电"
+          value-class="!text-lg sm:!text-[22px] !overflow-visible !whitespace-normal"
+          hint-wrap
         >
-          <div class="flex items-center justify-between gap-2 min-w-0">
-            <span class="text-xs font-medium text-ink-secondary truncate">硬装 vs 家具家电</span>
+          <template #badge>
             <StatusBadge tone="slate">结构拆分</StatusBadge>
-          </div>
-          <div class="num text-lg sm:text-[22px] font-semibold tracking-tight leading-tight text-ink flex flex-wrap items-baseline gap-x-1.5">
-            <span>硬 {{ formatWan(workspace.summary.activeHardYuan, 1) }}</span>
-            <span class="text-ink-muted font-normal text-sm">/</span>
-            <span class="text-pine">软 {{ formatWan(workspace.summary.activeFurnitureYuan, 1) }}</span>
-          </div>
-          <div class="text-[11.5px] text-ink-muted leading-snug num">
-            <template v-if="workspace.summary.familySupportYuan > 0">
-              家人支持 {{ formatWan(workspace.summary.familySupportYuan) }} · 自筹
-              {{ formatWan(workspace.summary.selfPayYuan) }}
-            </template>
-            <template v-else>
-              极简 {{ formatWan(workspace.summary.minimalTotalYuan, 1) }} / 简装
-              {{ formatWan(workspace.summary.standardTotalYuan, 1) }} / 全量
-              {{ formatWan(workspace.summary.fullTotalYuan, 1) }}
-            </template>
-          </div>
-        </div>
+          </template>
+          <template #value>
+            <div class="flex flex-wrap items-baseline gap-x-1.5">
+              <span>硬 {{ formatWan(workspace.summary.activeHardYuan, 1) }}</span>
+              <span class="text-ink-muted font-normal text-sm">/</span>
+              <span class="text-pine">软 {{ formatWan(workspace.summary.activeFurnitureYuan, 1) }}</span>
+            </div>
+          </template>
+          <template #hint>
+            <div class="text-[11.5px] text-ink-muted leading-snug num">
+              <template v-if="workspace.summary.familySupportYuan > 0">
+                家人支持 {{ formatWan(workspace.summary.familySupportYuan) }} · 自筹
+                {{ formatWan(workspace.summary.selfPayYuan) }}
+              </template>
+              <template v-else>
+                极简 {{ formatWan(workspace.summary.minimalTotalYuan, 1) }} / 简装
+                {{ formatWan(workspace.summary.standardTotalYuan, 1) }} / 全量
+                {{ formatWan(workspace.summary.fullTotalYuan, 1) }}
+              </template>
+            </div>
+          </template>
+        </MetricCard>
 
-        <!-- KPI 3: 对标购房测算预留 -->
-        <div
-          class="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5 shadow-[var(--shadow-card)] flex flex-col justify-between gap-2"
+        <MetricCard
+          label="对标购房测算预留"
+          :value="houseDiffDisplay.value"
+          :value-class="`!text-lg sm:!text-[22px] ${houseDiffDisplay.cls}`"
         >
-          <div class="flex items-center justify-between gap-2 min-w-0">
-            <span class="text-xs font-medium text-ink-secondary truncate">对标购房测算预留</span>
+          <template #badge>
             <StatusBadge :tone="houseDiffDisplay.badgeTone" dot>
               {{ houseDiffDisplay.badgeText }}
             </StatusBadge>
-          </div>
-          <div
-            class="num text-lg sm:text-[22px] font-semibold tracking-tight leading-tight truncate"
-            :class="houseDiffDisplay.cls"
-          >
-            {{ houseDiffDisplay.value }}
-          </div>
-          <div class="space-y-1.5">
-            <p class="text-[11.5px] text-ink-muted leading-snug truncate num" :title="houseDiffDisplay.hint">
-              {{ houseDiffDisplay.hint }}
-            </p>
-            <select
-              v-if="workspace.houseScenariosRef.length > 0"
-              :value="selectedHouseScenarioId"
-              :disabled="isBusy"
-              aria-label="选择对标的购房测算方案"
-              class="w-full rounded-md border border-border bg-canvas/70 px-2 py-1 text-[11px] text-ink focus:outline-none focus:border-pine cursor-pointer"
-              @change="handleSelectHouseScenario"
-            >
-              <option value="">自动匹配推荐购房方案</option>
-              <option v-for="sc in workspace.houseScenariosRef" :key="sc.id" :value="sc.id">
-                {{ sc.name }}（预留 {{ formatWan(sc.reservedTotalYuan, 1) }}）
-              </option>
-            </select>
-          </div>
-        </div>
+          </template>
+          <template #hint>
+            <div class="space-y-1.5 w-full min-w-0">
+              <p class="text-[11.5px] text-ink-muted leading-snug truncate num" :title="houseDiffDisplay.hint">
+                {{ houseDiffDisplay.hint }}
+              </p>
+              <select
+                v-if="workspace.houseScenariosRef.length > 0"
+                :value="selectedHouseScenarioId"
+                :disabled="isBusy"
+                aria-label="选择对标的购房测算方案"
+                class="w-full rounded-md border border-border bg-canvas/70 px-2 py-1 text-[11px] text-ink focus:outline-none focus:border-pine cursor-pointer"
+                @change="handleSelectHouseScenario"
+              >
+                <option value="">自动匹配推荐购房方案</option>
+                <option v-for="sc in workspace.houseScenariosRef" :key="sc.id" :value="sc.id">
+                  {{ sc.name }}（预留 {{ formatWan(sc.reservedTotalYuan, 1) }}）
+                </option>
+              </select>
+            </div>
+          </template>
+        </MetricCard>
 
-        <!-- KPI 4: 避坑与工序筹备度 -->
-        <div
-          class="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5 shadow-[var(--shadow-card)] flex flex-col justify-between gap-2"
+        <MetricCard
+          label="避坑与工序筹备度"
+          value-class="!text-xl sm:!text-[26px]"
+          hint-wrap
         >
-          <div class="flex items-center justify-between gap-2 min-w-0">
-            <span class="text-xs font-medium text-ink-secondary truncate">避坑与工序筹备度</span>
+          <template #badge>
             <StatusBadge tone="rust" dot>红线 {{ workspace.summary.pitfallRedlineCount }}</StatusBadge>
-          </div>
-          <div class="num text-xl sm:text-[26px] font-semibold tracking-tight leading-tight text-ink">
+          </template>
+          <template #value>
             {{ workspace.summary.pitfallCheckedCount }}
             <span class="text-base font-normal text-ink-muted">/ {{ workspace.summary.pitfallTotal }} 条</span>
-          </div>
-          <div class="text-[11.5px] text-ink-muted leading-snug num">
-            工序预习 {{ workspace.summary.checklistCheckedCount }}/{{ workspace.summary.checklistTotal }}
-            <span v-if="workspace.summary.totalEstDays > 0">
-              · 参考工期约 {{ workspace.summary.totalEstDays }} 天
-            </span>
-          </div>
-        </div>
+          </template>
+          <template #hint>
+            <div class="text-[11.5px] text-ink-muted leading-snug num">
+              工序预习 {{ workspace.summary.checklistCheckedCount }}/{{ workspace.summary.checklistTotal }}
+              <span v-if="workspace.summary.totalEstDays > 0">
+                · 参考工期约 {{ workspace.summary.totalEstDays }} 天
+              </span>
+            </div>
+          </template>
+        </MetricCard>
       </section>
 
       <!-- 2. 页内 4 分栏导航（吸顶胶囊栏） -->

@@ -18,6 +18,7 @@ import {
   sizeFor,
 } from '../panoramaUtils'
 import { useDialogFocusTrap } from './useDialogFocusTrap'
+import { useHoverAim } from '@/framework/composables/useHoverIntent'
 import TxInlineActions from './TxInlineActions.vue'
 
 const props = defineProps<{
@@ -49,8 +50,18 @@ const emit = defineEmits<{
 const dialogRef = ref<HTMLElement | null>(null)
 const dlgCloseRef = ref<HTMLButtonElement | null>(null)
 const daySectionRef = ref<HTMLElement | null>(null)
+const detailPanelRef = ref<HTMLElement | null>(null)
 
 const { onDialogKeydown } = useDialogFocusTrap(dialogRef, () => props.open)
+
+const monthAim = useHoverAim<number>({
+  getTargetRect: () => detailPanelRef.value?.getBoundingClientRect() ?? null,
+  enterDelayMs: 45,
+  aimDelayMs: 300,
+  switchDelayMs: 40,
+  padding: 20,
+  onActivate: (m) => emit('select-month', m, false),
+})
 
 const yearObj = computed(() => props.years[props.yearIdx] ?? null)
 const monthObj = computed<PanoramaMonthOut | null>(
@@ -214,9 +225,10 @@ defineExpose({
                 :class="{ 'is-empty': card.empty, 'is-on': card.mo.month === monthNum }"
                 :style="{ '--s': `${card.size}px`, '--bg': card.bg, '--ink-c': card.ink }"
                 :aria-label="`${yearObj.year} 年 ${card.mo.month} 月，${card.empty ? '没有支出' : `${formatMoney(card.mo.expenseYuan)}，${card.mo.txCount} 笔`}`"
-                @pointerover="emit('select-month', card.mo.month, false)"
+                @pointerenter="monthAim.onTriggerEnter(card.mo.month, $event)"
+                @pointerleave="monthAim.onTriggerLeave($event)"
                 @focus="emit('select-month', card.mo.month, false)"
-                @click="emit('select-month', card.mo.month, true)"
+                @click="monthAim.cancel(); emit('select-month', card.mo.month, true)"
               >
                 <span class="gx-dmonth-box">{{ card.mo.month }}</span>
                 <span class="gx-dmonth-name">
@@ -228,7 +240,7 @@ defineExpose({
           </section>
 
           <!-- 右上：当月详情 + 4 格统计 + 大号每日面积日历 -->
-          <aside class="gx-dlg-detail">
+          <aside ref="detailPanelRef" class="gx-dlg-detail" @pointerenter="monthAim.onTargetEnter()">
             <div class="gx-detail-head">
               <div>
                 <div class="gx-detail-month">{{ yearObj.year }} 年 {{ monthObj.month }} 月</div>

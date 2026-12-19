@@ -10,10 +10,11 @@ import {
   Plus,
   Trash2,
   Wrench,
-  X,
 } from 'lucide-vue-next'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
+import ModalDialog from '@/framework/components/ModalDialog.vue'
+import { useConfirm } from '@/composables/useConfirm'
 import type { GarageScheduleOut } from '@/types'
 import { formatCountdown, formatCurrency, formatDate } from '@/utils/format'
 
@@ -320,8 +321,16 @@ function submitForm() {
   modalOpen.value = false
 }
 
-function handleDelete(item: GarageScheduleOut) {
-  if (!window.confirm(`确定删除提醒「${item.title}」吗？`)) return
+const { confirm } = useConfirm()
+
+async function handleDelete(item: GarageScheduleOut) {
+  const ok = await confirm({
+    title: '删除维保提醒',
+    message: `确定删除提醒「${item.title}」吗？`,
+    confirmText: '确认删除',
+    tone: 'rust',
+  })
+  if (!ok) return
   emit('delete', item.id)
 }
 
@@ -557,24 +566,13 @@ function resetFilters() {
     </div>
 
     <!-- 新增 / 编辑弹窗 -->
-    <Teleport to="body">
-      <div v-if="modalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div class="fixed inset-0 bg-ink/35 backdrop-blur-[1px]" @click="closeModal" />
-        <div class="relative z-10 w-full max-w-lg rounded-2xl border border-border bg-surface shadow-xl overflow-hidden">
-          <div class="px-5 py-4 border-b border-border flex items-center justify-between">
-            <h3 class="text-base font-semibold text-ink">
-              {{ editingId ? '编辑周期维保提醒' : '新增周期维保提醒' }}
-            </h3>
-            <button
-              type="button"
-              class="h-8 w-8 rounded-lg flex items-center justify-center text-ink-muted hover:bg-surface-muted cursor-pointer"
-              @click="closeModal"
-            >
-              <X class="h-4 w-4" />
-            </button>
-          </div>
-
-          <form class="p-5 space-y-3.5 max-h-[75vh] overflow-y-auto" @submit.prevent="submitForm">
+    <ModalDialog
+      :open="modalOpen"
+      :title="editingId ? '编辑周期维保提醒' : '新增周期维保提醒'"
+      max-width-class="max-w-lg"
+      @close="closeModal"
+    >
+      <form class="space-y-3.5" @submit.prevent="submitForm">
             <div v-if="formError" class="rounded-lg bg-rust-soft px-3 py-2 text-xs text-rust">
               {{ formError }}
             </div>
@@ -720,8 +718,6 @@ function resetFilters() {
               </button>
             </div>
           </form>
-        </div>
-      </div>
-    </Teleport>
+    </ModalDialog>
   </div>
 </template>

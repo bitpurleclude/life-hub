@@ -3,6 +3,7 @@ import { Check } from 'lucide-vue-next'
 import DetailDrawer from '@/framework/components/DetailDrawer.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import CarFinanceOptionPicker from '@/components/car/CarFinanceOptionPicker.vue'
+import CarFirstPaymentText from '@/components/car/CarFirstPaymentText.vue'
 import {
   affordabilityMeta,
   alertTagClass,
@@ -124,13 +125,13 @@ const emit = defineEmits<{
           <div class="flex justify-between"><dt class="text-ink-muted">国补</dt><dd class="font-medium text-pine">{{ formatWan(car.finance.subsidyYuan) }}</dd></div>
           <div class="flex justify-between">
             <dt class="text-ink-muted">补贴后首期</dt>
-            <dd class="font-semibold" :class="(car.finance.subsidySurplusYuan ?? 0) > 0 ? 'text-pine' : 'text-ink'">
-              <template v-if="(car.finance.subsidySurplusYuan ?? 0) > 0">
-                ¥0（倒盈+{{ formatCurrency(car.finance.subsidySurplusYuan ?? 0, { decimals: 0 }) }}）
-              </template>
-              <template v-else>
-                {{ formatWan(car.finance.netFirstPaymentYuan ?? Math.max(0, car.finance.firstPaymentYuan)) }}
-              </template>
+            <dd class="font-semibold text-ink">
+              <CarFirstPaymentText
+                :first-payment-yuan="car.finance.firstPaymentYuan"
+                :net-first-payment-yuan="car.finance.netFirstPaymentYuan"
+                :subsidy-surplus-yuan="car.finance.subsidySurplusYuan"
+                inline-surplus
+              />
             </dd>
           </div>
           <div class="flex justify-between"><dt class="text-ink-muted">贷款本金</dt><dd class="text-ink">{{ formatWan(car.finance.loanPrincipalYuan) }}</dd></div>

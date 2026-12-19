@@ -1,21 +1,64 @@
 <script setup lang="ts">
+import { onBeforeUnmount, watch } from 'vue'
 import { X } from 'lucide-vue-next'
+import { useBodyScrollLock } from '@/composables/useBodyScrollLock'
 
-defineProps<{
-  open: boolean
-  title: string
-  subtitle?: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    open: boolean
+    title: string
+    subtitle?: string
+    closeOnEsc?: boolean
+  }>(),
+  {
+    subtitle: '',
+    closeOnEsc: true,
+  },
+)
 
-defineEmits<{
+const emit = defineEmits<{
   close: []
 }>()
+
+useBodyScrollLock(() => props.open)
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && props.open && props.closeOnEsc) {
+    e.preventDefault()
+    emit('close')
+  }
+}
+
+watch(
+  () => props.open,
+  (isOpen) => {
+    if (typeof window === 'undefined') return
+    if (isOpen) {
+      window.addEventListener('keydown', onKeydown)
+    } else {
+      window.removeEventListener('keydown', onKeydown)
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('keydown', onKeydown)
+  }
+})
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="fixed inset-0 z-50 flex justify-end">
-      <div class="fixed inset-0 bg-ink/35 backdrop-blur-[1px]" @click="$emit('close')" />
+    <div
+      v-if="open"
+      class="fixed inset-0 z-50 flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="title"
+    >
+      <div class="fixed inset-0 bg-ink/35 backdrop-blur-[1px]" @click="emit('close')" />
       <aside
         class="relative z-10 w-full max-w-[540px] h-full bg-surface border-l border-border shadow-[var(--shadow-popover)] flex flex-col"
       >
@@ -28,7 +71,7 @@ defineEmits<{
             type="button"
             class="h-8 w-8 rounded-lg flex items-center justify-center text-ink-secondary hover:bg-surface-muted cursor-pointer shrink-0"
             aria-label="关闭抽屉"
-            @click="$emit('close')"
+            @click="emit('close')"
           >
             <X class="h-4.5 w-4.5" />
           </button>

@@ -1,16 +1,14 @@
 import type { PanoramaMonthOut, PanoramaYearOut } from '@/types'
+import { formatCurrency } from '@/utils/format'
 
 export const DOWS = ['一', '二', '三', '四', '五', '六', '日'] as const
 
-const nf2 = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const nf0 = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 })
-
 export function formatMoney(v: number): string {
-  return `¥${nf2.format(Number(v) || 0)}`
+  return formatCurrency(Number(v) || 0, { decimals: 2, symbol: true })
 }
 
 export function compactMoney(v: number): string {
-  return nf0.format(Number(v) || 0)
+  return formatCurrency(Number(v) || 0, { decimals: 0, symbol: false })
 }
 
 export function pad2(n: number): string {

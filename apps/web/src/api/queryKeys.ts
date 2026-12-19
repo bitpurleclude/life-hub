@@ -32,7 +32,6 @@ export const QUERY_KEYS = {
   ledger: {
     all: ['ledger'] as const,
     overview: ['ledger', 'overview'] as const,
-    calendar: (year: number, month?: number) => ['ledger', 'calendar', year, month] as const,
     panorama: (demo: boolean) => ['ledger', 'panorama', demo] as const,
     day: (dateStr: string | null, demo: boolean) => ['ledger', 'day', dateStr, demo] as const,
     month: (month: string) => ['ledger', 'month', month] as const,
@@ -43,6 +42,5 @@ export const QUERY_KEYS = {
     imports: ['ledger', 'imports'] as const,
     rules: ['ledger', 'rules'] as const,
     categories: ['ledger', 'categories'] as const,
-    statements: ['ledger', 'statements'] as const,
   },
 } as const

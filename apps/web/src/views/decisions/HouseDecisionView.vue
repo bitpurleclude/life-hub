@@ -120,7 +120,7 @@ const pageSubtitle = computed(() => {
         :is-updating="isHouseUpdating"
       />
 
-      <!-- 2. 实时参数工作台（永不卸载） + ECharts 资金与公积金叠加曲线 -->
+      <!-- 2. 实时参数工作台（永不卸载） + 原生 SVG 资金与公积金叠加曲线 -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <HouseParamsWorkbench
           class="lg:col-span-5"

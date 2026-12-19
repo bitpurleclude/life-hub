@@ -13,8 +13,12 @@ import {
 } from '@/api'
 import type { PanoramaMonthOut, PanoramaYearOut } from '@/types'
 import { LEDGER_QUERY_KEYS, useLedgerMutations } from '@/composables/useLedgerMutations'
+import { useBodyScrollLock } from '@/composables/useBodyScrollLock'
+import { useNotice } from '@/composables/useNotice'
+import { useHoverAim } from '@/framework/composables/useHoverIntent'
 import PageFrame from '@/framework/components/PageFrame.vue'
 import { MODULE_PATHS } from '@/framework/modules'
+import LedgerTxDetailDrawer from '@/components/ledger/LedgerTxDetailDrawer.vue'
 import { getCurrentYearAndMonth } from '@/utils/format'
 import { clamp, dateKey, formatMoney, monthKey, peakDay, peakMonth } from './panoramaUtils'
 import { computePopoverPosition } from './calendar/popoverPosition'
@@ -23,17 +27,16 @@ import YearAxisStage from './calendar/YearAxisStage.vue'
 import YearHoverPopover from './calendar/YearHoverPopover.vue'
 import MonthExhibitionModal from './calendar/MonthExhibitionModal.vue'
 import MonthlyWorkbench from './calendar/MonthlyWorkbench.vue'
-import TxDetailDrawer from './calendar/TxDetailDrawer.vue'
 import '@/styles/panorama.css'
 
 const router = useRouter()
 const { invalidateLedger } = useLedgerMutations()
+const { notice, showNotice, dismissNotice } = useNotice()
 
 // ============================================================
 // 1. 数据源：当前账本 / 多年演示（2019–2026）
 // ============================================================
 const demoMode = ref(false)
-const notice = ref<{ tone: 'pine' | 'rust' | 'amber'; text: string } | null>(null)
 
 const {
   data: panoramaData,
@@ -59,19 +62,18 @@ const popoverCompRef = ref<InstanceType<typeof YearHoverPopover> | null>(null)
 const exModalRef = ref<InstanceType<typeof MonthExhibitionModal> | null>(null)
 
 // ============================================================
-// 2. 全局跟随指针提示气泡（.gx-tip）
+// 2. 全局跟随指针提示气泡（.gx-tip，带悬停驻留预判）
 // ============================================================
 const { tipRef, tipVisible, tipText, tipPos, hideTip } = useGlobalTooltip()
 
 // ============================================================
-// 3. 年份悬停双栏预览浮层（智能定位 + 180ms 防闪烁）
+// 3. 年份悬停双栏预览浮层（安全三角形预判 + 防路过误触）
 // ============================================================
 const popOpen = ref(false)
 const popYearIdx = ref(0)
 const popMonthNum = ref(1)
 const popPos = ref({ left: 0, top: 0 })
 let popAnchor: HTMLElement | null = null
-let hideTimer: ReturnType<typeof setTimeout> | null = null
 let suppressFocusPreviewUntil = 0
 
 const popYearObj = computed(() => years.value[popYearIdx.value] ?? null)
@@ -88,26 +90,8 @@ function previewAllowed(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(min-width: 721px)').matches
 }
 
-function cancelHide() {
-  if (hideTimer) {
-    clearTimeout(hideTimer)
-    hideTimer = null
-  }
-}
-
-function scheduleHide() {
-  cancelHide()
-  hideTimer = setTimeout(() => {
-    const popEl = popoverCompRef.value?.popRef ?? null
-    if (popOpen.value && popEl) {
-      if (popEl.matches(':hover') || popEl.contains(document.activeElement)) return
-      if (popAnchor && (popAnchor.matches(':hover') || popAnchor === document.activeElement)) return
-    }
-    closePreview()
-  }, 180)
-}
-
 function closePreview() {
+  yearAim.cancel()
   popOpen.value = false
   popAnchor = null
   hideTip()
@@ -150,23 +134,56 @@ function openPreview(idx: number, anchor: HTMLElement) {
   nextTick(() => placePop())
 }
 
+const yearAim = useHoverAim<number, HTMLElement>({
+  getTargetRect: () => {
+    if (!popOpen.value) return null
+    return popoverCompRef.value?.popRef?.getBoundingClientRect() ?? null
+  },
+  enterDelayMs: 95,
+  aimDelayMs: 280,
+  switchDelayMs: 50,
+  leaveDelayMs: 180,
+  padding: 18,
+  shouldStayOpen: () => {
+    const popEl = popoverCompRef.value?.popRef ?? null
+    if (popOpen.value && popEl) {
+      if (popEl.matches(':hover') || popEl.contains(document.activeElement)) return true
+      if (popAnchor && (popAnchor.matches(':hover') || popAnchor === document.activeElement)) return true
+    }
+    return false
+  },
+  onActivate: (idx, anchor) => {
+    if (!previewAllowed()) return
+    if (!popOpen.value || popAnchor !== anchor) {
+      openPreview(idx, anchor)
+    }
+  },
+  onLeave: () => {
+    closePreview()
+  },
+})
+
 function onYearPointerEnter(idx: number, e: PointerEvent) {
   if (e.pointerType === 'touch' || !previewAllowed()) return
-  cancelHide()
   const el = e.currentTarget as HTMLElement
-  if (!popOpen.value || popAnchor !== el) openPreview(idx, el)
+  if (popOpen.value && popAnchor === el) {
+    yearAim.onTargetEnter()
+    return
+  }
+  yearAim.onTriggerEnter(idx, e, el)
 }
 
 function onYearPointerLeave(e: PointerEvent) {
   if (e.pointerType === 'touch') return
-  scheduleHide()
+  yearAim.onTriggerLeave(e)
 }
 
 function onYearFocus(idx: number, e: FocusEvent) {
   if (Date.now() < suppressFocusPreviewUntil || !previewAllowed()) return
-  cancelHide()
   const el = e.currentTarget as HTMLElement
-  if (!popOpen.value || popAnchor !== el) openPreview(idx, el)
+  if (!popOpen.value || popAnchor !== el) {
+    yearAim.activateImmediate(idx, el)
+  }
 }
 
 function selectPreviewMonth(m: number) {
@@ -187,6 +204,8 @@ let exOpener: HTMLElement | null = null
 let exLockUntil = 0
 let exFetchTimer: ReturnType<typeof setTimeout> | null = null
 const exDebouncedDate = ref('')
+
+useBodyScrollLock(() => exOpen.value)
 
 const exYearObj = computed(() => years.value[exYearIdx.value] ?? null)
 const exMonthObj = computed<PanoramaMonthOut | null>(
@@ -246,7 +265,6 @@ function openExhibition(idx: number, month?: number | null, opener?: HTMLElement
   closePreview()
   hideTip()
   exOpen.value = true
-  document.body.style.overflow = 'hidden'
   scheduleExDayFetch(exCurrentDate.value, 0)
 
   nextTick(() => {
@@ -263,7 +281,6 @@ function openExhibition(idx: number, month?: number | null, opener?: HTMLElement
 function closeExhibition() {
   if (!exOpen.value) return
   exOpen.value = false
-  document.body.style.overflow = ''
   if (exFetchTimer) {
     clearTimeout(exFetchTimer)
     exFetchTimer = null
@@ -416,7 +433,7 @@ function switchDataSource(toDemo: boolean) {
 }
 
 // ============================================================
-// 6. 详情抽屉与原位写操作（统一走 useLedgerMutations 失效缓存）
+// 6. 详情抽屉与原位写操作（共享 LedgerTxDetailDrawer + 备注编辑）
 // ============================================================
 const detailTxId = ref<number | null>(null)
 
@@ -427,31 +444,31 @@ const { data: detailTx, isLoading: detailLoading } = useQuery({
 })
 
 const patchMutation = useMutation({
-  mutationFn: ({ txId, category }: { txId: number; category: string }) =>
-    patchLedgerTransaction(txId, { category }),
-  onSuccess: () => {
-    notice.value = { tone: 'pine', text: '已更新该笔交易分类' }
+  mutationFn: ({ txId, body }: { txId: number; body: Parameters<typeof patchLedgerTransaction>[1] }) =>
+    patchLedgerTransaction(txId, body),
+  onSuccess: (_data, vars) => {
+    showNotice('pine', vars.body.note !== undefined ? '已保存人工备注' : '已更新该笔交易分类')
     invalidateLedger()
   },
   onError: (err) => {
-    notice.value = { tone: 'rust', text: getErrorMessage(err) }
+    showNotice('rust', getErrorMessage(err))
   },
 })
 
 const confirmMutation = useMutation({
   mutationFn: (txId: number) => confirmLedgerTransaction(txId),
   onSuccess: () => {
-    notice.value = { tone: 'pine', text: '已确认该笔交易归类' }
+    showNotice('pine', '已确认该笔交易归类')
     invalidateLedger()
   },
   onError: (err) => {
-    notice.value = { tone: 'rust', text: getErrorMessage(err) }
+    showNotice('rust', getErrorMessage(err))
   },
 })
 
 function goMonthly(month: string) {
   closeExhibition()
-  router.push({ path: MODULE_PATHS.ledgerMonthly, query: { month } })
+  router.push({ path: MODULE_PATHS.ledgerOverview, query: { month } })
 }
 
 function goTransactions(query: { month?: string; date?: string }) {
@@ -493,22 +510,20 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onDocKeydown)
   window.removeEventListener('resize', onWindowResize)
   window.removeEventListener('scroll', onWindowScroll)
-  document.body.style.overflow = ''
-  if (hideTimer) clearTimeout(hideTimer)
   if (exFetchTimer) clearTimeout(exFetchTimer)
 })
 </script>
 
 <template>
   <PageFrame
-    eyebrow="PANORAMA · 年月全景"
+    eyebrow="收支账本 · 年月全景"
     title="把花销放回时间里"
-    subtitle="年份沿数轴排开，宽度随花销增长。悬停年份展开十二个月，再悬停月份看见每一天；点击年份进入月份展览，点击日期查看当日逐笔并原位改分类、确认与溯源。"
+    subtitle="年份沿数轴排开，宽度随花销增长。悬停年份展开十二个月（支持安全三角形防误触），点击进入月份展览，或在下方周计工作台直接原位改分类、确认与备注。"
     :loading="isLoading && !panoramaData"
     :error="error"
     :notice="notice"
     @retry="refetch()"
-    @dismiss-notice="notice = null"
+    @dismiss-notice="dismissNotice"
   >
     <template #actions>
       <div class="gx-switch" role="group" aria-label="全景数据源">
@@ -571,7 +586,7 @@ onBeforeUnmount(() => {
         @year-pointer-enter="onYearPointerEnter"
         @year-pointer-leave="onYearPointerLeave"
         @year-focus="onYearFocus"
-        @year-blur="scheduleHide"
+        @year-blur="yearAim.onTriggerLeave()"
         @open-exhibition="(idx, opener) => openExhibition(idx, null, opener)"
         @axis-scroll="popOpen && closePreview()"
       />
@@ -592,7 +607,7 @@ onBeforeUnmount(() => {
         :demo-mode="demoMode"
         @step-month="stepWorkbenchMonth"
         @open-exhibition="openWorkbenchExhibition"
-        @change-category="(txId, category) => patchMutation.mutate({ txId, category })"
+        @change-category="(txId, category) => patchMutation.mutate({ txId, body: { category } })"
         @confirm="(txId) => confirmMutation.mutate(txId)"
         @open-detail="(txId) => (detailTxId = txId)"
         @go-transactions-date="(date) => router.push({ path: MODULE_PATHS.ledgerTransactions, query: { date } })"
@@ -607,10 +622,10 @@ onBeforeUnmount(() => {
       :year-idx="popYearIdx"
       :month-num="popMonthNum"
       :pos="popPos"
-      @pointer-enter="cancelHide"
-      @pointer-leave="scheduleHide"
-      @focus-in="cancelHide"
-      @focus-out="scheduleHide"
+      @pointer-enter="yearAim.onTargetEnter()"
+      @pointer-leave="yearAim.onTargetLeave()"
+      @focus-in="yearAim.onTargetEnter()"
+      @focus-out="yearAim.onTargetLeave()"
       @close="closePreview"
       @select-month="selectPreviewMonth"
       @open-exhibition="(idx, month, day) => openExhibition(idx, month, popAnchor, day)"
@@ -633,19 +648,22 @@ onBeforeUnmount(() => {
       @switch-year="switchExhibitionYear"
       @select-month="selectExMonth"
       @select-day="selectExDay"
-      @change-category="(txId, category) => patchMutation.mutate({ txId, category })"
+      @change-category="(txId, category) => patchMutation.mutate({ txId, body: { category } })"
       @confirm="(txId) => confirmMutation.mutate(txId)"
       @open-detail="(txId) => (detailTxId = txId)"
       @go-monthly="goMonthly"
       @go-transactions="goTransactions"
     />
 
-    <!-- 交易详情与关系抽屉（z-50，可叠在展览弹窗之上） -->
-    <TxDetailDrawer
+    <!-- 共享交易详情与关系抽屉（支持人工备注编辑） -->
+    <LedgerTxDetailDrawer
       :open="detailTxId !== null"
       :tx="detailTx"
       :loading="detailLoading"
+      :editable-note="!demoMode"
+      :saving-note="patchMutation.isPending.value"
       @close="detailTxId = null"
+      @save-note="(txId, note) => patchMutation.mutate({ txId, body: { note } })"
     />
 
     <!-- 全局鼠标跟随深色提示气泡（z-60） -->

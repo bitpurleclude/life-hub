@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useHoverDwell } from '@/framework/composables/useHoverIntent'
 import { formatCurrency, formatPercent } from '@/utils/format'
 
 export interface DonutSlice {
@@ -17,6 +18,14 @@ const props = defineProps<{
 }>()
 
 const hoveredId = ref<string | null>(null)
+const sliceHover = useHoverDwell<string>({
+  enterDelayMs: 50,
+  switchDelayMs: 15,
+  leaveDelayMs: 110,
+  onChange: (id) => {
+    hoveredId.value = id
+  },
+})
 
 const size = 200
 const cx = size / 2
@@ -67,8 +76,8 @@ const activeSlice = computed(() => props.slices.find((s) => s.id === hoveredId.v
           :stroke-dashoffset="seg.dashOffset"
           :opacity="hoveredId && hoveredId !== seg.id ? 0.35 : 0.95"
           class="transition-all duration-150 cursor-pointer"
-          @mouseenter="hoveredId = seg.id"
-          @mouseleave="hoveredId = null"
+          @mouseenter="sliceHover.enter(seg.id)"
+          @mouseleave="sliceHover.leave()"
         />
       </svg>
       <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-4">
@@ -90,8 +99,8 @@ const activeSlice = computed(() => props.slices.find((s) => s.id === hoveredId.v
         :key="s.id"
         class="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 transition-colors cursor-pointer"
         :class="hoveredId === s.id ? 'bg-surface-muted' : 'hover:bg-surface-hover'"
-        @mouseenter="hoveredId = s.id"
-        @mouseleave="hoveredId = null"
+        @mouseenter="sliceHover.enter(s.id)"
+        @mouseleave="sliceHover.leave()"
       >
         <span class="flex items-center gap-2 min-w-0">
           <span class="h-2.5 w-2.5 rounded-xs shrink-0" :style="{ backgroundColor: `var(${s.colorToken})` }" />

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { AxisOut, CarOut } from '@/types'
+import { useHoverDwell } from '@/framework/composables/useHoverIntent'
 
 const props = defineProps<{
   axes: AxisOut[]
@@ -8,6 +9,16 @@ const props = defineProps<{
 }>()
 
 const hoveredCarId = ref<string | null>(null)
+const pinnedCarId = ref<string | null>(null)
+const activeCarId = computed(() => pinnedCarId.value ?? hoveredCarId.value)
+const legendHover = useHoverDwell<string>({
+  enterDelayMs: 50,
+  switchDelayMs: 15,
+  leaveDelayMs: 100,
+  onChange: (id) => {
+    hoveredCarId.value = id
+  },
+})
 
 const palette = [
   'var(--chart-1)',
@@ -152,14 +163,14 @@ const carShapes = computed(() =>
         v-for="shape in carShapes"
         :key="shape.car.id"
         class="transition-opacity duration-150"
-        :opacity="hoveredCarId && hoveredCarId !== shape.car.id ? 0.16 : 1"
+        :opacity="activeCarId && activeCarId !== shape.car.id ? 0.16 : 1"
       >
         <polygon
           :points="shape.points"
           :fill="shape.color"
           fill-opacity="0.14"
           :stroke="shape.color"
-          :stroke-width="hoveredCarId === shape.car.id ? 2.5 : 1.75"
+          :stroke-width="activeCarId === shape.car.id ? 2.5 : 1.75"
           stroke-linejoin="round"
         />
         <circle
@@ -167,7 +178,7 @@ const carShapes = computed(() =>
           :key="idx"
           :cx="pt.x"
           :cy="pt.y"
-          :r="hoveredCarId === shape.car.id ? 3.5 : 2.5"
+          :r="activeCarId === shape.car.id ? 3.5 : 2.5"
           :fill="shape.color"
         />
       </g>
@@ -180,13 +191,13 @@ const carShapes = computed(() =>
         type="button"
         class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors cursor-pointer"
         :class="
-          hoveredCarId === shape.car.id
+          activeCarId === shape.car.id
             ? 'border-ink bg-surface-muted text-ink font-medium'
             : 'border-border bg-surface text-ink-secondary hover:border-border-strong'
         "
-        @mouseenter="hoveredCarId = shape.car.id"
-        @mouseleave="hoveredCarId = null"
-        @click="hoveredCarId = hoveredCarId === shape.car.id ? null : shape.car.id"
+        @mouseenter="legendHover.enter(shape.car.id)"
+        @mouseleave="legendHover.leave()"
+        @click="pinnedCarId = pinnedCarId === shape.car.id ? null : shape.car.id"
       >
         <span class="h-2.5 w-2.5 rounded-full" :style="{ backgroundColor: shape.color }" />
         <span>{{ shape.car.name }}</span>

@@ -2,8 +2,9 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
-import { Car, Compass, LayoutDashboard, ListFilter, LogOut, Menu, User, Wallet, X } from 'lucide-vue-next'
+import { Car, Compass, Home, LayoutDashboard, LogOut, Menu, User, Wallet, X } from 'lucide-vue-next'
 import { fetchMeta, fetchOverview } from '@/api'
+import { QUERY_KEYS } from '@/api/queryKeys'
 import { useAuth } from '@/composables/useAuth'
 import {
   APP_MODULES,
@@ -12,7 +13,6 @@ import {
   findModuleTitle,
   findParentWorkspace,
   getModulesByGroup,
-  isWorkspaceRoute,
 } from '@/framework/modules'
 import { queryClient } from '@/queryClient'
 
@@ -25,12 +25,12 @@ const showLogout = computed(() => authRequired.value && authenticated.value)
 const displayUsername = computed(() => username.value || 'admin')
 
 const { data: meta } = useQuery({
-  queryKey: ['meta'],
+  queryKey: QUERY_KEYS.meta,
   queryFn: fetchMeta,
 })
 
 const { data: overview } = useQuery({
-  queryKey: ['overview'],
+  queryKey: QUERY_KEYS.overview,
   queryFn: fetchOverview,
 })
 
@@ -60,28 +60,16 @@ const navGroups = computed(() =>
 
 const activeWorkspace = computed(() => findParentWorkspace(route.path))
 
-const activeSubGroups = computed(() =>
-  NAV_GROUPS.filter((g) => g.pathPrefix && route.path.startsWith(g.pathPrefix)),
-)
-
 const mobileSubTabs = computed(() => {
-  if (activeWorkspace.value?.children?.length) {
-    return activeWorkspace.value.children.map((c) => ({
+  if (!activeWorkspace.value?.children?.length) return []
+  return activeWorkspace.value.children.map((c) => {
+    const badge = c.badgeKey ? badges.value[c.badgeKey] ?? 0 : 0
+    const baseLabel = c.shortTitle ?? c.title
+    return {
       to: c.path,
-      label: c.title,
-    }))
-  }
-  if (activeSubGroups.value.length === 0) return []
-  return activeSubGroups.value.flatMap((g) =>
-    getModulesByGroup(g.key).map((m) => {
-      const badge = m.badgeKey ? badges.value[m.badgeKey] ?? 0 : 0
-      const baseLabel = m.shortTitle ?? m.title
-      return {
-        to: m.redirect ?? m.path,
-        label: badge > 0 ? `${baseLabel}(${badge})` : baseLabel,
-      }
-    }),
-  )
+      label: badge > 0 ? `${baseLabel}(${badge})` : baseLabel,
+    }
+  })
 })
 
 const currentPageTitle = computed(() => {
@@ -323,6 +311,31 @@ async function handleLogout() {
                       {{ item.badge }}
                     </span>
                   </button>
+                  <ul v-if="item.children?.length" class="mt-0.5 ml-6 pl-2 border-l border-border/80 space-y-0.5">
+                    <li v-for="sub in item.children" :key="sub.path">
+                      <button
+                        type="button"
+                        class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-xs"
+                        :class="
+                          isActive(sub.path)
+                            ? 'text-pine font-medium bg-pine-soft/50'
+                            : 'text-ink-muted hover:text-ink hover:bg-surface-hover'
+                        "
+                        @click="go(sub.path)"
+                      >
+                        <span class="flex items-center gap-2">
+                          <component :is="sub.icon" class="h-3.5 w-3.5" :stroke-width="1.75" />
+                          <span>{{ sub.title }}</span>
+                        </span>
+                        <span
+                          v-if="sub.badgeKey && (badges[sub.badgeKey] ?? 0) > 0"
+                          class="num rounded-full bg-amber-soft text-amber px-1.5 py-0.2 text-[10px] font-semibold"
+                        >
+                          {{ badges[sub.badgeKey] }}
+                        </span>
+                      </button>
+                    </li>
+                  </ul>
                 </li>
               </ul>
             </div>
@@ -359,7 +372,7 @@ async function handleLogout() {
       </div>
     </main>
 
-    <!-- 移动端底部固定 4 项 -->
+    <!-- 移动端底部固定 4 项：总控 / 汽车 / 房产 / 账本 -->
     <nav
       class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface/95 backdrop-blur-md border-t border-border"
       aria-label="底部导航"
@@ -369,7 +382,7 @@ async function handleLogout() {
           type="button"
           class="flex flex-col items-center justify-center gap-0.5 text-[11px]"
           :class="route.path === '/' ? 'text-pine font-medium' : 'text-ink-secondary'"
-          @click="go('/')"
+          @click="go(MODULE_PATHS.dashboard)"
         >
           <LayoutDashboard class="h-5 w-5" :stroke-width="1.75" />
           <span>总控</span>
@@ -377,29 +390,29 @@ async function handleLogout() {
         <button
           type="button"
           class="flex flex-col items-center justify-center gap-0.5 text-[11px]"
-          :class="isWorkspaceRoute(route.path) ? 'text-pine font-medium' : 'text-ink-secondary'"
-          @click="go(MODULE_PATHS.housePlan)"
+          :class="isActive(MODULE_PATHS.car) ? 'text-pine font-medium' : 'text-ink-secondary'"
+          @click="go(MODULE_PATHS.carSelect)"
         >
           <Car class="h-5 w-5" :stroke-width="1.75" />
-          <span>专题</span>
+          <span>汽车</span>
         </button>
         <button
           type="button"
           class="flex flex-col items-center justify-center gap-0.5 text-[11px]"
-          :class="route.path.startsWith('/ledger') && route.path !== '/ledger/pending' ? 'text-pine font-medium' : 'text-ink-secondary'"
-          @click="go('/ledger/overview')"
+          :class="isActive(MODULE_PATHS.house) ? 'text-pine font-medium' : 'text-ink-secondary'"
+          @click="go(MODULE_PATHS.housePlan)"
         >
-          <Wallet class="h-5 w-5" :stroke-width="1.75" />
-          <span>账本</span>
+          <Home class="h-5 w-5" :stroke-width="1.75" />
+          <span>房产</span>
         </button>
         <button
           type="button"
           class="relative flex flex-col items-center justify-center gap-0.5 text-[11px]"
-          :class="route.path === '/ledger/pending' ? 'text-pine font-medium' : 'text-ink-secondary'"
-          @click="go('/ledger/pending')"
+          :class="isActive(MODULE_PATHS.ledger) ? 'text-pine font-medium' : 'text-ink-secondary'"
+          @click="go(MODULE_PATHS.ledgerOverview)"
         >
-          <ListFilter class="h-5 w-5" :stroke-width="1.75" />
-          <span>待确认</span>
+          <Wallet class="h-5 w-5" :stroke-width="1.75" />
+          <span>账本</span>
           <span
             v-if="pendingCount > 0"
             class="num absolute top-1.5 right-[24%] min-w-4 h-4 px-1 rounded-full bg-amber text-surface text-[10px] font-semibold flex items-center justify-center"

@@ -1,11 +1,9 @@
 import type { Component } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 import {
-  ArrowLeftRight,
   Calculator,
   CalendarDays,
   Car,
-  CheckSquare,
   Home,
   KeyRound,
   LayoutDashboard,
@@ -14,7 +12,6 @@ import {
   ReceiptText,
   Scale,
   SlidersHorizontal,
-  UploadCloud,
   Wallet,
 } from 'lucide-vue-next'
 
@@ -23,11 +20,13 @@ import {
  *
  * 支持两级结构：
  * 1. 一级模块展示在桌面端左侧栏与移动端抽屉；
- * 2. 带 `children` 的专题工作台（如“房产台”“汽车台”）由通用 `WorkspaceShell` 自动渲染二级内页 Tab，
- *    未来新增“居住档案”“保险台”“健康台”等只需在此处追加配置即可自动生成路由与导航。
+ * 2. 带 `children` 的工作台（如“汽车台”“房产台”“收支账本”）由通用 `WorkspaceShell` 自动渲染二级内页 Tab，
+ *    未来新增“保险台”“健康台”等只需在此处追加配置即可自动生成路由与导航。
  */
 
-export type NavGroupKey = 'global' | 'workspaces' | 'ledger' | 'ledgerOps'
+export type NavGroupKey = 'global' | 'workspaces'
+
+export type ModuleBadgeKey = 'pendingConfirmCount'
 
 export interface AppSubModuleDef {
   name: string
@@ -35,6 +34,7 @@ export interface AppSubModuleDef {
   title: string
   shortTitle?: string
   icon: Component
+  badgeKey?: ModuleBadgeKey
   component: () => Promise<Component>
 }
 
@@ -46,7 +46,7 @@ export interface AppModuleDef {
   workspaceSubtitle?: string
   group: NavGroupKey
   icon: Component
-  badgeKey?: 'pendingConfirmCount'
+  badgeKey?: ModuleBadgeKey
   component?: () => Promise<Component>
   redirect?: string
   children?: AppSubModuleDef[]
@@ -68,21 +68,21 @@ export const MODULE_PATHS = {
   houseDecision: '/house/plan',
   housePlan: '/house/plan',
   houseRenovation: '/house/renovation',
+  ledger: '/ledger',
   ledgerOverview: '/ledger/overview',
   ledgerCalendar: '/ledger/calendar',
-  ledgerMonthly: '/ledger/monthly',
+  ledgerMonthly: '/ledger/overview',
   ledgerTransactions: '/ledger/transactions',
-  ledgerPending: '/ledger/pending',
-  ledgerTransfers: '/ledger/transfers',
-  ledgerImport: '/ledger/import',
-  ledgerRules: '/ledger/rules',
+  ledgerPending: '/ledger/transactions?view=pending',
+  ledgerTransfers: '/ledger/transactions?view=transfers',
+  ledgerManage: '/ledger/manage',
+  ledgerImport: '/ledger/manage?tab=import',
+  ledgerRules: '/ledger/manage?tab=rules',
 } as const
 
 export const NAV_GROUPS: NavGroupDef[] = [
   { key: 'global', label: '全局' },
   { key: 'workspaces', label: '专题工作台' },
-  { key: 'ledger', label: '收支账本', pathPrefix: '/ledger' },
-  { key: 'ledgerOps', label: '账本运维', pathPrefix: '/ledger' },
 ]
 
 const WorkspaceShellLoader = () => import('@/framework/components/WorkspaceShell.vue')
@@ -154,77 +154,50 @@ export const APP_MODULES: AppModuleDef[] = [
     ],
   },
   {
-    name: 'ledger-overview',
-    path: MODULE_PATHS.ledgerOverview,
-    title: '收支总览',
-    shortTitle: '总览',
-    group: 'ledger',
+    name: 'ledger-workspace',
+    path: MODULE_PATHS.ledger,
+    title: '收支账本',
+    shortTitle: '账本',
+    workspaceSubtitle: '总览与月度分析 · 全景日历 · 交易核验 · 导入与规则',
+    group: 'workspaces',
     icon: Wallet,
-    component: () => import('@/views/ledger/LedgerOverviewView.vue'),
-  },
-  {
-    name: 'ledger-calendar',
-    path: MODULE_PATHS.ledgerCalendar,
-    title: '全景日历',
-    shortTitle: '全景',
-    group: 'ledger',
-    icon: CalendarDays,
-    component: () => import('@/views/ledger/LedgerCalendarView.vue'),
-  },
-  {
-    name: 'ledger-monthly',
-    path: MODULE_PATHS.ledgerMonthly,
-    title: '月度分析',
-    shortTitle: '月度',
-    group: 'ledger',
-    icon: PieChart,
-    component: () => import('@/views/ledger/LedgerMonthlyView.vue'),
-  },
-  {
-    name: 'ledger-transactions',
-    path: MODULE_PATHS.ledgerTransactions,
-    title: '交易明细',
-    shortTitle: '明细',
-    group: 'ledger',
-    icon: ReceiptText,
-    component: () => import('@/views/ledger/LedgerTransactionsView.vue'),
-  },
-  {
-    name: 'ledger-pending',
-    path: MODULE_PATHS.ledgerPending,
-    title: '待确认归类',
-    shortTitle: '待确认',
-    group: 'ledger',
-    icon: CheckSquare,
     badgeKey: 'pendingConfirmCount',
-    component: () => import('@/views/ledger/LedgerPendingView.vue'),
-  },
-  {
-    name: 'ledger-transfers',
-    path: MODULE_PATHS.ledgerTransfers,
-    title: '划转与还款',
-    shortTitle: '划转还款',
-    group: 'ledgerOps',
-    icon: ArrowLeftRight,
-    component: () => import('@/views/ledger/LedgerTransfersView.vue'),
-  },
-  {
-    name: 'ledger-import',
-    path: MODULE_PATHS.ledgerImport,
-    title: '账单导入',
-    shortTitle: '导入',
-    group: 'ledgerOps',
-    icon: UploadCloud,
-    component: () => import('@/views/ledger/LedgerImportView.vue'),
-  },
-  {
-    name: 'ledger-rules',
-    path: MODULE_PATHS.ledgerRules,
-    title: '规则与类目',
-    shortTitle: '规则',
-    group: 'ledgerOps',
-    icon: SlidersHorizontal,
-    component: () => import('@/views/ledger/LedgerRulesView.vue'),
+    redirect: MODULE_PATHS.ledgerOverview,
+    children: [
+      {
+        name: 'ledger-overview',
+        path: MODULE_PATHS.ledgerOverview,
+        title: '总览分析',
+        shortTitle: '总览分析',
+        icon: PieChart,
+        component: () => import('@/views/ledger/LedgerOverviewView.vue'),
+      },
+      {
+        name: 'ledger-calendar',
+        path: MODULE_PATHS.ledgerCalendar,
+        title: '全景日历',
+        shortTitle: '全景日历',
+        icon: CalendarDays,
+        component: () => import('@/views/ledger/LedgerCalendarView.vue'),
+      },
+      {
+        name: 'ledger-transactions',
+        path: MODULE_PATHS.ledgerTransactions,
+        title: '交易明细',
+        shortTitle: '明细核验',
+        icon: ReceiptText,
+        badgeKey: 'pendingConfirmCount',
+        component: () => import('@/views/ledger/LedgerTransactionsView.vue'),
+      },
+      {
+        name: 'ledger-manage',
+        path: MODULE_PATHS.ledgerManage,
+        title: '导入与规则',
+        shortTitle: '导入规则',
+        icon: SlidersHorizontal,
+        component: () => import('@/views/ledger/LedgerManageView.vue'),
+      },
+    ],
   },
 ]
 
@@ -293,10 +266,42 @@ export function buildRoutesFromRegistry(): RouteRecordRaw[] {
     }
   }
 
-  // 向后兼容旧路由地址
+  // 向后兼容旧路由地址（含总控台、书签及外部跳转）
   routes.push(
     { path: '/decisions/car', redirect: MODULE_PATHS.carSelect },
     { path: '/decisions/house', redirect: MODULE_PATHS.housePlan },
+    {
+      path: '/ledger/monthly',
+      redirect: (to) => ({ path: MODULE_PATHS.ledgerOverview, query: to.query }),
+    },
+    {
+      path: '/ledger/pending',
+      redirect: (to) => ({
+        path: MODULE_PATHS.ledgerTransactions,
+        query: { ...to.query, view: 'pending' },
+      }),
+    },
+    {
+      path: '/ledger/transfers',
+      redirect: (to) => ({
+        path: MODULE_PATHS.ledgerTransactions,
+        query: { ...to.query, view: 'transfers' },
+      }),
+    },
+    {
+      path: '/ledger/import',
+      redirect: (to) => ({
+        path: MODULE_PATHS.ledgerManage,
+        query: { ...to.query, tab: 'import' },
+      }),
+    },
+    {
+      path: '/ledger/rules',
+      redirect: (to) => ({
+        path: MODULE_PATHS.ledgerManage,
+        query: { ...to.query, tab: 'rules' },
+      }),
+    },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   )
 

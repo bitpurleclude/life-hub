@@ -1,13 +1,30 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useQuery } from '@tanstack/vue-query'
+import { fetchOverview } from '@/api'
+import { QUERY_KEYS } from '@/api/queryKeys'
 import { findParentWorkspace } from '@/framework/modules'
 
 const route = useRoute()
 const router = useRouter()
 
+const { data: overview } = useQuery({
+  queryKey: QUERY_KEYS.overview,
+  queryFn: fetchOverview,
+})
+
+const badges = computed<Record<string, number>>(() => ({
+  pendingConfirmCount: overview.value?.pendingConfirmCount ?? 0,
+}))
+
 const workspace = computed(() => findParentWorkspace(route.path))
-const tabs = computed(() => workspace.value?.children ?? [])
+const tabs = computed(() =>
+  (workspace.value?.children ?? []).map((c) => ({
+    ...c,
+    badge: c.badgeKey ? badges.value[c.badgeKey] ?? 0 : 0,
+  })),
+)
 
 function isTabActive(path: string): boolean {
   return route.path === path || route.path.startsWith(`${path}/`)
@@ -51,6 +68,13 @@ function go(path: string) {
           >
             <component :is="tab.icon" class="h-3.5 w-3.5 shrink-0" :stroke-width="1.8" />
             <span>{{ tab.title }}</span>
+            <span
+              v-if="tab.badge > 0"
+              class="num rounded-full px-1.5 py-0.2 text-[10.5px] font-semibold leading-4"
+              :class="isTabActive(tab.path) ? 'bg-surface/20 text-surface' : 'bg-amber-soft text-amber'"
+            >
+              {{ tab.badge }}
+            </span>
           </button>
         </nav>
       </div>

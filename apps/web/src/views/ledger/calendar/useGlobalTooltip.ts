@@ -1,8 +1,9 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useHoverDwell } from '@/framework/composables/useHoverIntent'
 import { computeTooltipPosition } from './popoverPosition'
 
 /**
- * 全局跟随指针提示气泡组合函数（服务 `[data-tip]` 元素）。
+ * 全局跟随指针提示气泡组合函数（服务 `[data-tip]` 元素，内置悬停驻留防闪烁）。
  */
 export function useGlobalTooltip() {
   const tipRef = ref<HTMLElement | null>(null)
@@ -23,35 +24,47 @@ export function useGlobalTooltip() {
     })
   }
 
-  function showTip(text: string, x: number, y: number) {
-    pointer.x = x
-    pointer.y = y
-    tipText.value = text
-    tipVisible.value = true
-    nextTick(() => placeTip())
-  }
+  const tipDwell = useHoverDwell<string>({
+    enterDelayMs: 70,
+    switchDelayMs: 12,
+    leaveDelayMs: 60,
+    onChange: (text) => {
+      if (!text) {
+        tipVisible.value = false
+        return
+      }
+      tipText.value = text
+      tipVisible.value = true
+      nextTick(() => placeTip())
+    },
+  })
 
   function hideTip() {
-    tipVisible.value = false
+    tipDwell.setImmediate(null)
   }
 
   function onDocPointerOver(e: PointerEvent) {
+    if (e.pointerType === 'touch') return
     const el = (e.target as HTMLElement | null)?.closest?.('[data-tip]') as HTMLElement | null
     if (!el) return
-    showTip(el.getAttribute('data-tip') || '', e.clientX, e.clientY)
+    pointer.x = e.clientX
+    pointer.y = e.clientY
+    const text = el.getAttribute('data-tip') || ''
+    if (!text) return
+    tipDwell.enter(text)
   }
 
   function onDocPointerOut(e: PointerEvent) {
     const el = (e.target as HTMLElement | null)?.closest?.('[data-tip]') as HTMLElement | null
     if (!el) return
     if (e.relatedTarget && el.contains(e.relatedTarget as Node)) return
-    hideTip()
+    tipDwell.leave()
   }
 
   function onDocPointerMove(e: PointerEvent) {
-    if (!tipVisible.value) return
     pointer.x = e.clientX
     pointer.y = e.clientY
+    if (!tipVisible.value) return
     placeTip()
   }
 

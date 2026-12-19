@@ -8,10 +8,11 @@ import {
   Clock3,
   Plus,
   Trash2,
-  X,
 } from 'lucide-vue-next'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
+import ModalDialog from '@/framework/components/ModalDialog.vue'
+import { useConfirm } from '@/composables/useConfirm'
 
 export type StageStatus = 'pending' | 'in_progress' | 'done'
 
@@ -204,8 +205,16 @@ function submitStage() {
   stageModalOpen.value = false
 }
 
-function handleDeleteStage(stage: StageRecord) {
-  if (!window.confirm(`确定删除阶段「${stage.title}」及其全部检查项吗？`)) return
+const { confirm } = useConfirm()
+
+async function handleDeleteStage(stage: StageRecord) {
+  const ok = await confirm({
+    title: '删除阶段',
+    message: `确定删除阶段「${stage.title}」及其全部检查项吗？`,
+    confirmText: '确认删除',
+    tone: 'rust',
+  })
+  if (!ok) return
   emit('deleteStage', stage.id)
 }
 </script>
@@ -405,21 +414,13 @@ function handleDeleteStage(stage: StageRecord) {
     </div>
 
     <!-- 新增阶段弹窗 -->
-    <Teleport to="body">
-      <div v-if="stageModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div class="fixed inset-0 bg-ink/35 backdrop-blur-[1px]" @click="stageModalOpen = false" />
-        <div class="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface shadow-xl overflow-hidden">
-          <div class="px-5 py-4 border-b border-border flex items-center justify-between">
-            <h3 class="text-base font-semibold text-ink">{{ addStageLabel }}</h3>
-            <button
-              type="button"
-              class="h-8 w-8 rounded-lg flex items-center justify-center text-ink-muted hover:bg-surface-muted cursor-pointer"
-              @click="stageModalOpen = false"
-            >
-              <X class="h-4 w-4" />
-            </button>
-          </div>
-          <form class="p-5 space-y-3.5" @submit.prevent="submitStage">
+    <ModalDialog
+      :open="stageModalOpen"
+      :title="addStageLabel"
+      max-width-class="max-w-md"
+      @close="stageModalOpen = false"
+    >
+      <form class="space-y-3.5" @submit.prevent="submitStage">
             <div v-if="stageFormError" class="rounded-lg bg-rust-soft px-3 py-2 text-xs text-rust">
               {{ stageFormError }}
             </div>
@@ -467,8 +468,6 @@ function handleDeleteStage(stage: StageRecord) {
               </button>
             </div>
           </form>
-        </div>
-      </div>
-    </Teleport>
+    </ModalDialog>
   </div>
 </template>

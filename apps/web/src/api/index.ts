@@ -3,10 +3,6 @@ import type {
   AuthLoginIn,
   AuthLogoutOut,
   AuthStatusOut,
-  CalendarOut,
-  StatementActionOut,
-  StatementSyncResultOut,
-  StatementsOut,
   CarFinanceOut,
   CarGarageEntryUpsertIn,
   CarGarageProfileIn,
@@ -474,7 +470,7 @@ export function fetchCarHousePlan(params?: CarHousePlanQuery, signal?: AbortSign
 }
 
 // ============================================================
-// 4. 收支账本（8 个页面）
+// 4. 收支账本
 // ============================================================
 
 export type LedgerTransactionQuery = NonNullable<
@@ -483,12 +479,6 @@ export type LedgerTransactionQuery = NonNullable<
 
 export function fetchLedgerOverview(): Promise<LedgerOverviewOut> {
   return request<LedgerOverviewOut>('/ledger/overview')
-}
-
-export function fetchLedgerCalendar(year: number, month?: number): Promise<CalendarOut> {
-  return request<CalendarOut>('/ledger/calendar', {
-    query: { year, month },
-  })
 }
 
 export async function fetchLedgerPanorama(demo = false): Promise<PanoramaOut> {
@@ -602,34 +592,6 @@ export function deleteLedgerRule(ruleId: number): Promise<void> {
 
 export function fetchLedgerCategories(): Promise<CategoryListOut> {
   return request<CategoryListOut>('/ledger/categories')
-}
-
-export function fetchLedgerStatements(signal?: AbortSignal): Promise<StatementsOut> {
-  return request<StatementsOut>('/ledger/statements', { signal })
-}
-
-export function syncLedgerStatements(): Promise<StatementSyncResultOut> {
-  return request<StatementSyncResultOut>('/ledger/statements/sync', {
-    method: 'POST',
-    timeoutMs: LONG_TIMEOUT_MS,
-  })
-}
-
-export function uploadLedgerStatement(file: File): Promise<StatementActionOut> {
-  const form = new FormData()
-  form.append('file', file)
-  return request<StatementActionOut>('/ledger/statements/upload', {
-    method: 'POST',
-    body: form,
-    timeoutMs: LONG_TIMEOUT_MS,
-  })
-}
-
-export function reparseLedgerStatement(statementId: number): Promise<StatementActionOut> {
-  return request<StatementActionOut>(`/ledger/statements/${statementId}/reparse`, {
-    method: 'POST',
-    timeoutMs: LONG_TIMEOUT_MS,
-  })
 }
 
 // ================================================================ 房产台 · 装修全案

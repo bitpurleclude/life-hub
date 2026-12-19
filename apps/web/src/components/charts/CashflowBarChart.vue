@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { CashflowPointOut } from '@/types'
+import { useHoverDwell } from '@/framework/composables/useHoverIntent'
 import { formatCurrency, formatShortMonth } from '@/utils/format'
 
 const props = defineProps<{
@@ -14,6 +15,14 @@ const emit = defineEmits<{
 }>()
 
 const hoveredIndex = ref<number | null>(null)
+const barHover = useHoverDwell<number>({
+  enterDelayMs: 45,
+  switchDelayMs: 12,
+  leaveDelayMs: 100,
+  onChange: (idx) => {
+    hoveredIndex.value = idx
+  },
+})
 
 const chartHeight = computed(() => props.height ?? 210)
 const padTop = 18
@@ -101,8 +110,8 @@ const activePoint = computed(() => (hoveredIndex.value !== null ? props.data[hov
         v-for="(item, idx) in data"
         :key="item.month"
         :class="clickable ? 'cursor-pointer' : ''"
-        @mouseenter="hoveredIndex = idx"
-        @mouseleave="hoveredIndex = null"
+        @mouseenter="barHover.enter(idx)"
+        @mouseleave="barHover.leave()"
         @click="clickable && emit('selectMonth', item.month)"
       >
         <rect

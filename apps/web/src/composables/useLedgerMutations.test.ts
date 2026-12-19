@@ -21,6 +21,7 @@ describe('useLedgerMutations cross-module invalidation', () => {
     expect(calledKeys).toContainEqual(['house-scenarios'])
     expect(calledKeys).toContainEqual(['house-calc'])
     expect(calledKeys).toContainEqual(['car-house-plan'])
-    expect(LEDGER_QUERY_KEYS.statements).toEqual(['ledger', 'statements'])
+    expect(LEDGER_QUERY_KEYS.overview).toEqual(['ledger', 'overview'])
+    expect(LEDGER_QUERY_KEYS.panorama(false)).toEqual(['ledger', 'panorama', false])
   })
 })

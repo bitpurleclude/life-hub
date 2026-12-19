@@ -1,6 +1,7 @@
 import { nextTick, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { fetchCarPrefs, saveCarPrefs } from '@/api'
+import { QUERY_KEYS } from '@/api/queryKeys'
 import type { CarOut, CarPrefsOut, CarsOut } from '@/types'
 
 export const CAR_PREFS_STORAGE_KEY = 'lifehub.carDecision.prefs.v2'
@@ -248,7 +249,7 @@ export function useCarPrefsHydration(options: {
     isSuccess: serverPrefsReady,
     isError: serverPrefsFailed,
   } = useQuery({
-    queryKey: ['car-prefs'],
+    queryKey: QUERY_KEYS.car.prefs,
     queryFn: fetchCarPrefs,
     retry: false,
   })
@@ -256,7 +257,7 @@ export function useCarPrefsHydration(options: {
   const savePrefsMutation = useMutation({
     mutationFn: saveCarPrefs,
     onSuccess: (saved) => {
-      queryClient.setQueryData(['car-prefs'], saved)
+      queryClient.setQueryData(QUERY_KEYS.car.prefs, saved)
     },
     onError: (err) => {
       options.onSaveError?.(err)

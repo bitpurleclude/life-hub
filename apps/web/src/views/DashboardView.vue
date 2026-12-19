@@ -14,6 +14,8 @@ import {
   ShieldCheck,
 } from 'lucide-vue-next'
 import { fetchChecks, fetchOverview, getErrorMessage, patchTask } from '@/api'
+import { QUERY_KEYS } from '@/api/queryKeys'
+import { useNotice } from '@/composables/useNotice'
 import PageFrame from '@/framework/components/PageFrame.vue'
 import { MODULE_PATHS } from '@/framework/modules'
 import KpiGrid, { type KpiItem } from '@/framework/components/KpiGrid.vue'
@@ -25,16 +27,16 @@ import { formatCountdown, formatCurrency, formatDate, formatMonthLabel, formatPe
 
 const router = useRouter()
 const queryClient = useQueryClient()
-const notice = ref<{ tone: 'pine' | 'rust'; text: string } | null>(null)
+const { notice, showNotice, dismissNotice } = useNotice()
 const checksOpen = ref(false)
 
 const { data, isLoading, error, refetch } = useQuery({
-  queryKey: ['overview'],
+  queryKey: QUERY_KEYS.overview,
   queryFn: fetchOverview,
 })
 
 const { data: checksData } = useQuery({
-  queryKey: ['checks'],
+  queryKey: QUERY_KEYS.checks,
   queryFn: fetchChecks,
   enabled: checksOpen,
 })
@@ -43,12 +45,12 @@ const toggleDecisionMutation = useMutation({
   mutationFn: ({ id, nextStatus }: { id: string; nextStatus: 'open' | 'done' }) =>
     patchTask(id, { status: nextStatus }),
   onSuccess: () => {
-    notice.value = { tone: 'pine', text: '已保存拍板状态' }
-    queryClient.invalidateQueries({ queryKey: ['overview'] })
-    queryClient.invalidateQueries({ queryKey: ['tasks'] })
+    showNotice('pine', '已保存拍板状态')
+    queryClient.invalidateQueries({ queryKey: QUERY_KEYS.overview })
+    queryClient.invalidateQueries({ queryKey: QUERY_KEYS.tasks() })
   },
   onError: (err) => {
-    notice.value = { tone: 'rust', text: getErrorMessage(err) }
+    showNotice('rust', getErrorMessage(err))
   },
 })
 
@@ -152,7 +154,7 @@ function goMonth(month: string) {
     :error="error"
     :notice="notice"
     @retry="refetch()"
-    @dismiss-notice="notice = null"
+    @dismiss-notice="dismissNotice"
   >
     <template #actions>
       <button

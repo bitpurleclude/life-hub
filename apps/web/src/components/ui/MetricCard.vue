@@ -1,10 +1,21 @@
 <script setup lang="ts">
-defineProps<{
-  label: string
-  value: string
-  hint?: string
-  valueClass?: string
-}>()
+withDefaults(
+  defineProps<{
+    label: string
+    value?: string
+    hint?: string
+    valueClass?: string
+    hintClass?: string
+    hintWrap?: boolean
+  }>(),
+  {
+    value: '',
+    hint: undefined,
+    valueClass: '',
+    hintClass: '',
+    hintWrap: false,
+  },
+)
 </script>
 
 <template>
@@ -14,10 +25,21 @@ defineProps<{
       <slot name="badge" />
     </div>
     <div class="num text-2xl sm:text-[26px] font-semibold tracking-tight leading-tight text-ink truncate" :class="valueClass">
-      {{ value }}
+      <slot name="value">{{ value }}</slot>
     </div>
-    <div v-if="hint || $slots.footer" class="text-xs text-ink-muted flex items-center justify-between gap-2 min-w-0">
-      <span v-if="hint" class="truncate">{{ hint }}</span>
+    <div
+      v-if="hint || $slots.hint || $slots.footer"
+      class="text-xs text-ink-muted flex items-center justify-between gap-2 min-w-0"
+    >
+      <slot name="hint">
+        <span
+          v-if="hint"
+          :class="[hintWrap ? 'leading-snug break-words' : 'truncate', hintClass]"
+          :title="hintWrap ? undefined : hint"
+        >
+          {{ hint }}
+        </span>
+      </slot>
       <slot name="footer" />
     </div>
   </div>

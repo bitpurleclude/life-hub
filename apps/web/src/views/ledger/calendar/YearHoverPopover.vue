@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { PanoramaMonthOut, PanoramaYearOut } from '@/types'
+import { useHoverAim } from '@/framework/composables/useHoverIntent'
 import {
   DOWS,
   buildAreaCalendarCells,
@@ -31,6 +32,16 @@ const emit = defineEmits<{
 }>()
 
 const popRef = ref<HTMLElement | null>(null)
+const popDaysRef = ref<HTMLElement | null>(null)
+
+const monthAim = useHoverAim<number>({
+  getTargetRect: () => popDaysRef.value?.getBoundingClientRect() ?? null,
+  enterDelayMs: 40,
+  aimDelayMs: 280,
+  switchDelayMs: 35,
+  padding: 16,
+  onActivate: (m) => emit('select-month', m),
+})
 
 const monthObj = computed<PanoramaMonthOut | null>(
   () => props.yearObj?.months[props.monthNum - 1] ?? null,
@@ -104,8 +115,9 @@ defineExpose({
               :class="{ 'is-empty': card.empty, 'is-on': card.mo.month === monthNum }"
               :style="{ '--s': `${card.size}px`, '--bg': card.bg, '--ink-c': card.ink }"
               :aria-label="`${yearObj.year} 年 ${card.mo.month} 月，${card.empty ? '没有支出' : `${formatMoney(card.mo.expenseYuan)}，${card.mo.txCount} 笔`}`"
-              @pointerover="emit('select-month', card.mo.month)"
-              @focus="emit('select-month', card.mo.month)"
+              @pointerenter="monthAim.onTriggerEnter(card.mo.month, $event)"
+              @pointerleave="monthAim.onTriggerLeave($event)"
+              @focus="monthAim.activateImmediate(card.mo.month)"
               @click="emit('open-exhibition', yearIdx, card.mo.month)"
             >
               <span class="gx-month-box">{{ card.mo.month }}</span>
@@ -114,7 +126,11 @@ defineExpose({
           </div>
         </div>
 
-        <div class="gx-pop-days">
+        <div
+          ref="popDaysRef"
+          class="gx-pop-days"
+          @pointerenter="monthAim.onTargetEnter()"
+        >
           <div class="gx-mini-label">
             <span>{{ monthObj.month }} 月</span>
             <span>

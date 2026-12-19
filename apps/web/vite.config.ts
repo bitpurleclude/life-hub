@@ -30,12 +30,6 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return
-          if (id.includes('zrender')) {
-            return 'vendor-zrender'
-          }
-          if (id.includes('echarts')) {
-            return 'vendor-echarts'
-          }
           if (id.includes('lucide-vue-next')) {
             return 'vendor-icons'
           }

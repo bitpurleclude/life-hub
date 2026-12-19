@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { useMutation, useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/vue-query'
 import {
   confirmLedgerTransaction,
   fetchLedgerCategories,
@@ -46,6 +46,7 @@ const {
 } = useQuery({
   queryKey: computed(() => LEDGER_QUERY_KEYS.panorama(demoMode.value)),
   queryFn: () => fetchLedgerPanorama(demoMode.value),
+  placeholderData: keepPreviousData,
 })
 
 const { data: catData } = useQuery({
@@ -325,6 +326,7 @@ function selectExDay(day: number) {
 const { data: exDayData, isLoading: exDayLoading } = useQuery({
   queryKey: computed(() => LEDGER_QUERY_KEYS.day(exDebouncedDate.value, demoMode.value)),
   queryFn: () => fetchLedgerDay(exDebouncedDate.value, demoMode.value),
+  placeholderData: keepPreviousData,
   enabled: computed(() => exOpen.value && Boolean(exDebouncedDate.value)),
 })
 
@@ -377,6 +379,7 @@ function openWorkbenchExhibition() {
 const { data: wbDayData, isLoading: wbDayLoading } = useQuery({
   queryKey: computed(() => LEDGER_QUERY_KEYS.day(wbDate.value, demoMode.value)),
   queryFn: () => fetchLedgerDay(wbDate.value, demoMode.value),
+  placeholderData: keepPreviousData,
   enabled: computed(() => Boolean(wbDate.value) && !error.value),
 })
 
@@ -602,7 +605,7 @@ onBeforeUnmount(() => {
         :year-obj="wbYearObj"
         :month-obj="wbMonthObj"
         :day-data="wbDayData"
-        :day-loading="wbDayLoading"
+        :day-loading="wbDayLoading && !wbDayData"
         :categories="categories"
         :demo-mode="demoMode"
         @step-month="stepWorkbenchMonth"
@@ -641,7 +644,7 @@ onBeforeUnmount(() => {
       :month-num="exMonthNum"
       :day-num="exDayNum"
       :day-data="exDayData"
-      :day-loading="exDayLoading"
+      :day-loading="exDayLoading && !exDayData"
       :categories="categories"
       :demo-mode="demoMode"
       @close="closeExhibition"

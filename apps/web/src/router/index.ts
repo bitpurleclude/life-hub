@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { setUnauthorizedHandler } from '@/api'
 import { useAuth } from '@/composables/useAuth'
 import { buildRoutesFromRegistry } from '@/framework/modules'
+import { resolveScrollBehavior } from '@/framework/router/scrollBehavior'
 import { queryClient } from '@/queryClient'
 
 declare module 'vue-router' {
@@ -29,9 +30,7 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior() {
-    return { top: 0 }
-  },
+  scrollBehavior: resolveScrollBehavior,
 })
 
 router.beforeEach(async (to) => {

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { useQuery } from '@tanstack/vue-query'
+import { useRouter } from 'vue-router'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { ArrowRight, ArrowUpRight, TrendingDown, TrendingUp } from 'lucide-vue-next'
 import { fetchLedgerMonth, fetchLedgerOverview } from '@/api'
 import { LEDGER_QUERY_KEYS } from '@/composables/useLedgerMutations'
+import { useRouteQueryState } from '@/framework/composables/useRouteQueryState'
 import PageFrame from '@/framework/components/PageFrame.vue'
 import { MODULE_PATHS } from '@/framework/modules'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
@@ -14,22 +15,21 @@ import CashflowBarChart from '@/components/charts/CashflowBarChart.vue'
 import CategoryDonutChart from '@/components/charts/CategoryDonutChart.vue'
 import { formatCurrency, formatMonthLabel, formatPercent, getCurrentYearMonth } from '@/utils/format'
 
-const route = useRoute()
 const router = useRouter()
 
 const monthlySectionRef = ref<HTMLElement | null>(null)
-const selectedMonth = ref<string>((route.query.month as string) || getCurrentYearMonth())
-const hasUserPicked = ref<boolean>(Boolean(route.query.month))
+const {
+  state: selectedMonth,
+  setState: setSelectedMonthQuery,
+  hasInitialQuery,
+} = useRouteQueryState('month', {
+  defaultValue: getCurrentYearMonth(),
+})
+const hasUserPicked = ref<boolean>(hasInitialQuery)
 
-watch(
-  () => route.query.month,
-  (m) => {
-    if (typeof m === 'string' && m) {
-      selectedMonth.value = m
-      hasUserPicked.value = true
-    }
-  },
-)
+watch(selectedMonth, () => {
+  if (hasInitialQuery) hasUserPicked.value = true
+})
 
 const { data, isLoading, error, refetch } = useQuery({
   queryKey: LEDGER_QUERY_KEYS.overview,
@@ -39,11 +39,13 @@ const { data, isLoading, error, refetch } = useQuery({
 const {
   data: monthData,
   isLoading: monthLoading,
+  isFetching: monthFetching,
   error: monthError,
   refetch: refetchMonth,
 } = useQuery({
   queryKey: computed(() => LEDGER_QUERY_KEYS.month(selectedMonth.value)),
   queryFn: () => fetchLedgerMonth(selectedMonth.value),
+  placeholderData: keepPreviousData,
 })
 
 watch(
@@ -86,9 +88,8 @@ const donutSlices = computed(() =>
 )
 
 function selectMonth(month: string, scrollIntoView = false) {
-  selectedMonth.value = month
   hasUserPicked.value = true
-  router.replace({ query: { ...route.query, month } })
+  setSelectedMonthQuery(month)
   if (scrollIntoView) {
     monthlySectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
@@ -300,7 +301,11 @@ function selectMonth(month: string, scrollIntoView = false) {
           <div v-for="i in 3" :key="i" class="h-24 rounded-xl bg-surface-muted animate-pulse" />
         </div>
 
-        <template v-else-if="monthData">
+        <div
+          v-else-if="monthData"
+          class="space-y-5 transition-opacity duration-150"
+          :class="monthFetching ? 'opacity-70' : 'opacity-100'"
+        >
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <MetricCard
               label="本月收入"
@@ -446,7 +451,7 @@ function selectMonth(month: string, scrollIntoView = false) {
               </ul>
             </SurfaceCard>
           </div>
-        </template>
+        </div>
       </section>
     </template>
   </PageFrame>

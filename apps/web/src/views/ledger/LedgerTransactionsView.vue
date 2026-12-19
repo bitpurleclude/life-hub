@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { useMutation, useQuery } from '@tanstack/vue-query'
+import { useRoute } from 'vue-router'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/vue-query'
 import {
   ArrowLeftRight,
   Check,
@@ -31,6 +31,7 @@ import {
 } from '@/api'
 import { LEDGER_QUERY_KEYS, useLedgerMutations } from '@/composables/useLedgerMutations'
 import { useNotice } from '@/composables/useNotice'
+import { useRouteQueryState } from '@/framework/composables/useRouteQueryState'
 import PageFrame from '@/framework/components/PageFrame.vue'
 import FilterBar, { type FilterFieldDef } from '@/framework/components/FilterBar.vue'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
@@ -47,30 +48,14 @@ function resolveViewMode(raw: unknown): TxViewMode {
 }
 
 const route = useRoute()
-const router = useRouter()
 const { invalidateLedger } = useLedgerMutations()
 const { notice, showNotice, dismissNotice } = useNotice()
 
-const activeView = ref<TxViewMode>(resolveViewMode(route.query.view))
-
-watch(
-  () => route.query.view,
-  (val) => {
-    activeView.value = resolveViewMode(val)
-  },
-)
-
-function switchView(next: TxViewMode) {
-  if (activeView.value === next) return
-  activeView.value = next
-  const nextQuery = { ...route.query }
-  if (next === 'all') {
-    delete nextQuery.view
-  } else {
-    nextQuery.view = next
-  }
-  router.replace({ query: nextQuery })
-}
+const { state: activeView, setState: switchView } = useRouteQueryState<TxViewMode>('view', {
+  defaultValue: 'all',
+  parse: resolveViewMode,
+  omitDefault: true,
+})
 
 // ==================== 1. 全部交易明细 ====================
 const filterModel = ref<Record<string, string>>({
@@ -118,9 +103,16 @@ const queryPayload = computed<LedgerTransactionQuery>(() => ({
   pageSize: pageSize.value,
 }))
 
-const { data: listData, isLoading: listLoading, error: listError, refetch: refetchList } = useQuery({
+const {
+  data: listData,
+  isLoading: listLoading,
+  isFetching: listFetching,
+  error: listError,
+  refetch: refetchList,
+} = useQuery({
   queryKey: computed(() => LEDGER_QUERY_KEYS.transactions(queryPayload.value)),
   queryFn: () => fetchLedgerTransactions(queryPayload.value),
+  placeholderData: keepPreviousData,
   enabled: computed(() => activeView.value === 'all'),
 })
 
@@ -405,12 +397,16 @@ const viewTabs = computed(() => [
           </div>
         </div>
 
-        <div v-if="listLoading" class="p-8 text-center text-sm text-ink-muted">正在加载交易明细…</div>
+        <div v-if="listLoading && !listData" class="p-8 text-center text-sm text-ink-muted">正在加载交易明细…</div>
         <div v-else-if="!listData || listData.items.length === 0" class="p-10 text-center text-sm text-ink-muted">
           当前筛选条件下没有交易记录
         </div>
 
-        <div v-else class="w-full overflow-x-auto">
+        <div
+          v-else
+          class="w-full overflow-x-auto transition-opacity duration-150"
+          :class="listFetching ? 'opacity-70' : 'opacity-100'"
+        >
           <table class="w-full min-w-[860px] border-collapse text-left text-[13px]">
             <thead>
               <tr class="bg-surface-muted/85 text-xs font-medium text-ink-secondary border-b border-border">

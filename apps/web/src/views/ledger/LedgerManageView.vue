@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery } from '@tanstack/vue-query'
 import {
   AlertCircle,
@@ -35,6 +34,7 @@ import { QUERY_KEYS } from '@/api/queryKeys'
 import { LEDGER_QUERY_KEYS, useLedgerMutations } from '@/composables/useLedgerMutations'
 import { useConfirm } from '@/composables/useConfirm'
 import { useNotice } from '@/composables/useNotice'
+import { useRouteQueryState } from '@/framework/composables/useRouteQueryState'
 import PageFrame from '@/framework/components/PageFrame.vue'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
@@ -45,26 +45,14 @@ function resolveTab(raw: unknown): ManageTab {
   return raw === 'rules' ? 'rules' : 'import'
 }
 
-const route = useRoute()
-const router = useRouter()
 const { invalidateLedger } = useLedgerMutations()
 const { notice, showNotice, dismissNotice } = useNotice()
 const { confirm } = useConfirm()
 
-const activeTab = ref<ManageTab>(resolveTab(route.query.tab))
-
-watch(
-  () => route.query.tab,
-  (val) => {
-    activeTab.value = resolveTab(val)
-  },
-)
-
-function switchTab(next: ManageTab) {
-  if (activeTab.value === next) return
-  activeTab.value = next
-  router.replace({ query: { ...route.query, tab: next } })
-}
+const { state: activeTab, setState: switchTab } = useRouteQueryState<ManageTab>('tab', {
+  defaultValue: 'import',
+  parse: resolveTab,
+})
 
 const { data: meta } = useQuery({
   queryKey: QUERY_KEYS.meta,

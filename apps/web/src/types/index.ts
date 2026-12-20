@@ -129,6 +129,13 @@ export type EpochStateOut = Schemas['EpochStateOut']
 export type AuditEntryOut = Schemas['AuditEntryOut']
 export type AgentObservabilityOut = Schemas['AgentObservabilityOut']
 export type CachePurgeOut = Schemas['CachePurgeOut']
+export type ProactiveConfigOut = Schemas['ProactiveConfigOut']
+export type ProactiveConfigUpdateIn = Schemas['ProactiveConfigUpdateIn']
+export type ProactiveAlertOut = Schemas['ProactiveAlertOut']
+export type ProactiveAlertPatchIn = Schemas['ProactiveAlertPatchIn']
+export type ProactiveRunOut = Schemas['ProactiveRunOut']
+export type ProactiveRunRequestIn = Schemas['ProactiveRunRequestIn']
+export type ProactiveOverviewOut = Schemas['ProactiveOverviewOut']
 
 export type AgentUiDomain = 'ledger' | 'car' | 'house' | 'tasks'
 

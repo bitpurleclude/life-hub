@@ -1,31 +1,112 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useMutation, useQuery } from '@tanstack/vue-query'
-import { Activity, Database, RefreshCw, ShieldAlert, Trash2 } from 'lucide-vue-next'
-import { fetchAgentObservability, fetchAgentStatus, purgeAgentCache } from '@/api'
+import {
+  Activity,
+  Bell,
+  CalendarClock,
+  Check,
+  Database,
+  Play,
+  RefreshCw,
+  Repeat,
+  ShieldAlert,
+  Trash2,
+} from 'lucide-vue-next'
+import {
+  fetchAgentObservability,
+  fetchAgentProactive,
+  fetchAgentStatus,
+  patchAgentProactiveAlert,
+  purgeAgentCache,
+  triggerAgentProactiveRun,
+  updateAgentProactiveConfig,
+} from '@/api'
 import { QUERY_KEYS } from '@/api/queryKeys'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
 import { queryClient } from '@/queryClient'
 
-const purgeNotice = ref<string | null>(null)
+const activeTab = ref<'cache' | 'proactive'>('cache')
+const notice = ref<string | null>(null)
 
 const { data: status } = useQuery({
   queryKey: QUERY_KEYS.agent.status,
   queryFn: ({ signal }) => fetchAgentStatus(signal),
 })
 
-const { data: obs, isFetching, refetch } = useQuery({
+const { data: obs, isFetching: obsFetching, refetch: refetchObs } = useQuery({
   queryKey: QUERY_KEYS.agent.observability,
   queryFn: ({ signal }) => fetchAgentObservability(7, signal),
 })
+
+const { data: proactive, isFetching: proFetching, refetch: refetchPro } = useQuery({
+  queryKey: computed(() => QUERY_KEYS.agent.proactive('active')),
+  queryFn: ({ signal }) => fetchAgentProactive('active', signal),
+})
+
+const cfgEnabled = ref(true)
+const cfgDailyTime = ref('09:30')
+const cfgWeeklyEnabled = ref(true)
+const cfgWeeklyDay = ref(6)
+const cfgWeeklyTime = ref('20:00')
+
+watch(
+  () => proactive.value?.config,
+  (cfg) => {
+    if (!cfg) return
+    cfgEnabled.value = cfg.enabled
+    cfgDailyTime.value = cfg.dailyScanTime
+    cfgWeeklyEnabled.value = cfg.weeklyDigestEnabled
+    cfgWeeklyDay.value = cfg.weeklyDigestDay
+    cfgWeeklyTime.value = cfg.weeklyDigestTime
+  },
+  { immediate: true },
+)
 
 const purgeMutation = useMutation({
   mutationFn: purgeAgentCache,
   onSuccess: async (res) => {
     const warmedCount = Object.keys(res.warmed || {}).length
-    purgeNotice.value = `已清空缓存库并重新预热 ${warmedCount} 个 L2 领域快照`
+    notice.value = `已清空缓存库并重新预热 ${warmedCount} 个 L2 领域快照`
     await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.observability })
+  },
+})
+
+const runProactiveMutation = useMutation({
+  mutationFn: (mode: 'anomaly_scan' | 'weekly_digest') => triggerAgentProactiveRun({ mode, notify: true }),
+  onSuccess: async (res) => {
+    notice.value = res.summary || '巡检已完成'
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.proactive('active') }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.status }),
+    ])
+  },
+})
+
+const saveCfgMutation = useMutation({
+  mutationFn: () =>
+    updateAgentProactiveConfig({
+      enabled: cfgEnabled.value,
+      dailyScanTime: cfgDailyTime.value,
+      weeklyDigestEnabled: cfgWeeklyEnabled.value,
+      weeklyDigestDay: cfgWeeklyDay.value,
+      weeklyDigestTime: cfgWeeklyTime.value,
+    }),
+  onSuccess: async () => {
+    notice.value = '主动巡检调度配置已保存并生效'
+    await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.proactive('active') })
+  },
+})
+
+const alertPatchMutation = useMutation({
+  mutationFn: ({ id, status: st }: { id: string; status: 'resolved' | 'dismissed' | 'read' }) =>
+    patchAgentProactiveAlert(id, { status: st }),
+  onSuccess: async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.proactive('active') }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.status }),
+    ])
   },
 })
 
@@ -37,6 +118,16 @@ const LAYER_LABELS: Record<string, string> = {
   L3_IDEMP: 'L3 · 写操作幂等重放',
 }
 
+const WEEKDAY_OPTIONS = [
+  { value: 0, label: '每周一' },
+  { value: 1, label: '每周二' },
+  { value: 2, label: '每周三' },
+  { value: 3, label: '每周四' },
+  { value: 4, label: '每周五' },
+  { value: 5, label: '每周六' },
+  { value: 6, label: '每周日' },
+]
+
 const todayBudget = computed(() => {
   const b = obs.value?.budget as Record<string, Record<string, number>> | undefined
   return b?.today ?? { requests: 0, input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, est_cost_cny: 0 }
@@ -47,28 +138,42 @@ const monthBudget = computed(() => {
   return b?.month ?? { requests: 0, input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, est_cost_cny: 0 }
 })
 
+const digestLines = computed<string[]>(() => {
+  const d = proactive.value?.weeklyDigest as { summary_lines?: string[] } | undefined
+  return Array.isArray(d?.summary_lines) ? d.summary_lines : []
+})
+
 function pct(v: number): string {
   return `${(v * 100).toFixed(1)}%`
+}
+
+function handleRefresh() {
+  if (activeTab.value === 'cache') {
+    void refetchObs()
+  } else {
+    void refetchPro()
+  }
 }
 </script>
 
 <template>
   <div class="space-y-6">
     <PageHeader
-      title="智能体观测与缓存中心"
-      subtitle="实时查看 L0 域版本向量、L1–L3 缓存命中率、费用预算水位与工具调用脱敏审计"
+      title="智能体观测与主动巡检中心"
+      subtitle="统一管理 L0–L3 分层缓存、预算审计、账单异动/重复订阅巡检、每周简报与飞书通道"
     >
       <template #actions>
         <button
           type="button"
           class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:text-ink cursor-pointer"
-          :disabled="isFetching"
-          @click="refetch()"
+          :disabled="obsFetching || proFetching"
+          @click="handleRefresh"
         >
-          <RefreshCw class="h-3.5 w-3.5" :class="isFetching ? 'animate-spin' : ''" />
+          <RefreshCw class="h-3.5 w-3.5" :class="obsFetching || proFetching ? 'animate-spin' : ''" />
           <span>刷新</span>
         </button>
         <button
+          v-if="activeTab === 'cache'"
           type="button"
           class="inline-flex items-center gap-1.5 rounded-lg bg-pine px-3 py-1.5 text-xs font-medium text-surface hover:opacity-95 disabled:opacity-50 cursor-pointer"
           :disabled="purgeMutation.isPending.value"
@@ -77,24 +182,34 @@ function pct(v: number): string {
           <Trash2 class="h-3.5 w-3.5" />
           <span>{{ purgeMutation.isPending.value ? '重建中…' : '清空并预热缓存' }}</span>
         </button>
+        <button
+          v-else
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg bg-pine px-3 py-1.5 text-xs font-medium text-surface hover:opacity-95 disabled:opacity-50 cursor-pointer"
+          :disabled="runProactiveMutation.isPending.value"
+          @click="runProactiveMutation.mutate('anomaly_scan')"
+        >
+          <Play class="h-3.5 w-3.5" />
+          <span>{{ runProactiveMutation.isPending.value ? '巡检中…' : '立即执行巡检' }}</span>
+        </button>
       </template>
     </PageHeader>
 
     <div
-      v-if="purgeNotice"
+      v-if="notice"
       class="rounded-xl border border-pine/30 bg-pine-soft/60 px-4 py-2.5 text-xs text-pine flex items-center justify-between"
     >
-      <span>{{ purgeNotice }}</span>
-      <button type="button" class="underline cursor-pointer" @click="purgeNotice = null">知道了</button>
+      <span>{{ notice }}</span>
+      <button type="button" class="underline cursor-pointer" @click="notice = null">知道了</button>
     </div>
 
     <!-- 顶栏核心 KPI -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
       <SurfaceCard class="p-4">
-        <div class="text-xs text-ink-muted">注册工具 / MCP 状态</div>
-        <div class="num text-xl font-semibold text-ink mt-1">{{ status?.toolCount ?? 18 }} 个工具</div>
+        <div class="text-xs text-ink-muted">注册工具 / 通道状态</div>
+        <div class="num text-xl font-semibold text-ink mt-1">{{ status?.toolCount ?? 20 }} 个工具</div>
         <div class="text-[11px] text-ink-secondary mt-1">
-          HTTP MCP：{{ status?.mcpHttpEnabled ? '已开启' : '未开启（可用 stdio）' }}
+          飞书：{{ status?.feishuEnabled ? '已启用' : '未配置' }} · HTTP MCP：{{ status?.mcpHttpEnabled ? '开' : '关' }}
         </div>
       </SurfaceCard>
       <SurfaceCard class="p-4">
@@ -107,117 +222,300 @@ function pct(v: number): string {
         </div>
       </SurfaceCard>
       <SurfaceCard class="p-4">
-        <div class="text-xs text-ink-muted">本月费用 / 月预算熔断</div>
+        <div class="text-xs text-ink-muted">本月费用 / 缓存省 Token</div>
         <div class="num text-xl font-semibold text-ink mt-1">
           ¥{{ Number(monthBudget.est_cost_cny ?? 0).toFixed(4) }}
         </div>
         <div class="text-[11px] text-ink-secondary mt-1">
-          月上限 ¥{{ obs?.monthlyBudgetCny ?? 80 }} · 缓存省 {{ monthBudget.cached_input_tokens ?? 0 }} tok
+          月上限 ¥{{ obs?.monthlyBudgetCny ?? 80 }} · 省 {{ monthBudget.cached_input_tokens ?? 0 }} tok
         </div>
       </SurfaceCard>
       <SurfaceCard class="p-4">
-        <div class="text-xs text-ink-muted">模型路由与待审提案</div>
-        <div class="text-base font-semibold text-ink mt-1 truncate">
-          {{ status?.configured ? status.chatModel : '仅离线 MCP 模式' }}
+        <div class="text-xs text-ink-muted">主动告警 / 待审提案</div>
+        <div class="num text-xl font-semibold text-ink mt-1">
+          {{ status?.unreadAlertCount ?? 0 }} 未读 · {{ status?.pendingProposalCount ?? 0 }} 提案
         </div>
         <div class="text-[11px] text-ink-secondary mt-1">
-          本地 P0 槽位：{{ status?.localSlotConfigured ? '已接入' : '预留中' }} · 待审 {{ status?.pendingProposalCount ?? 0 }}
+          模型：{{ status?.configured ? status.chatModel : '仅离线 MCP 模式' }}
         </div>
       </SurfaceCard>
     </div>
 
-    <!-- 缓存层级命中率 -->
-    <SurfaceCard class="p-4 space-y-3">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2 text-sm font-semibold text-ink">
-          <Database class="h-4 w-4 text-pine" />
-          <span>近 7 天分层缓存命中统计</span>
-        </div>
-        <span class="text-xs text-ink-muted">cache.db 为可重建缓存，绝不进备份</span>
-      </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
-        <div
-          v-for="layer in obs?.cacheLayers ?? []"
-          :key="layer.layer"
-          class="rounded-xl border border-border bg-canvas/50 p-3 space-y-1.5"
+    <!-- 视图切换 Tab -->
+    <div class="inline-flex rounded-xl bg-surface border border-border p-1">
+      <button
+        type="button"
+        class="px-4 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+        :class="activeTab === 'cache' ? 'bg-pine text-surface' : 'text-ink-secondary hover:text-ink'"
+        @click="activeTab = 'cache'"
+      >
+        <Database class="h-3.5 w-3.5" />
+        <span>缓存与预算观测</span>
+      </button>
+      <button
+        type="button"
+        class="px-4 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+        :class="activeTab === 'proactive' ? 'bg-pine text-surface' : 'text-ink-secondary hover:text-ink'"
+        @click="activeTab = 'proactive'"
+      >
+        <Bell class="h-3.5 w-3.5" />
+        <span>主动巡检与周报</span>
+        <span
+          v-if="(proactive?.unreadCount ?? 0) > 0"
+          class="num rounded-full px-1.5 py-0.2 text-[10px]"
+          :class="activeTab === 'proactive' ? 'bg-surface/20 text-surface' : 'bg-amber-soft text-amber'"
         >
-          <div class="text-xs font-medium text-ink">{{ LAYER_LABELS[layer.layer] ?? layer.layer }}</div>
-          <div class="num text-lg font-semibold text-pine">{{ pct(layer.hitRate) }}</div>
-          <div class="text-[11px] text-ink-muted num">
-            命中 {{ layer.hits }} · 软命中 {{ layer.staleHits }} · 未中 {{ layer.misses }}
-          </div>
-          <div class="text-[11px] text-ink-secondary num">
-            估算省 {{ layer.savedTokensEst.toLocaleString() }} tok
-          </div>
-        </div>
-      </div>
-    </SurfaceCard>
-
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <!-- L0 域版本向量 -->
-      <SurfaceCard class="p-4 space-y-3">
-        <div class="flex items-center gap-2 text-sm font-semibold text-ink">
-          <Activity class="h-4 w-4 text-pine" />
-          <span>L0 域版本向量（EpochVector）</span>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-xs">
-            <thead>
-              <tr class="border-b border-border text-left text-ink-muted">
-                <th class="py-2 pr-3 font-medium">域 Key</th>
-                <th class="py-2 pr-3 font-medium">版本</th>
-                <th class="py-2 pr-3 font-medium">指纹</th>
-                <th class="py-2 font-medium">更新时间</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-border/60">
-              <tr v-for="ep in obs?.epochs ?? []" :key="ep.epochKey">
-                <td class="py-2 pr-3 font-mono text-ink">{{ ep.epochKey }}</td>
-                <td class="py-2 pr-3 num font-semibold text-pine">v{{ ep.version }}</td>
-                <td class="py-2 pr-3 font-mono text-[11px] text-ink-muted truncate max-w-[140px]">
-                  {{ ep.fingerprint || '—' }}
-                </td>
-                <td class="py-2 num text-[11px] text-ink-muted">{{ ep.updatedAt }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </SurfaceCard>
-
-      <!-- 最近审计与 DLP 拦截 -->
-      <SurfaceCard class="p-4 space-y-3">
-        <div class="flex items-center gap-2 text-sm font-semibold text-ink">
-          <ShieldAlert class="h-4 w-4 text-pine" />
-          <span>最近工具调用与出网脱敏审计</span>
-        </div>
-        <div v-if="(obs?.recentAudit?.length ?? 0) === 0" class="py-8 text-center text-xs text-ink-muted">
-          暂无工具调用审计记录
-        </div>
-        <div v-else class="overflow-x-auto max-h-[320px] overflow-y-auto">
-          <table class="w-full text-xs">
-            <thead>
-              <tr class="border-b border-border text-left text-ink-muted">
-                <th class="py-2 pr-2 font-medium">工具</th>
-                <th class="py-2 pr-2 font-medium">级别</th>
-                <th class="py-2 pr-2 font-medium">缓存</th>
-                <th class="py-2 pr-2 font-medium">脱敏</th>
-                <th class="py-2 font-medium">耗时</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-border/60">
-              <tr v-for="a in obs?.recentAudit ?? []" :key="a.id">
-                <td class="py-2 pr-2 font-mono text-[11px] text-ink">{{ a.toolName }}</td>
-                <td class="py-2 pr-2 text-[11px]">{{ a.tier }}/{{ a.privacyLevel }}</td>
-                <td class="py-2 pr-2 text-[11px] text-pine">{{ a.cacheOutcome }}</td>
-                <td class="py-2 pr-2 num text-[11px]" :class="a.dlpRedactions > 0 ? 'text-amber font-semibold' : 'text-ink-muted'">
-                  {{ a.dlpRedactions }}
-                </td>
-                <td class="py-2 num text-[11px] text-ink-muted">{{ a.latencyMs }}ms</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </SurfaceCard>
+          {{ proactive?.unreadCount }}
+        </span>
+      </button>
     </div>
+
+    <!-- TAB 1: 缓存与预算观测 -->
+    <template v-if="activeTab === 'cache'">
+      <SurfaceCard class="p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2 text-sm font-semibold text-ink">
+            <Database class="h-4 w-4 text-pine" />
+            <span>近 7 天分层缓存命中统计</span>
+          </div>
+          <span class="text-xs text-ink-muted">cache.db 为可重建缓存，绝不进备份</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
+          <div
+            v-for="layer in obs?.cacheLayers ?? []"
+            :key="layer.layer"
+            class="rounded-xl border border-border bg-canvas/50 p-3 space-y-1.5"
+          >
+            <div class="text-xs font-medium text-ink">{{ LAYER_LABELS[layer.layer] ?? layer.layer }}</div>
+            <div class="num text-lg font-semibold text-pine">{{ pct(layer.hitRate) }}</div>
+            <div class="text-[11px] text-ink-muted num">
+              命中 {{ layer.hits }} · 软命中 {{ layer.staleHits }} · 未中 {{ layer.misses }}
+            </div>
+            <div class="text-[11px] text-ink-secondary num">
+              估算省 {{ layer.savedTokensEst.toLocaleString() }} tok
+            </div>
+          </div>
+        </div>
+      </SurfaceCard>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <SurfaceCard class="p-4 space-y-3">
+          <div class="flex items-center gap-2 text-sm font-semibold text-ink">
+            <Activity class="h-4 w-4 text-pine" />
+            <span>L0 域版本向量（EpochVector）</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+              <thead>
+                <tr class="border-b border-border text-left text-ink-muted">
+                  <th class="py-2 pr-3 font-medium">域 Key</th>
+                  <th class="py-2 pr-3 font-medium">版本</th>
+                  <th class="py-2 pr-3 font-medium">指纹</th>
+                  <th class="py-2 font-medium">更新时间</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border/60">
+                <tr v-for="ep in obs?.epochs ?? []" :key="ep.epochKey">
+                  <td class="py-2 pr-3 font-mono text-ink">{{ ep.epochKey }}</td>
+                  <td class="py-2 pr-3 num font-semibold text-pine">v{{ ep.version }}</td>
+                  <td class="py-2 pr-3 font-mono text-[11px] text-ink-muted truncate max-w-[140px]">
+                    {{ ep.fingerprint || '—' }}
+                  </td>
+                  <td class="py-2 num text-[11px] text-ink-muted">{{ ep.updatedAt }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </SurfaceCard>
+
+        <SurfaceCard class="p-4 space-y-3">
+          <div class="flex items-center gap-2 text-sm font-semibold text-ink">
+            <ShieldAlert class="h-4 w-4 text-pine" />
+            <span>最近工具调用与出网脱敏审计</span>
+          </div>
+          <div v-if="(obs?.recentAudit?.length ?? 0) === 0" class="py-8 text-center text-xs text-ink-muted">
+            暂无工具调用审计记录
+          </div>
+          <div v-else class="overflow-x-auto max-h-[320px] overflow-y-auto">
+            <table class="w-full text-xs">
+              <thead>
+                <tr class="border-b border-border text-left text-ink-muted">
+                  <th class="py-2 pr-2 font-medium">工具</th>
+                  <th class="py-2 pr-2 font-medium">级别</th>
+                  <th class="py-2 pr-2 font-medium">缓存</th>
+                  <th class="py-2 pr-2 font-medium">脱敏</th>
+                  <th class="py-2 font-medium">耗时</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border/60">
+                <tr v-for="a in obs?.recentAudit ?? []" :key="a.id">
+                  <td class="py-2 pr-2 font-mono text-[11px] text-ink">{{ a.toolName }}</td>
+                  <td class="py-2 pr-2 text-[11px]">{{ a.tier }}/{{ a.privacyLevel }}</td>
+                  <td class="py-2 pr-2 text-[11px] text-pine">{{ a.cacheOutcome }}</td>
+                  <td class="py-2 pr-2 num text-[11px]" :class="a.dlpRedactions > 0 ? 'text-amber font-semibold' : 'text-ink-muted'">
+                    {{ a.dlpRedactions }}
+                  </td>
+                  <td class="py-2 num text-[11px] text-ink-muted">{{ a.latencyMs }}ms</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </SurfaceCard>
+      </div>
+    </template>
+
+    <!-- TAB 2: 主动巡检、订阅识别与每周简报 -->
+    <template v-else>
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- 活跃告警清单 -->
+        <SurfaceCard class="p-4 lg:col-span-2 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2 text-sm font-semibold text-ink">
+              <Bell class="h-4 w-4 text-pine" />
+              <span>活跃巡检告警（按 fingerprint 自动去重）</span>
+            </div>
+            <button
+              type="button"
+              class="text-xs text-pine hover:underline cursor-pointer"
+              :disabled="runProactiveMutation.isPending.value"
+              @click="runProactiveMutation.mutate('weekly_digest')"
+            >
+              生成并推送本周简报
+            </button>
+          </div>
+          <div v-if="(proactive?.alerts?.length ?? 0) === 0" class="py-8 text-center text-xs text-ink-muted">
+            当前暂无未处理的巡检告警，财务与待办状态良好。
+          </div>
+          <div v-else class="space-y-2.5">
+            <article
+              v-for="al in proactive?.alerts ?? []"
+              :key="al.id"
+              class="rounded-xl border border-border bg-canvas/40 p-3 flex items-start justify-between gap-3"
+            >
+              <div class="space-y-1 min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span
+                    class="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                    :class="
+                      al.severity === 'high'
+                        ? 'bg-rust-soft text-rust'
+                        : al.severity === 'medium'
+                          ? 'bg-amber-soft text-amber'
+                          : 'bg-pine-soft text-pine'
+                    "
+                  >
+                    {{ al.severity.toUpperCase() }}
+                  </span>
+                  <span class="text-xs font-semibold text-ink">{{ al.title }}</span>
+                </div>
+                <p class="text-xs text-ink-secondary leading-relaxed">{{ al.summary }}</p>
+                <div class="text-[11px] text-ink-muted num">{{ al.domain }} · {{ al.createdAt }}</div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  class="px-2 py-1 rounded-md border border-border bg-surface text-[11px] text-ink-secondary hover:text-pine cursor-pointer inline-flex items-center gap-1"
+                  @click="alertPatchMutation.mutate({ id: al.id, status: 'resolved' })"
+                >
+                  <Check class="h-3 w-3" />
+                  <span>已处理</span>
+                </button>
+                <button
+                  type="button"
+                  class="px-2 py-1 rounded-md border border-border bg-surface text-[11px] text-ink-muted hover:text-rust cursor-pointer"
+                  @click="alertPatchMutation.mutate({ id: al.id, status: 'dismissed' })"
+                >
+                  忽略
+                </button>
+              </div>
+            </article>
+          </div>
+        </SurfaceCard>
+
+        <!-- 确定性本周简报预览 -->
+        <SurfaceCard class="p-4 space-y-3">
+          <div class="flex items-center gap-2 text-sm font-semibold text-ink">
+            <CalendarClock class="h-4 w-4 text-pine" />
+            <span>每周收支与决策复盘简报</span>
+          </div>
+          <div class="rounded-xl border border-border bg-canvas/50 p-3 space-y-1.5 text-xs text-ink leading-relaxed">
+            <div v-for="(line, i) in digestLines" :key="i">{{ line }}</div>
+          </div>
+
+          <div class="pt-2 border-t border-border space-y-2.5">
+            <div class="text-xs font-semibold text-ink">定时巡检与周报设置</div>
+            <label class="flex items-center justify-between text-xs text-ink-secondary">
+              <span>开启主动定时巡检</span>
+              <input v-model="cfgEnabled" type="checkbox" class="accent-pine" />
+            </label>
+            <label class="flex items-center justify-between text-xs text-ink-secondary">
+              <span>每日异常巡检时刻</span>
+              <input v-model="cfgDailyTime" type="time" class="rounded border border-border bg-canvas px-2 py-1 text-xs num" />
+            </label>
+            <label class="flex items-center justify-between text-xs text-ink-secondary">
+              <span>开启每周复盘简报</span>
+              <input v-model="cfgWeeklyEnabled" type="checkbox" class="accent-pine" />
+            </label>
+            <div class="flex items-center justify-between gap-2 text-xs text-ink-secondary">
+              <select v-model.number="cfgWeeklyDay" class="rounded border border-border bg-canvas px-2 py-1 text-xs">
+                <option v-for="w in WEEKDAY_OPTIONS" :key="w.value" :value="w.value">{{ w.label }}</option>
+              </select>
+              <input v-model="cfgWeeklyTime" type="time" class="rounded border border-border bg-canvas px-2 py-1 text-xs num" />
+            </div>
+            <button
+              type="button"
+              class="w-full rounded-lg bg-pine text-surface py-1.5 text-xs font-medium hover:opacity-95 disabled:opacity-50 cursor-pointer"
+              :disabled="saveCfgMutation.isPending.value"
+              @click="saveCfgMutation.mutate()"
+            >
+              {{ saveCfgMutation.isPending.value ? '保存中…' : '保存调度设置' }}
+            </button>
+          </div>
+        </SurfaceCard>
+      </div>
+
+      <!-- 周期性固定扣费 / 疑似重复订阅表 -->
+      <SurfaceCard class="p-4 space-y-3">
+        <div class="flex items-center gap-2 text-sm font-semibold text-ink">
+          <Repeat class="h-4 w-4 text-pine" />
+          <span>识别出的周期性固定扣费 / 订阅清单（近 120 天）</span>
+        </div>
+        <div v-if="(proactive?.subscriptions?.length ?? 0) === 0" class="py-6 text-center text-xs text-ink-muted">
+          近 120 天未识别出跨月同金额周期扣费
+        </div>
+        <div v-else class="overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead>
+              <tr class="border-b border-border text-left text-ink-muted">
+                <th class="py-2 pr-3 font-medium">商户 / 服务</th>
+                <th class="py-2 pr-3 font-medium">类目</th>
+                <th class="py-2 pr-3 font-medium">月均扣费</th>
+                <th class="py-2 pr-3 font-medium">估算年化</th>
+                <th class="py-2 pr-3 font-medium">扣款次数</th>
+                <th class="py-2 font-medium">风险提示</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-border/60">
+              <tr v-for="sub in proactive?.subscriptions ?? []" :key="String(sub.merchant_key)">
+                <td class="py-2 pr-3 font-medium text-ink">{{ sub.label }}</td>
+                <td class="py-2 pr-3 text-ink-secondary">{{ sub.category }}</td>
+                <td class="py-2 pr-3 num text-ink">¥{{ sub.avg_monthly_yuan }}</td>
+                <td class="py-2 pr-3 num font-semibold text-pine">¥{{ sub.est_annual_yuan }}</td>
+                <td class="py-2 pr-3 num text-ink-muted">{{ sub.occurrences }} 次（最近 {{ sub.last_day }}）</td>
+                <td class="py-2">
+                  <span
+                    v-if="sub.possible_duplicate"
+                    class="rounded-full bg-rust-soft text-rust px-2 py-0.5 text-[10px] font-medium"
+                  >
+                    疑似跨平台重复扣费
+                  </span>
+                  <span v-else class="text-ink-muted">正常周期</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </SurfaceCard>
+    </template>
   </div>
 </template>

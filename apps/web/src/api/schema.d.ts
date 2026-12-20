@@ -1035,6 +1035,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/proactive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 主动巡检全景：调度配置、未读告警、重复订阅识别与本周简报预览 */
+        get: operations["get_proactive_overview_api_v1_agent_proactive_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/proactive/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 更新主动巡检与每周简报的定时周期、阈值与 Webhook */
+        put: operations["update_proactive_config_api_v1_agent_proactive_config_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/proactive/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 手动触发一次异常巡检或每周复盘简报 */
+        post: operations["trigger_proactive_run_api_v1_agent_proactive_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/proactive/alerts/{alert_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 更新单条主动巡检告警状态（已读/已处理/忽略） */
+        patch: operations["patch_proactive_alert_api_v1_agent_proactive_alerts__alert_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/im/feishu/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 飞书事件订阅回调（URL 校验与私信对话） */
+        post: operations["feishu_webhook_api_v1_im_feishu_webhook_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/im/feishu/card-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 飞书交互式审批卡片点击回调（Tier 2 提案批准/驳回） */
+        post: operations["feishu_card_action_api_v1_im_feishu_card_action_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1232,6 +1334,16 @@ export interface components {
             monthCostCny: number;
             /** Pending Proposal Count */
             pendingProposalCount: number;
+            /**
+             * Feishu Enabled
+             * @default false
+             */
+            feishuEnabled: boolean;
+            /**
+             * Unread Alert Count
+             * @default 0
+             */
+            unreadAlertCount: number;
         };
         /** AuditEntryOut */
         AuditEntryOut: {
@@ -4115,6 +4227,151 @@ export interface components {
             label: string;
             /** Description */
             description: string;
+        };
+        /** ProactiveAlertOut */
+        ProactiveAlertOut: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "high" | "medium" | "low";
+            /** Domain */
+            domain: string;
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            /** Detail */
+            detail: {
+                [key: string]: unknown;
+            };
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "unread" | "read" | "resolved" | "dismissed";
+            /** Created At */
+            createdAt: string;
+            /** Updated At */
+            updatedAt: string;
+        };
+        /** ProactiveAlertPatchIn */
+        ProactiveAlertPatchIn: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "unread" | "read" | "resolved" | "dismissed";
+        };
+        /** ProactiveConfigOut */
+        ProactiveConfigOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Daily Scan Time */
+            dailyScanTime: string;
+            /** Weekly Digest Enabled */
+            weeklyDigestEnabled: boolean;
+            /** Weekly Digest Day */
+            weeklyDigestDay: number;
+            /** Weekly Digest Time */
+            weeklyDigestTime: string;
+            /** Anomaly Multiplier */
+            anomalyMultiplier: number;
+            /** Anomaly Min Yuan */
+            anomalyMinYuan: number;
+            /** Deadline Horizon Days */
+            deadlineHorizonDays: number;
+            /** Webhook Configured */
+            webhookConfigured: boolean;
+            /** Webhook Url Masked */
+            webhookUrlMasked: string;
+            /** Scheduler Active */
+            schedulerActive: boolean;
+            /** Feishu Enabled */
+            feishuEnabled: boolean;
+            /** Updated At */
+            updatedAt: string;
+        };
+        /** ProactiveConfigUpdateIn */
+        ProactiveConfigUpdateIn: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Daily Scan Time */
+            dailyScanTime?: string | null;
+            /** Weekly Digest Enabled */
+            weeklyDigestEnabled?: boolean | null;
+            /** Weekly Digest Day */
+            weeklyDigestDay?: number | null;
+            /** Weekly Digest Time */
+            weeklyDigestTime?: string | null;
+            /** Anomaly Multiplier */
+            anomalyMultiplier?: number | null;
+            /** Anomaly Min Yuan */
+            anomalyMinYuan?: number | null;
+            /** Deadline Horizon Days */
+            deadlineHorizonDays?: number | null;
+            /** Webhook Url */
+            webhookUrl?: string | null;
+        };
+        /** ProactiveOverviewOut */
+        ProactiveOverviewOut: {
+            /** Config */
+            config: components["schemas"]["ProactiveConfigOut"];
+            /** Unread Count */
+            unreadCount: number;
+            /** Alerts */
+            alerts: components["schemas"]["ProactiveAlertOut"][];
+            /** Runs */
+            runs: components["schemas"]["ProactiveRunOut"][];
+            /** Subscriptions */
+            subscriptions: {
+                [key: string]: unknown;
+            }[];
+            /** Weekly Digest */
+            weeklyDigest: {
+                [key: string]: unknown;
+            };
+        };
+        /** ProactiveRunOut */
+        ProactiveRunOut: {
+            /** Id */
+            id: string;
+            /** Mode */
+            mode: string;
+            /** Trigger */
+            trigger: string;
+            /** Status */
+            status: string;
+            /** Alerts Found */
+            alertsFound: number;
+            /** Alerts Inserted */
+            alertsInserted: number;
+            /** Notified */
+            notified: boolean;
+            /** Summary */
+            summary: string;
+            /** Started At */
+            startedAt: string;
+            /** Finished At */
+            finishedAt?: string | null;
+        };
+        /** ProactiveRunRequestIn */
+        ProactiveRunRequestIn: {
+            /**
+             * Mode
+             * @default anomaly_scan
+             * @enum {string}
+             */
+            mode: "anomaly_scan" | "weekly_digest";
+            /**
+             * Notify
+             * @default true
+             */
+            notify: boolean;
         };
         /** ReadyOut */
         ReadyOut: {
@@ -7155,6 +7412,178 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CachePurgeOut"];
+                };
+            };
+        };
+    };
+    get_proactive_overview_api_v1_agent_proactive_get: {
+        parameters: {
+            query?: {
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProactiveOverviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_proactive_config_api_v1_agent_proactive_config_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProactiveConfigUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProactiveConfigOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trigger_proactive_run_api_v1_agent_proactive_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProactiveRunRequestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProactiveRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_proactive_alert_api_v1_agent_proactive_alerts__alert_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProactiveAlertPatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProactiveAlertOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    feishu_webhook_api_v1_im_feishu_webhook_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    feishu_card_action_api_v1_im_feishu_card_action_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };

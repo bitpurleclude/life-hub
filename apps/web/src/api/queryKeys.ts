@@ -51,5 +51,6 @@ export const QUERY_KEYS = {
     messages: (sessionId: string | null) => ['agent', 'messages', sessionId] as const,
     proposals: (status: string) => ['agent', 'proposals', status] as const,
     observability: ['agent', 'observability'] as const,
+    proactive: (status = 'active') => ['agent', 'proactive', status] as const,
   },
 } as const

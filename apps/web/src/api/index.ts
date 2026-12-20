@@ -15,6 +15,13 @@ import type {
   AuthLogoutOut,
   AuthStatusOut,
   CachePurgeOut,
+  ProactiveAlertOut,
+  ProactiveAlertPatchIn,
+  ProactiveConfigOut,
+  ProactiveConfigUpdateIn,
+  ProactiveOverviewOut,
+  ProactiveRunOut,
+  ProactiveRunRequestIn,
   CarFinanceOut,
   CarGarageEntryUpsertIn,
   CarGarageProfileIn,
@@ -724,6 +731,25 @@ export function fetchAgentObservability(days = 7, signal?: AbortSignal): Promise
 
 export function purgeAgentCache(): Promise<CachePurgeOut> {
   return request<CachePurgeOut>('/agent/cache/purge', { method: 'POST' })
+}
+
+export function fetchAgentProactive(status = 'active', signal?: AbortSignal): Promise<ProactiveOverviewOut> {
+  return request<ProactiveOverviewOut>('/agent/proactive', { query: { status }, signal })
+}
+
+export function updateAgentProactiveConfig(body: ProactiveConfigUpdateIn): Promise<ProactiveConfigOut> {
+  return request<ProactiveConfigOut>('/agent/proactive/config', { method: 'PUT', body })
+}
+
+export function triggerAgentProactiveRun(body: Partial<ProactiveRunRequestIn> = {}): Promise<ProactiveRunOut> {
+  return request<ProactiveRunOut>('/agent/proactive/run', { method: 'POST', body })
+}
+
+export function patchAgentProactiveAlert(alertId: string, body: ProactiveAlertPatchIn): Promise<ProactiveAlertOut> {
+  return request<ProactiveAlertOut>(`/agent/proactive/alerts/${encodeURIComponent(alertId)}`, {
+    method: 'PATCH',
+    body,
+  })
 }
 
 export async function streamAgentMessage(

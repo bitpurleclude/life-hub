@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 import {
+  Activity,
   Calculator,
   CalendarDays,
   Car,
@@ -60,6 +61,7 @@ export interface NavGroupDef {
 
 export const MODULE_PATHS = {
   dashboard: '/',
+  agentObservability: '/agent/observability',
   car: '/car',
   carDecision: '/car/select',
   carSelect: '/car/select',
@@ -96,6 +98,15 @@ export const APP_MODULES: AppModuleDef[] = [
     group: 'global',
     icon: LayoutDashboard,
     component: () => import('@/views/DashboardView.vue'),
+  },
+  {
+    name: 'agent-observability',
+    path: MODULE_PATHS.agentObservability,
+    title: '智能体观测',
+    shortTitle: '观测',
+    group: 'global',
+    icon: Activity,
+    component: () => import('@/views/agent/AgentObservabilityView.vue'),
   },
   {
     name: 'car-workspace',

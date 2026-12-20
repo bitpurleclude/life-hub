@@ -914,10 +914,356 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent 运行态状态、模型配置与预算概览 */
+        get: operations["agent_status_api_v1_agent_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取最近 Agent 对话会话列表 */
+        get: operations["list_sessions_api_v1_agent_sessions_get"];
+        put?: never;
+        /** 创建新的 Agent 对话会话 */
+        post: operations["create_session_api_v1_agent_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/sessions/{session_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 加载单个会话的对话历史与溯源胶囊 */
+        get: operations["list_session_messages_api_v1_agent_sessions__session_id__messages_get"];
+        put?: never;
+        /** 发送对话消息并以 SSE 流式返回回复、工具调用与溯源胶囊 */
+        post: operations["send_session_message_api_v1_agent_sessions__session_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询 Tier 2 权威数据变更提案列表 */
+        get: operations["list_proposals_api_v1_agent_proposals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/proposals/{proposal_id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 审批或驳回 Tier 2 权威数据变更提案 */
+        post: operations["decide_proposal_api_v1_agent_proposals__proposal_id__decide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/observability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 观测面板：L1/L2/L3 缓存命中率、Epoch 版本、费用预算与最近审计 */
+        get: operations["agent_observability_api_v1_agent_observability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/cache/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 手动清空 cache.db 并重新预热 L2 领域快照 */
+        post: operations["purge_cache_api_v1_agent_cache_purge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AgentMessageCreateIn */
+        AgentMessageCreateIn: {
+            /** Content */
+            content: string;
+            /**
+             * Page Context Key
+             * @default
+             */
+            pageContextKey: string;
+        };
+        /** AgentMessageListOut */
+        AgentMessageListOut: {
+            /** Session */
+            session: components["schemas"]["AgentSessionOut"];
+            /** Items */
+            items: components["schemas"]["AgentMessageOut"][];
+        };
+        /** AgentMessageOut */
+        AgentMessageOut: {
+            /** Id */
+            id: string;
+            /** Session Id */
+            sessionId: string;
+            /** Seq */
+            seq: number;
+            /** Role */
+            role: string;
+            /** Content */
+            content: string;
+            /**
+             * Tool Name
+             * @default
+             */
+            toolName: string;
+            /** Token Usage */
+            tokenUsage?: {
+                [key: string]: unknown;
+            };
+            /** Trace */
+            trace?: {
+                [key: string]: unknown;
+            };
+            /** Created At */
+            createdAt: string;
+        };
+        /** AgentObservabilityOut */
+        AgentObservabilityOut: {
+            /** Cache Layers */
+            cacheLayers: components["schemas"]["CacheLayerMetricOut"][];
+            /** Storage */
+            storage: {
+                [key: string]: unknown;
+            };
+            /** Epochs */
+            epochs: components["schemas"]["EpochStateOut"][];
+            /** Budget */
+            budget: {
+                [key: string]: unknown;
+            };
+            /** Daily Budget Cny */
+            dailyBudgetCny: number;
+            /** Monthly Budget Cny */
+            monthlyBudgetCny: number;
+            /** Recent Audit */
+            recentAudit: components["schemas"]["AuditEntryOut"][];
+        };
+        /** AgentProposalDecideIn */
+        AgentProposalDecideIn: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "rejected";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** AgentProposalListOut */
+        AgentProposalListOut: {
+            /** Items */
+            items: components["schemas"]["AgentProposalOut"][];
+        };
+        /** AgentProposalOut */
+        AgentProposalOut: {
+            /** Id */
+            id: string;
+            /** Session Id */
+            sessionId: string;
+            /** Domain */
+            domain: string;
+            /** Target Path */
+            targetPath: string;
+            /** Action Type */
+            actionType: string;
+            /** Title */
+            title: string;
+            /** Rationale */
+            rationale: string;
+            /** Diff */
+            diff: {
+                [key: string]: unknown;
+            };
+            /** Base Epoch */
+            baseEpoch: {
+                [key: string]: unknown;
+            };
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected" | "applied" | "stale";
+            /** Decision Note */
+            decisionNote: string;
+            /** Created At */
+            createdAt: string;
+            /** Decided At */
+            decidedAt?: string | null;
+            /** Applied At */
+            appliedAt?: string | null;
+        };
+        /** AgentSessionCreateIn */
+        AgentSessionCreateIn: {
+            /**
+             * Title
+             * @default 新对话
+             */
+            title: string;
+            /**
+             * Page Context Key
+             * @default
+             */
+            pageContextKey: string;
+        };
+        /** AgentSessionListOut */
+        AgentSessionListOut: {
+            /** Items */
+            items: components["schemas"]["AgentSessionOut"][];
+        };
+        /** AgentSessionOut */
+        AgentSessionOut: {
+            /** Id */
+            id: string;
+            /** Channel */
+            channel: string;
+            /** Title */
+            title: string;
+            /** Active Model */
+            activeModel: string;
+            /** Page Context Key */
+            pageContextKey: string;
+            /** Checkpoint Up To Seq */
+            checkpointUpToSeq: number;
+            /** Total Input Tokens */
+            totalInputTokens: number;
+            /** Total Cached Tokens */
+            totalCachedTokens: number;
+            /** Total Output Tokens */
+            totalOutputTokens: number;
+            /** Est Cost Cny */
+            estCostCny: number;
+            /** Created At */
+            createdAt: string;
+            /** Updated At */
+            updatedAt: string;
+        };
+        /** AgentStatusOut */
+        AgentStatusOut: {
+            /** Configured */
+            configured: boolean;
+            /** Chat Model */
+            chatModel: string;
+            /** Compaction Model */
+            compactionModel: string;
+            /** Local Slot Configured */
+            localSlotConfigured: boolean;
+            /** Mcp Http Enabled */
+            mcpHttpEnabled: boolean;
+            /** Mcp Readonly */
+            mcpReadonly: boolean;
+            /** Tool Count */
+            toolCount: number;
+            /** Daily Budget Cny */
+            dailyBudgetCny: number;
+            /** Monthly Budget Cny */
+            monthlyBudgetCny: number;
+            /** Today Cost Cny */
+            todayCostCny: number;
+            /** Month Cost Cny */
+            monthCostCny: number;
+            /** Pending Proposal Count */
+            pendingProposalCount: number;
+        };
+        /** AuditEntryOut */
+        AuditEntryOut: {
+            /** Id */
+            id: number;
+            /** Session Id */
+            sessionId: string;
+            /** Channel */
+            channel: string;
+            /** Tool Name */
+            toolName: string;
+            /** Tier */
+            tier: string;
+            /** Privacy Level */
+            privacyLevel: string;
+            /** Cache Outcome */
+            cacheOutcome: string;
+            /** Spilled */
+            spilled: boolean;
+            /** Dlp Redactions */
+            dlpRedactions: number;
+            /** Epoch Digest */
+            epochDigest: string;
+            /** Latency Ms */
+            latencyMs: number;
+            /** Status */
+            status: string;
+            /** Error */
+            error: string;
+            /** Created At */
+            createdAt: string;
+        };
         /** AuthLoginIn */
         AuthLoginIn: {
             /**
@@ -1023,6 +1369,39 @@ export interface components {
              * Format: binary
              */
             file: string;
+        };
+        /** CacheLayerMetricOut */
+        CacheLayerMetricOut: {
+            /** Layer */
+            layer: string;
+            /** Hits */
+            hits: number;
+            /** Misses */
+            misses: number;
+            /** Stale Hits */
+            staleHits: number;
+            /** Hit Rate */
+            hitRate: number;
+            /** Saved Tokens Est */
+            savedTokensEst: number;
+            /** Saved Latency Ms */
+            savedLatencyMs: number;
+        };
+        /** CachePurgeOut */
+        CachePurgeOut: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /** Cleared */
+            cleared: {
+                [key: string]: number;
+            };
+            /** Warmed */
+            warmed: {
+                [key: string]: string;
+            };
         };
         /** CalendarDayOut */
         CalendarDayOut: {
@@ -2778,6 +3157,17 @@ export interface components {
              * @enum {string}
              */
             status: "open" | "done" | "dismissed";
+        };
+        /** EpochStateOut */
+        EpochStateOut: {
+            /** Epoch Key */
+            epochKey: string;
+            /** Version */
+            version: number;
+            /** Fingerprint */
+            fingerprint: string;
+            /** Updated At */
+            updatedAt: string;
         };
         /** FinancePolicyOut */
         FinancePolicyOut: {
@@ -6497,6 +6887,274 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_status_api_v1_agent_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStatusOut"];
+                };
+            };
+        };
+    };
+    list_sessions_api_v1_agent_sessions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSessionListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_session_api_v1_agent_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentSessionCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_session_messages_api_v1_agent_sessions__session_id__messages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMessageListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_session_message_api_v1_agent_sessions__session_id__messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentMessageCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_proposals_api_v1_agent_proposals_get: {
+        parameters: {
+            query?: {
+                status?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_proposal_api_v1_agent_proposals__proposal_id__decide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentProposalDecideIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_observability_api_v1_agent_observability_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentObservabilityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    purge_cache_api_v1_agent_cache_purge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CachePurgeOut"];
                 };
             };
         };

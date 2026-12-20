@@ -43,4 +43,13 @@ export const QUERY_KEYS = {
     rules: ['ledger', 'rules'] as const,
     categories: ['ledger', 'categories'] as const,
   },
+
+  agent: {
+    all: ['agent'] as const,
+    status: ['agent', 'status'] as const,
+    sessions: ['agent', 'sessions'] as const,
+    messages: (sessionId: string | null) => ['agent', 'messages', sessionId] as const,
+    proposals: (status: string) => ['agent', 'proposals', status] as const,
+    observability: ['agent', 'observability'] as const,
+  },
 } as const

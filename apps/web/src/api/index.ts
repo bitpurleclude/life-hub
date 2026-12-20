@@ -1,8 +1,20 @@
 import type { operations } from './schema'
 import type {
+  AgentMessageCreateIn,
+  AgentMessageListOut,
+  AgentObservabilityOut,
+  AgentProposalDecideIn,
+  AgentProposalListOut,
+  AgentProposalOut,
+  AgentSessionCreateIn,
+  AgentSessionListOut,
+  AgentSessionOut,
+  AgentSseEvent,
+  AgentStatusOut,
   AuthLoginIn,
   AuthLogoutOut,
   AuthStatusOut,
+  CachePurgeOut,
   CarFinanceOut,
   CarGarageEntryUpsertIn,
   CarGarageProfileIn,
@@ -52,6 +64,8 @@ import type {
   TransactionPatch,
   TransfersOut,
 } from '@/types'
+
+import { parseSseBuffer } from '@/components/agent/agentHelpers'
 
 /**
  * 全站唯一数据访问入口模块。
@@ -674,4 +688,94 @@ export function resetCarGarage(): Promise<CarGarageWorkspaceOut> {
   return request<CarGarageWorkspaceOut>('/car/garage/reset', {
     method: 'POST',
   })
+}
+
+// ================================================================ Agent 与缓存观测
+export function fetchAgentStatus(signal?: AbortSignal): Promise<AgentStatusOut> {
+  return request<AgentStatusOut>('/agent/status', { signal })
+}
+
+export function fetchAgentSessions(limit = 30, signal?: AbortSignal): Promise<AgentSessionListOut> {
+  return request<AgentSessionListOut>('/agent/sessions', { query: { limit }, signal })
+}
+
+export function createAgentSession(body: Partial<AgentSessionCreateIn> = {}): Promise<AgentSessionOut> {
+  return request<AgentSessionOut>('/agent/sessions', { method: 'POST', body })
+}
+
+export function fetchAgentSessionMessages(sessionId: string, signal?: AbortSignal): Promise<AgentMessageListOut> {
+  return request<AgentMessageListOut>(`/agent/sessions/${encodeURIComponent(sessionId)}/messages`, { signal })
+}
+
+export function fetchAgentProposals(status = 'pending', signal?: AbortSignal): Promise<AgentProposalListOut> {
+  return request<AgentProposalListOut>('/agent/proposals', { query: { status }, signal })
+}
+
+export function decideAgentProposal(proposalId: string, body: AgentProposalDecideIn): Promise<AgentProposalOut> {
+  return request<AgentProposalOut>(`/agent/proposals/${encodeURIComponent(proposalId)}/decide`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function fetchAgentObservability(days = 7, signal?: AbortSignal): Promise<AgentObservabilityOut> {
+  return request<AgentObservabilityOut>('/agent/observability', { query: { days }, signal })
+}
+
+export function purgeAgentCache(): Promise<CachePurgeOut> {
+  return request<CachePurgeOut>('/agent/cache/purge', { method: 'POST' })
+}
+
+export async function streamAgentMessage(
+  sessionId: string,
+  body: AgentMessageCreateIn,
+  onEvent: (event: AgentSseEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const url = buildUrl(`/agent/sessions/${encodeURIComponent(sessionId)}/messages`)
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    credentials: 'include',
+    body: JSON.stringify(body),
+    signal,
+  })
+  if (!res.ok) {
+    let code = `http_${res.status}`
+    let message = `请求失败 (${res.status})`
+    try {
+      const parsed = (await res.json()) as { error?: { code?: string; message?: string; requestId?: string } }
+      if (parsed?.error) {
+        code = parsed.error.code || code
+        message = parsed.error.message || message
+      }
+    } catch {
+      // ignore
+    }
+    const err = new ApiRequestError(res.status, code, message)
+    if (res.status === 401 && unauthorizedHandler) {
+      unauthorizedHandler(err)
+    }
+    throw err
+  }
+  const reader = res.body?.getReader()
+  if (!reader) return
+  const decoder = new TextDecoder('utf-8')
+  let buffer = ''
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const { events, remainder } = parseSseBuffer(buffer)
+    buffer = remainder
+    for (const ev of events) {
+      onEvent(ev)
+    }
+  }
+  if (buffer.trim()) {
+    const { events } = parseSseBuffer(`${buffer}\n\n`)
+    for (const ev of events) {
+      onEvent(ev)
+    }
+  }
 }

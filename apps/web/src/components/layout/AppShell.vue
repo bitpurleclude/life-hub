@@ -2,9 +2,10 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
-import { Car, Compass, Home, LayoutDashboard, LogOut, Menu, User, Wallet, X } from 'lucide-vue-next'
+import { Bot, Car, Compass, Home, LayoutDashboard, LogOut, Menu, User, Wallet, X } from 'lucide-vue-next'
 import { fetchMeta, fetchOverview } from '@/api'
 import { QUERY_KEYS } from '@/api/queryKeys'
+import AgentDrawer from '@/components/agent/AgentDrawer.vue'
 import { useAuth } from '@/composables/useAuth'
 import {
   APP_MODULES,
@@ -19,6 +20,7 @@ import { queryClient } from '@/queryClient'
 const route = useRoute()
 const router = useRouter()
 const mobileDrawerOpen = ref(false)
+const agentDrawerOpen = ref(false)
 const signingOut = ref(false)
 const { authRequired, authenticated, username, signOut } = useAuth()
 const showLogout = computed(() => authRequired.value && authenticated.value)
@@ -165,6 +167,18 @@ async function handleLogout() {
       <div class="p-3 border-t border-border space-y-2">
         <button
           type="button"
+          class="w-full flex items-center justify-between gap-2 rounded-lg bg-pine text-surface px-3 py-2 text-xs font-medium hover:opacity-95 transition-opacity cursor-pointer"
+          @click="agentDrawerOpen = true"
+        >
+          <span class="inline-flex items-center gap-2">
+            <Bot class="h-4 w-4" :stroke-width="1.9" />
+            <span>打开智能助手</span>
+          </span>
+          <span class="rounded bg-surface/15 px-1.5 py-0.5 text-[10px]">MCP</span>
+        </button>
+
+        <button
+          type="button"
           class="w-full rounded-lg bg-surface border border-border px-3 py-2.5 text-left hover:border-border-strong transition-colors cursor-pointer"
           @click="go('/')"
         >
@@ -227,18 +241,29 @@ async function handleLogout() {
             {{ currentPageTitle }}
           </span>
         </div>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-xs shrink-0"
-          :class="freshnessAlertCount > 0 ? 'text-amber' : 'text-pine'"
-          @click="go('/')"
-        >
-          <span
-            class="h-1.5 w-1.5 rounded-full"
-            :class="freshnessAlertCount > 0 ? 'bg-amber' : 'bg-pine'"
-          />
-          <span class="num">{{ meta?.dataMode === 'real' ? '真实' : '演示' }}</span>
-        </button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 rounded-full bg-pine text-surface px-2.5 py-1 text-xs font-medium cursor-pointer"
+            aria-label="打开智能助手"
+            @click="agentDrawerOpen = true"
+          >
+            <Bot class="h-3.5 w-3.5" :stroke-width="2" />
+            <span>助手</span>
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-xs shrink-0"
+            :class="freshnessAlertCount > 0 ? 'text-amber' : 'text-pine'"
+            @click="go('/')"
+          >
+            <span
+              class="h-1.5 w-1.5 rounded-full"
+              :class="freshnessAlertCount > 0 ? 'bg-amber' : 'bg-pine'"
+            />
+            <span class="num">{{ meta?.dataMode === 'real' ? '真实' : '演示' }}</span>
+          </button>
+        </div>
       </div>
 
       <div
@@ -422,5 +447,7 @@ async function handleLogout() {
         </button>
       </div>
     </nav>
+
+    <AgentDrawer :open="agentDrawerOpen" @close="agentDrawerOpen = false" />
   </div>
 </template>

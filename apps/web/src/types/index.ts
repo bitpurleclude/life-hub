@@ -113,3 +113,37 @@ export type GarageCostBreakdownOut = Schemas['GarageCostBreakdownOut']
 export type CarGarageSummaryOut = Schemas['CarGarageSummaryOut']
 export type CarGarageWorkspaceOut = Schemas['CarGarageWorkspaceOut']
 export type CarGarageEntryUpsertIn = Schemas['CarGarageEntryUpsertIn']
+
+export type AgentStatusOut = Schemas['AgentStatusOut']
+export type AgentSessionCreateIn = Schemas['AgentSessionCreateIn']
+export type AgentSessionOut = Schemas['AgentSessionOut']
+export type AgentSessionListOut = Schemas['AgentSessionListOut']
+export type AgentMessageOut = Schemas['AgentMessageOut']
+export type AgentMessageListOut = Schemas['AgentMessageListOut']
+export type AgentMessageCreateIn = Schemas['AgentMessageCreateIn']
+export type AgentProposalOut = Schemas['AgentProposalOut']
+export type AgentProposalListOut = Schemas['AgentProposalListOut']
+export type AgentProposalDecideIn = Schemas['AgentProposalDecideIn']
+export type CacheLayerMetricOut = Schemas['CacheLayerMetricOut']
+export type EpochStateOut = Schemas['EpochStateOut']
+export type AuditEntryOut = Schemas['AuditEntryOut']
+export type AgentObservabilityOut = Schemas['AgentObservabilityOut']
+export type CachePurgeOut = Schemas['CachePurgeOut']
+
+export type AgentUiDomain = 'ledger' | 'car' | 'house' | 'tasks'
+
+export type AgentSseEvent =
+  | { type: 'tool_start'; callId: string; toolName: string; tier: 'T0' | 'T1' | 'T2' }
+  | { type: 'tool_end'; callId: string; toolName: string; cacheOutcome: string; spilled: boolean; latencyMs: number }
+  | { type: 'text_delta'; delta: string }
+  | { type: 'proposal_created'; proposalId: string; title: string; targetPath: string }
+  | { type: 'ui_invalidate'; domains: AgentUiDomain[] }
+  | {
+      type: 'trace_summary'
+      epochs: Record<string, string | number>
+      prefixHash: string
+      tokenUsage: { input: number; cachedInput: number; output: number; estCostCny: number }
+      tools?: Array<{ tool: string; tier: string; cacheOutcome: string; spilled: boolean; latencyMs: number }>
+    }
+  | { type: 'error'; code: string; message: string }
+  | { type: 'done'; messageId: string }

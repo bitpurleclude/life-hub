@@ -95,13 +95,68 @@ def cmd_backup(keep: int) -> int:
     from lifehub.backup import backup_real_databases
 
     s = load_settings(demo_override=False)
-    saved = backup_real_databases(s.state_db, s.ledger_db, keep=keep)
+    saved = backup_real_databases(s.state_db, s.ledger_db, s.effective_agent_db, keep=keep)
     if not saved:
-        print("未找到可备份的 SQLite 数据库文件（state.db / ledger.db）。")
+        print("未找到可备份的 SQLite 数据库文件（state.db / ledger.db / agent.db）。")
         return 0
     for p in saved:
         print(f"已备份：{p}")
     return 0
+
+
+def cmd_mcp(transport: str, readonly: bool, demo: bool) -> int:
+    from datetime import date
+
+    from lifehub.agent import AgentStore
+    from lifehub.cache import CacheStore, EpochBus, Singleflight, SnapshotManager, SpilloverManager
+    from lifehub.ledger import connect
+    from lifehub.ledger_demo import seed_demo
+    from lifehub.mcp import MCPServer, run_stdio_server
+    from lifehub.sources import get_world
+    from lifehub.state import StateStore
+    from lifehub.tools import ToolContext, ToolGateway, build_default_registry
+
+    if transport != "stdio":
+        print("远程 HTTP 传输请直接通过 `python -m lifehub serve` 并设置 LIFEHUB_MCP_HTTP_ENABLED=1 启动。", file=sys.stderr)
+        return 2
+
+    s = load_settings(demo_override=True if demo else None)
+    store = StateStore(s.state_db)
+    cache = CacheStore(s.effective_cache_db)
+    agent_store = AgentStore(s.effective_agent_db)
+    led = seed_demo(connect()) if s.demo else (connect(s.ledger_db) if s.ledger_db and s.ledger_db.is_file() else None)
+    sf = Singleflight()
+    epoch_bus = EpochBus(store=store, data_root=s.data_root, ledger_provider=lambda: led)
+    snapshots = SnapshotManager(cache=cache, epoch_bus=epoch_bus, singleflight=sf)
+    spillover = SpilloverManager(cache)
+    reg = build_default_registry()
+    gateway = ToolGateway(reg, singleflight=sf)
+
+    def _ctx_factory(channel: str) -> ToolContext:
+        return ToolContext(
+            world_provider=lambda: get_world(s.data_root, s.demo),
+            state=store,
+            ledger_provider=lambda: led,
+            settings=s,
+            today_provider=lambda: s.fixed_today or date.today(),
+            epoch_bus=epoch_bus,
+            cache=cache,
+            snapshots=snapshots,
+            spillover=spillover,
+            agent_store=agent_store,
+            channel=channel,
+            readonly_mode=bool(readonly or s.mcp_readonly),
+        )
+
+    server = MCPServer(gateway=gateway, context_factory=_ctx_factory)
+    try:
+        return run_stdio_server(server)
+    finally:
+        if led is not None:
+            led.conn.close()
+        agent_store.close()
+        cache.close()
+        store.conn.close()
 
 
 def cmd_car_radar(mode: str, dry_run: bool) -> int:
@@ -286,6 +341,11 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("--reparse", type=int, default=None, help="按 bill_statements.id 从本地原件库无损重解析")
     st.add_argument("--dry-run", action="store_true", help="仅解析核平并打印结果，不落盘、不写库")
     st.add_argument("--db", default=None, help="指定 ledger.db 路径（默认读 LIFEHUB_LEDGER_DB）")
+    mc = sub.add_parser("mcp", help="启动 MCP Server（默认 stdio 模式，供本地 IDE 智能体直连）")
+    mc.add_argument("--transport", choices=["stdio"], default="stdio")
+    mc.add_argument("--readonly", action="store_true", help="强制只读模式（禁用 T1/T2 写工具）")
+    mc.add_argument("--demo", dest="mcp_demo", action="store_true", help="使用演示数据启动 MCP")
+    mc.add_argument("--data-root", dest="sub_data_root", default=None, help="指定真实数据仓目录")
     args = p.parse_args(argv)
     data_root_arg = getattr(args, "sub_data_root", None) or args.data_root
     if data_root_arg:
@@ -306,6 +366,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_car_radar(args.mode, bool(args.dry_run))
     if args.cmd == "sync-statements":
         return cmd_sync_statements(args.eml, args.reparse, bool(args.dry_run), args.db)
+    if args.cmd == "mcp":
+        return cmd_mcp(args.transport, bool(args.readonly), bool(args.demo or args.mcp_demo))
     from lifehub.contract import export
 
     info = export()

@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "id": "sess_demo_welcome",
+      "channel": "web_drawer",
+      "title": "演示对话 · 车房与收支速览",
+      "activeModel": "deepseek-chat",
+      "pageContextKey": "/",
+      "checkpointUpToSeq": 0,
+      "totalInputTokens": 1200,
+      "totalCachedTokens": 900,
+      "totalOutputTokens": 260,
+      "estCostCny": 0.0018,
+      "createdAt": "2026-12-10T09:00:00+00:00",
+      "updatedAt": "2026-12-10T09:00:00+00:00"
+    }
+  ]
+}

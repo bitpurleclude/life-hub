@@ -47,6 +47,34 @@ def statement_runner(request: Request):
     return request.app.state.statement_runner
 
 
+def cache_store(request: Request):
+    return request.app.state.cache_store
+
+
+def epoch_bus(request: Request):
+    return request.app.state.epoch_bus
+
+
+def snapshots(request: Request):
+    return request.app.state.snapshots
+
+
+def spillover(request: Request):
+    return request.app.state.spillover
+
+
+def agent_store(request: Request):
+    return request.app.state.agent_store
+
+
+def tool_gateway(request: Request):
+    return request.app.state.tool_gateway
+
+
+def agent_runtime(request: Request):
+    return request.app.state.agent_runtime
+
+
 def ledger_optional(request: Request) -> Ledger | None:
     """总控台这类接口用：账本没接入时返回 None，由调用方降级，不报错。真实模式下支持免重启热重载。"""
     mgr = getattr(request.app.state, "ledger_manager", None)

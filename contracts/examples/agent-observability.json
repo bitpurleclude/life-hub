@@ -1,0 +1,148 @@
+{
+  "cacheLayers": [
+    {
+      "layer": "L1_PREFIX",
+      "hits": 0,
+      "misses": 0,
+      "staleHits": 0,
+      "hitRate": 0.0,
+      "savedTokensEst": 0,
+      "savedLatencyMs": 0
+    },
+    {
+      "layer": "L2_SNAP",
+      "hits": 0,
+      "misses": 0,
+      "staleHits": 0,
+      "hitRate": 0.0,
+      "savedTokensEst": 0,
+      "savedLatencyMs": 0
+    },
+    {
+      "layer": "L3_TOOL",
+      "hits": 0,
+      "misses": 0,
+      "staleHits": 0,
+      "hitRate": 0.0,
+      "savedTokensEst": 0,
+      "savedLatencyMs": 0
+    },
+    {
+      "layer": "L3_SPILL",
+      "hits": 0,
+      "misses": 0,
+      "staleHits": 0,
+      "hitRate": 0.0,
+      "savedTokensEst": 0,
+      "savedLatencyMs": 0
+    },
+    {
+      "layer": "L3_IDEMP",
+      "hits": 0,
+      "misses": 0,
+      "staleHits": 0,
+      "hitRate": 0.0,
+      "savedTokensEst": 0,
+      "savedLatencyMs": 0
+    }
+  ],
+  "storage": {
+    "lru": {
+      "items": 0,
+      "bytes": 0,
+      "max_bytes": 33554432
+    },
+    "snapshots": {
+      "count": 0,
+      "bytes": 0
+    },
+    "tool_results": {
+      "count": 0,
+      "bytes": 0
+    },
+    "spillover_blobs": {
+      "count": 0,
+      "bytes": 0
+    },
+    "idempotency_keys": 0,
+    "rebuilt_count": 0
+  },
+  "epochs": [
+    {
+      "epochKey": "car",
+      "version": 1,
+      "fingerprint": "",
+      "updatedAt": "2026-12-10T00:00:00"
+    },
+    {
+      "epochKey": "data_git",
+      "version": 2,
+      "fingerprint": "678a0ca915b9a914",
+      "updatedAt": "2026-12-10T00:00:00"
+    },
+    {
+      "epochKey": "house",
+      "version": 1,
+      "fingerprint": "",
+      "updatedAt": "2026-12-10T00:00:00"
+    },
+    {
+      "epochKey": "ledger",
+      "version": 2,
+      "fingerprint": "tx=835/835:ed=0/:rc=1:im=8:rl=12:dv=1",
+      "updatedAt": "2026-12-10T00:00:00"
+    },
+    {
+      "epochKey": "radar",
+      "version": 2,
+      "fingerprint": "",
+      "updatedAt": "2026-12-10T00:00:00"
+    },
+    {
+      "epochKey": "skill_index",
+      "version": 1,
+      "fingerprint": "",
+      "updatedAt": "2026-12-10T00:00:00"
+    },
+    {
+      "epochKey": "tasks",
+      "version": 1,
+      "fingerprint": "",
+      "updatedAt": "2026-12-10T00:00:00"
+    },
+    {
+      "epochKey": "tool_schema",
+      "version": 2,
+      "fingerprint": "482bdab6a5b3ddb5",
+      "updatedAt": "2026-12-10T00:00:00"
+    },
+    {
+      "epochKey": "workspace",
+      "version": 1,
+      "fingerprint": "",
+      "updatedAt": "2026-12-10T00:00:00"
+    }
+  ],
+  "budget": {
+    "today": {
+      "date": "2026-12-10",
+      "requests": 0,
+      "input_tokens": 0,
+      "cached_input_tokens": 0,
+      "output_tokens": 0,
+      "est_cost_cny": 0.0
+    },
+    "month": {
+      "month": "2026-12",
+      "requests": 0,
+      "input_tokens": 0,
+      "cached_input_tokens": 0,
+      "output_tokens": 0,
+      "est_cost_cny": 0.0
+    },
+    "recent_days": []
+  },
+  "dailyBudgetCny": 5.0,
+  "monthlyBudgetCny": 80.0,
+  "recentAudit": []
+}

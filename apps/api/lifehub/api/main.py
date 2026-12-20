@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from datetime import date
 import logging
 import uuid
 from pathlib import Path
@@ -15,20 +16,27 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from lifehub import __version__
+from lifehub.agent import AgentRuntime, AgentStore, ModelRouter
+from lifehub.agent.db import seed_demo_agent
 from lifehub.api.common import ApiError
 from lifehub.api.ledger_manager import LedgerManager
+from lifehub.api.routes import agent as agent_routes
 from lifehub.api.routes import auth, car, car_garage, car_radar, house, house_renovation, ledger, overview, system
 from lifehub.api.routes.auth import LOOPBACK_HOSTS, authenticate_request
 from lifehub.auth import LoginRateLimiter
 from lifehub.backup import backup_real_databases
+from lifehub.cache import CacheStore, EpochBus, Singleflight, SnapshotManager, SpilloverManager
 from lifehub.ledger import connect
 from lifehub.ledger_demo import seed_demo
+from lifehub.mcp import MCPServer, create_mcp_http_router
 from lifehub.radar import CarRadarRunner, CarRadarScheduler
 from lifehub.radar_demo import seed_demo_radar
 from lifehub.settings import Settings, load_settings
+from lifehub.sources import get_world
 from lifehub.state import StateStore
 from lifehub.statement_demo import seed_demo_statements
 from lifehub.statement_sync import StatementSyncRunner, StatementSyncScheduler
+from lifehub.tools import ToolContext, ToolGateway, build_default_registry
 
 API_PREFIX = "/api/v1"
 PUBLIC_API_PATHS = {
@@ -86,8 +94,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.login_limiter = LoginRateLimiter()
     if not settings.demo:
-        backup_real_databases(settings.state_db, settings.ledger_db)
-    app.state.state = StateStore(settings.state_db)
+        backup_real_databases(settings.state_db, settings.ledger_db, settings.effective_agent_db)
+    fixed_now = f"{settings.fixed_today.isoformat()}T00:00:00" if settings.fixed_today is not None else None
+    app.state.state = StateStore(settings.state_db, fixed_now=fixed_now)
     if settings.demo:
         seed_demo_radar(app.state.state, fixed_today=settings.fixed_today)
     app.state.radar_runner = CarRadarRunner(settings=settings, store=app.state.state)
@@ -123,6 +132,54 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.statement_scheduler = StatementSyncScheduler(
         settings=settings,
         runner=app.state.statement_runner,
+    )
+
+    # M1/M2/M3：缓存总线、统一工具网关、MCP Server 与 Agent 运行时
+    app.state.cache_store = CacheStore(settings.effective_cache_db)
+    app.state.epoch_bus = EpochBus(
+        store=app.state.state,
+        data_root=settings.data_root,
+        ledger_provider=_current_ledger,
+    )
+    sf = Singleflight()
+    app.state.snapshots = SnapshotManager(
+        cache=app.state.cache_store,
+        epoch_bus=app.state.epoch_bus,
+        singleflight=sf,
+    )
+    app.state.spillover = SpilloverManager(app.state.cache_store)
+    app.state.agent_store = AgentStore(settings.effective_agent_db)
+    if settings.demo:
+        seed_demo_agent(app.state.agent_store, fixed_today=settings.fixed_today)
+    app.state.tool_registry = build_default_registry()
+    app.state.state.sync_epoch_fingerprint("tool_schema", app.state.tool_registry.schema_hash())
+    app.state.tool_gateway = ToolGateway(app.state.tool_registry, singleflight=sf)
+    app.state.model_router = ModelRouter(settings=settings, agent_store=app.state.agent_store)
+    app.state.agent_runtime = AgentRuntime(
+        gateway=app.state.tool_gateway,
+        agent_store=app.state.agent_store,
+        router=app.state.model_router,
+    )
+
+    def _mcp_ctx_factory(channel: str) -> ToolContext:
+        return ToolContext(
+            world_provider=lambda: get_world(settings.data_root, settings.demo),
+            state=app.state.state,
+            ledger_provider=_current_ledger,
+            settings=settings,
+            today_provider=lambda: settings.fixed_today or date.today(),
+            epoch_bus=app.state.epoch_bus,
+            cache=app.state.cache_store,
+            snapshots=app.state.snapshots,
+            spillover=app.state.spillover,
+            agent_store=app.state.agent_store,
+            channel=channel,
+            readonly_mode=settings.mcp_readonly,
+        )
+
+    app.state.mcp_server = MCPServer(
+        gateway=app.state.tool_gateway,
+        context_factory=_mcp_ctx_factory,
     )
 
     @app.middleware("http")
@@ -178,8 +235,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         house.router,
         house_renovation.router,
         ledger.router,
+        agent_routes.router,
     ):
         app.include_router(r, prefix=API_PREFIX)
+    app.include_router(create_mcp_http_router())
 
     @app.exception_handler(ApiError)
     async def _api_error(request: Request, exc: ApiError):

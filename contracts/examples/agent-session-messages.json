@@ -1,0 +1,57 @@
+{
+  "session": {
+    "id": "sess_demo_welcome",
+    "channel": "web_drawer",
+    "title": "演示对话 · 车房与收支速览",
+    "activeModel": "deepseek-chat",
+    "pageContextKey": "/",
+    "checkpointUpToSeq": 0,
+    "totalInputTokens": 1200,
+    "totalCachedTokens": 900,
+    "totalOutputTokens": 260,
+    "estCostCny": 0.0018,
+    "createdAt": "2026-12-10T09:00:00+00:00",
+    "updatedAt": "2026-12-10T09:00:00+00:00"
+  },
+  "items": [
+    {
+      "id": "msg_demo_01",
+      "sessionId": "sess_demo_welcome",
+      "seq": 1,
+      "role": "user",
+      "content": "帮我看下当前事实基线和车房联动情况",
+      "toolName": "",
+      "tokenUsage": {},
+      "trace": {},
+      "createdAt": "2026-12-10T09:00:00+00:00"
+    },
+    {
+      "id": "msg_demo_02",
+      "sessionId": "sess_demo_welcome",
+      "seq": 2,
+      "role": "assistant",
+      "content": "已基于当前演示数据完成 L2 快照读取：买车候选与购房基准方案均已同步，你可以继续追问具体首付比例或月度支出构成。",
+      "toolName": "",
+      "tokenUsage": {
+        "input": 1200,
+        "cachedInput": 900,
+        "output": 260,
+        "estCostCny": 0.0018
+      },
+      "trace": {
+        "model": "deepseek-chat",
+        "prefixHash": "demo000000000000",
+        "tools": [
+          {
+            "tool": "facts.get_brief",
+            "tier": "T0",
+            "cacheOutcome": "l2_hit",
+            "spilled": false,
+            "latencyMs": 2
+          }
+        ]
+      },
+      "createdAt": "2026-12-10T09:00:00+00:00"
+    }
+  ]
+}

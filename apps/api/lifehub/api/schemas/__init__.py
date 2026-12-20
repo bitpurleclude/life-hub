@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+from lifehub.api.schemas.agent import *  # noqa: F401,F403
 from lifehub.api.schemas.car import *  # noqa: F401,F403
 from lifehub.api.schemas.common import *  # noqa: F401,F403
 from lifehub.api.schemas.house import *  # noqa: F401,F403

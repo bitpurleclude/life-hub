@@ -14,7 +14,7 @@ from pathlib import Path
 
 from lifehub.infra.db import open_sqlite
 
-STATE_SCHEMA_VERSION = 5
+STATE_SCHEMA_VERSION = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS task_state (
@@ -106,17 +106,25 @@ CREATE TABLE IF NOT EXISTS workspace_entries (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS domain_epochs (
+  epoch_key TEXT PRIMARY KEY,
+  version INTEGER NOT NULL DEFAULT 1,
+  fingerprint TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_car_radar_items_status ON car_radar_items(status, discovered_at DESC);
 CREATE INDEX IF NOT EXISTS idx_car_radar_items_car ON car_radar_items(car_id);
 CREATE INDEX IF NOT EXISTS idx_car_radar_items_brand ON car_radar_items(brand_id);
 CREATE INDEX IF NOT EXISTS idx_car_radar_runs_started ON car_radar_runs(started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_workspace_entries_key_kind ON workspace_entries(workspace_key, kind, sort_order, created_at);
+CREATE INDEX IF NOT EXISTS idx_domain_epochs_updated ON domain_epochs(updated_at);
 """
 
 
 class StateStore:
-    def __init__(self, path: Path | None):
+    def __init__(self, path: Path | None, *, fixed_now: str | None = None):
         self._lock = threading.RLock()
+        self._fixed_now = fixed_now
         self.conn = open_sqlite(path, check_same_thread=False)
         with self._lock:
             cur_ver = int(self.conn.execute("PRAGMA user_version").fetchone()[0])
@@ -135,6 +143,7 @@ class StateStore:
         with self._lock:
             if status == "open":
                 self.conn.execute("DELETE FROM task_state WHERE task_id=?", (task_id,))
+                self._bump_epoch_unlocked("tasks")
                 self.conn.commit()
                 return {"task_id": task_id, "status": "open", "resolution": "", "updated_at": None}
             if resolution is None:
@@ -148,6 +157,7 @@ class StateStore:
                 "resolution=excluded.resolution, updated_at=excluded.updated_at",
                 (task_id, status, eff_resolution, date.today().isoformat()),
             )
+            self._bump_epoch_unlocked("tasks")
             self.conn.commit()
             return dict(self.conn.execute("SELECT * FROM task_state WHERE task_id=?", (task_id,)).fetchone())
 
@@ -170,6 +180,8 @@ class StateStore:
                 "ON CONFLICT(pref_key) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at",
                 (key, json.dumps(data, ensure_ascii=False), now),
             )
+            if key == "car_decision":
+                self._bump_epoch_unlocked("car")
             self.conn.commit()
         return {"data": data, "updated_at": now}
 
@@ -268,6 +280,7 @@ class StateStore:
                     now,
                 ),
             )
+            self._bump_epoch_unlocked("radar")
             self.conn.commit()
         return self.get_radar_config() or {}
 
@@ -430,6 +443,8 @@ class StateStore:
                 )
                 inserted += 1
                 inserted_ids.append(item_id)
+            if inserted > 0:
+                self._bump_epoch_unlocked("radar")
             self.conn.commit()
         return inserted, deduped, inserted_ids
 
@@ -502,6 +517,7 @@ class StateStore:
                 "UPDATE car_radar_items SET status = ?, user_note = ?, updated_at = ? WHERE id = ?",
                 (new_status, new_note, now, item_id),
             )
+            self._bump_epoch_unlocked("radar")
             self.conn.commit()
             row = self.conn.execute("SELECT * FROM car_radar_items WHERE id = ?", (item_id,)).fetchone()
         return self._decode_radar_item(row) if row else None
@@ -602,6 +618,7 @@ class StateStore:
                 "name=excluded.name, payload_json=excluded.payload_json, updated_at=excluded.updated_at",
                 (scenario_id, name, raw, created_at, now),
             )
+            self._bump_epoch_unlocked("house")
             self.conn.commit()
             row = self.conn.execute(
                 "SELECT id, name, payload_json, created_at, updated_at "
@@ -616,6 +633,8 @@ class StateStore:
                 "DELETE FROM house_custom_scenarios WHERE id = ?",
                 (scenario_id,),
             )
+            if cur.rowcount > 0:
+                self._bump_epoch_unlocked("house")
             self.conn.commit()
             return cur.rowcount > 0
 
@@ -667,6 +686,7 @@ class StateStore:
                 "ON CONFLICT(workspace_key) DO UPDATE SET payload_json=excluded.payload_json, updated_at=excluded.updated_at",
                 (workspace_key, raw, now),
             )
+            self._bump_epoch_unlocked("workspace")
             self.conn.commit()
             row = self.conn.execute(
                 "SELECT workspace_key, payload_json, updated_at FROM workspace_profiles WHERE workspace_key = ?",
@@ -737,6 +757,7 @@ class StateStore:
                 "kind=excluded.kind, sort_order=excluded.sort_order, payload_json=excluded.payload_json, updated_at=excluded.updated_at",
                 (entry_id, workspace_key, kind, eff_order, raw, created_at, now),
             )
+            self._bump_epoch_unlocked("workspace")
             self.conn.commit()
             row = self.conn.execute(
                 "SELECT id, workspace_key, kind, sort_order, payload_json, created_at, updated_at "
@@ -751,6 +772,8 @@ class StateStore:
                 "DELETE FROM workspace_entries WHERE workspace_key = ? AND id = ?",
                 (workspace_key, entry_id),
             )
+            if cur.rowcount > 0:
+                self._bump_epoch_unlocked("workspace")
             self.conn.commit()
             return cur.rowcount > 0
 
@@ -813,5 +836,86 @@ class StateStore:
         with self._lock:
             self.conn.execute("DELETE FROM workspace_entries WHERE workspace_key = ?", (workspace_key,))
             self.conn.execute("DELETE FROM workspace_profiles WHERE workspace_key = ?", (workspace_key,))
+            self._bump_epoch_unlocked("workspace")
             self.conn.commit()
         return self.ensure_workspace_seeded(workspace_key, default_profile, default_entries, now_iso=now_iso)
+
+    # ---------------------------------------------------------------- L0 域版本向量（domain_epochs）
+    def _epoch_now(self) -> str:
+        return self._fixed_now or datetime.now().isoformat(timespec="seconds")
+
+    def _bump_epoch_unlocked(self, epoch_key: str, *, fingerprint: str | None = None) -> dict:
+        now = self._epoch_now()
+        prev = self.conn.execute(
+            "SELECT version, fingerprint FROM domain_epochs WHERE epoch_key = ?",
+            (epoch_key,),
+        ).fetchone()
+        if prev is None:
+            version = 1
+            eff_fp = fingerprint if fingerprint is not None else ""
+            self.conn.execute(
+                "INSERT INTO domain_epochs(epoch_key, version, fingerprint, updated_at) VALUES(?,?,?,?)",
+                (epoch_key, version, eff_fp, now),
+            )
+        else:
+            version = int(prev["version"]) + 1
+            eff_fp = fingerprint if fingerprint is not None else str(prev["fingerprint"] or "")
+            self.conn.execute(
+                "UPDATE domain_epochs SET version = ?, fingerprint = ?, updated_at = ? WHERE epoch_key = ?",
+                (version, eff_fp, now, epoch_key),
+            )
+        return {"epoch_key": epoch_key, "version": version, "fingerprint": eff_fp, "updated_at": now}
+
+    def get_epoch(self, epoch_key: str) -> dict:
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT epoch_key, version, fingerprint, updated_at FROM domain_epochs WHERE epoch_key = ?",
+                (epoch_key,),
+            ).fetchone()
+            if row is not None:
+                return dict(row)
+            now = self._epoch_now()
+            self.conn.execute(
+                "INSERT OR IGNORE INTO domain_epochs(epoch_key, version, fingerprint, updated_at) VALUES(?,1,'',?)",
+                (epoch_key, now),
+            )
+            self.conn.commit()
+            row = self.conn.execute(
+                "SELECT epoch_key, version, fingerprint, updated_at FROM domain_epochs WHERE epoch_key = ?",
+                (epoch_key,),
+            ).fetchone()
+            return dict(row)
+
+    def get_epochs(self) -> dict[str, dict]:
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT epoch_key, version, fingerprint, updated_at FROM domain_epochs ORDER BY epoch_key"
+            ).fetchall()
+        return {str(r["epoch_key"]): dict(r) for r in rows}
+
+    def bump_epoch(self, epoch_key: str, *, fingerprint: str | None = None) -> dict:
+        with self._lock:
+            res = self._bump_epoch_unlocked(epoch_key, fingerprint=fingerprint)
+            self.conn.commit()
+            return res
+
+    def sync_epoch_fingerprint(self, epoch_key: str, fingerprint: str) -> dict:
+        """若指纹变化则原子递增版本号；未变化时直接返回当前版本，用于外部直写兜底探测。"""
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT epoch_key, version, fingerprint, updated_at FROM domain_epochs WHERE epoch_key = ?",
+                (epoch_key,),
+            ).fetchone()
+            if row is None:
+                now = self._epoch_now()
+                self.conn.execute(
+                    "INSERT INTO domain_epochs(epoch_key, version, fingerprint, updated_at) VALUES(?,1,?,?)",
+                    (epoch_key, fingerprint, now),
+                )
+                self.conn.commit()
+                return {"epoch_key": epoch_key, "version": 1, "fingerprint": fingerprint, "updated_at": now}
+            if str(row["fingerprint"] or "") == fingerprint:
+                return dict(row)
+            res = self._bump_epoch_unlocked(epoch_key, fingerprint=fingerprint)
+            self.conn.commit()
+            return res

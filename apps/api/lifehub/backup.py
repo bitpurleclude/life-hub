@@ -39,10 +39,16 @@ def backup_sqlite_db(db_path: Path, backup_dir: Path, *, keep: int = 10) -> Path
     return target
 
 
-def backup_real_databases(state_db: Path | None, ledger_db: Path | None, *, keep: int = 10) -> list[Path]:
-    """真实模式启动时备份已存在的状态库和账本库（失败只记日志，不阻断服务启动）。"""
+def backup_real_databases(
+    state_db: Path | None,
+    ledger_db: Path | None,
+    agent_db: Path | None = None,
+    *,
+    keep: int = 10,
+) -> list[Path]:
+    """真实模式启动时备份已存在的状态库、账本库与 Agent 运行库（cache.db 为可重建缓存，永不纳入备份）。"""
     saved: list[Path] = []
-    for db_path in (state_db, ledger_db):
+    for db_path in (state_db, ledger_db, agent_db):
         if db_path is None or not db_path.is_file():
             continue
         backup_dir = db_path.parent / "backup"

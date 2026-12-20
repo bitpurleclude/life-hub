@@ -1,0 +1,347 @@
+# -*- coding: utf-8 -*-
+"""Agent 对话抽屉、Tier 2 提案审批、缓存与预算观测接口。"""
+from __future__ import annotations
+
+import json
+from datetime import date
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
+
+from lifehub.agent.db import AgentStore
+from lifehub.agent.runtime import AgentRuntime
+from lifehub.api import deps
+from lifehub.api.common import ApiError, not_found
+from lifehub.api.schemas.agent import (
+    AgentMessageCreateIn,
+    AgentMessageListOut,
+    AgentMessageOut,
+    AgentObservabilityOut,
+    AgentProposalDecideIn,
+    AgentProposalListOut,
+    AgentProposalOut,
+    AgentSessionCreateIn,
+    AgentSessionListOut,
+    AgentSessionOut,
+    AgentStatusOut,
+    AuditEntryOut,
+    CacheLayerMetricOut,
+    CachePurgeOut,
+    EpochStateOut,
+)
+from lifehub.cache.epoch import EpochBus
+from lifehub.cache.snapshots import SnapshotManager
+from lifehub.cache.spillover import SpilloverManager
+from lifehub.cache.store import CacheStore
+from lifehub.settings import Settings
+from lifehub.state import StateStore
+from lifehub.tools.registry import ToolContext
+
+router = APIRouter(prefix="/agent", tags=["agent"])
+
+
+def _session_out(row: dict[str, Any]) -> AgentSessionOut:
+    return AgentSessionOut(
+        id=str(row["id"]),
+        channel=str(row["channel"]),
+        title=str(row["title"]),
+        active_model=str(row.get("active_model") or ""),
+        page_context_key=str(row.get("page_context_key") or ""),
+        checkpoint_up_to_seq=int(row.get("checkpoint_up_to_seq") or 0),
+        total_input_tokens=int(row.get("total_input_tokens") or 0),
+        total_cached_tokens=int(row.get("total_cached_tokens") or 0),
+        total_output_tokens=int(row.get("total_output_tokens") or 0),
+        est_cost_cny=float(row.get("est_cost_cny") or 0.0),
+        created_at=str(row["created_at"]),
+        updated_at=str(row["updated_at"]),
+    )
+
+
+def _proposal_out(row: dict[str, Any]) -> AgentProposalOut:
+    return AgentProposalOut(
+        id=str(row["id"]),
+        session_id=str(row.get("session_id") or ""),
+        domain=str(row["domain"]),
+        target_path=str(row["target_path"]),
+        action_type=str(row["action_type"]),
+        title=str(row["title"]),
+        rationale=str(row.get("rationale") or ""),
+        diff=dict(row.get("diff") or {}),
+        base_epoch=dict(row.get("base_epoch") or {}),
+        status=row["status"],
+        decision_note=str(row.get("decision_note") or ""),
+        created_at=str(row["created_at"]),
+        decided_at=row.get("decided_at"),
+        applied_at=row.get("applied_at"),
+    )
+
+
+@router.get("/status", response_model=AgentStatusOut, summary="Agent 运行态状态、模型配置与预算概览")
+def agent_status(
+    s: Settings = Depends(deps.settings),
+    runtime: AgentRuntime = Depends(deps.agent_runtime),
+    agent_store: AgentStore = Depends(deps.agent_store),
+    today: date = Depends(deps.today),
+):
+    budget = agent_store.budget_summary(today_iso=today.isoformat())
+    pending = len(agent_store.list_proposals(status="pending", limit=200))
+    return AgentStatusOut(
+        configured=runtime.router.is_configured,
+        chat_model=s.agent_model_chat,
+        compaction_model=s.agent_model_compaction,
+        local_slot_configured=runtime.router.has_local_slot,
+        mcp_http_enabled=s.mcp_http_enabled,
+        mcp_readonly=s.mcp_readonly,
+        tool_count=len(runtime.gateway.registry.list_specs()),
+        daily_budget_cny=s.agent_daily_budget_cny,
+        monthly_budget_cny=s.agent_monthly_budget_cny,
+        today_cost_cny=float(budget["today"]["est_cost_cny"]),
+        month_cost_cny=float(budget["month"]["est_cost_cny"]),
+        pending_proposal_count=pending,
+    )
+
+
+@router.get("/sessions", response_model=AgentSessionListOut, summary="获取最近 Agent 对话会话列表")
+def list_sessions(
+    limit: int = Query(default=30, ge=1, le=100),
+    agent_store: AgentStore = Depends(deps.agent_store),
+):
+    return AgentSessionListOut(items=[_session_out(r) for r in agent_store.list_sessions(limit=limit)])
+
+
+@router.post("/sessions", status_code=201, response_model=AgentSessionOut, summary="创建新的 Agent 对话会话")
+def create_session(
+    body: AgentSessionCreateIn,
+    s: Settings = Depends(deps.settings),
+    agent_store: AgentStore = Depends(deps.agent_store),
+):
+    rec = agent_store.create_session(
+        channel="web_drawer",
+        title=body.title,
+        active_model=s.agent_model_chat,
+        page_context_key=body.page_context_key,
+    )
+    return _session_out(rec)
+
+
+@router.get("/sessions/{session_id}/messages", response_model=AgentMessageListOut, summary="加载单个会话的对话历史与溯源胶囊")
+def list_session_messages(
+    session_id: str,
+    agent_store: AgentStore = Depends(deps.agent_store),
+):
+    sess = agent_store.get_session(session_id)
+    if sess is None:
+        raise not_found(f"会话 {session_id}")
+    msgs = [
+        AgentMessageOut(
+            id=m["id"],
+            session_id=m["session_id"],
+            seq=m["seq"],
+            role=m["role"],
+            content=m["content"],
+            tool_name=m.get("tool_name") or "",
+            token_usage=m.get("token_usage") or {},
+            trace=m.get("trace") or {},
+            created_at=m["created_at"],
+        )
+        for m in agent_store.list_messages(session_id)
+        if m["role"] in {"user", "assistant"} and (m.get("content") or m["role"] == "user")
+    ]
+    return AgentMessageListOut(session=_session_out(sess), items=msgs)
+
+
+@router.post("/sessions/{session_id}/messages", summary="发送对话消息并以 SSE 流式返回回复、工具调用与溯源胶囊")
+def send_session_message(
+    session_id: str,
+    body: AgentMessageCreateIn,
+    s: Settings = Depends(deps.settings),
+    store: StateStore = Depends(deps.state),
+    agent_store: AgentStore = Depends(deps.agent_store),
+    cache: CacheStore = Depends(deps.cache_store),
+    epoch_bus: EpochBus = Depends(deps.epoch_bus),
+    snapshots: SnapshotManager = Depends(deps.snapshots),
+    spillover: SpilloverManager = Depends(deps.spillover),
+    runtime: AgentRuntime = Depends(deps.agent_runtime),
+    w=Depends(deps.world),
+    led=Depends(deps.ledger_optional),
+    today: date = Depends(deps.today),
+):
+    if agent_store.get_session(session_id) is None:
+        raise not_found(f"会话 {session_id}")
+
+    ctx = ToolContext(
+        world_provider=lambda: w,
+        state=store,
+        ledger_provider=lambda: led,
+        settings=s,
+        today_provider=lambda: today,
+        epoch_bus=epoch_bus,
+        cache=cache,
+        snapshots=snapshots,
+        spillover=spillover,
+        agent_store=agent_store,
+        channel="web_drawer",
+        session_id=session_id,
+        readonly_mode=False,
+    )
+
+    def _event_stream():
+        for ev in runtime.run_turn(
+            session_id,
+            body.content,
+            ctx=ctx,
+            page_context_key=body.page_context_key,
+        ):
+            yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        _event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.get("/proposals", response_model=AgentProposalListOut, summary="查询 Tier 2 权威数据变更提案列表")
+def list_proposals(
+    status: str = Query(default="pending"),
+    limit: int = Query(default=50, ge=1, le=200),
+    agent_store: AgentStore = Depends(deps.agent_store),
+):
+    return AgentProposalListOut(items=[_proposal_out(r) for r in agent_store.list_proposals(status=status, limit=limit)])
+
+
+@router.post("/proposals/{proposal_id}/decide", response_model=AgentProposalOut, summary="审批或驳回 Tier 2 权威数据变更提案")
+def decide_proposal(
+    proposal_id: str,
+    body: AgentProposalDecideIn,
+    agent_store: AgentStore = Depends(deps.agent_store),
+    epoch_bus: EpochBus = Depends(deps.epoch_bus),
+):
+    prop = agent_store.get_proposal(proposal_id)
+    if prop is None:
+        raise not_found(f"提案 {proposal_id}")
+    if prop["status"] != "pending":
+        raise ApiError(409, "proposal_already_decided", f"提案当前状态为 {prop['status']}，不可重复审批")
+
+    if body.decision == "approved":
+        base_epoch = prop.get("base_epoch") or {}
+        _, cur_epoch = epoch_bus.digest(("data_git", "ledger", "car", "house"))
+        if base_epoch.get("data_git") and cur_epoch.get("data_git") != base_epoch.get("data_git"):
+            stale_rec = agent_store.decide_proposal(
+                proposal_id,
+                decision="stale",
+                note="数据仓版本已变更，该提案基于旧版事实，已自动标为过期",
+            )
+            raise ApiError(
+                409,
+                "proposal_stale",
+                "数据仓在提案创建后已发生变更，为防止基于旧事实误改，已将该提案标为 stale，请重新生成",
+                {"proposal": _proposal_out(stale_rec).model_dump(by_alias=True)} if stale_rec else None,
+            )
+
+    updated = agent_store.decide_proposal(proposal_id, decision=body.decision, note=body.note)
+    assert updated is not None
+    return _proposal_out(updated)
+
+
+@router.get("/observability", response_model=AgentObservabilityOut, summary="观测面板：L1/L2/L3 缓存命中率、Epoch 版本、费用预算与最近审计")
+def agent_observability(
+    days: int = Query(default=7, ge=1, le=30),
+    s: Settings = Depends(deps.settings),
+    cache: CacheStore = Depends(deps.cache_store),
+    epoch_bus: EpochBus = Depends(deps.epoch_bus),
+    agent_store: AgentStore = Depends(deps.agent_store),
+    today: date = Depends(deps.today),
+):
+    raw_metrics = cache.get_metrics(days=days, today_iso=today.isoformat())
+    agg: dict[str, dict[str, int]] = {}
+    for layer_name in ("L1_PREFIX", "L2_SNAP", "L3_TOOL", "L3_SPILL", "L3_IDEMP"):
+        agg[layer_name] = {"hits": 0, "misses": 0, "stale_hits": 0, "saved_tokens_est": 0, "saved_latency_ms": 0}
+    for row in raw_metrics:
+        b = agg.setdefault(
+            str(row["layer"]),
+            {"hits": 0, "misses": 0, "stale_hits": 0, "saved_tokens_est": 0, "saved_latency_ms": 0},
+        )
+        b["hits"] += int(row["hits"])
+        b["misses"] += int(row["misses"])
+        b["stale_hits"] += int(row["stale_hits"])
+        b["saved_tokens_est"] += int(row["saved_tokens_est"])
+        b["saved_latency_ms"] += int(row["saved_latency_ms"])
+
+    layers: list[CacheLayerMetricOut] = []
+    for layer_name, b in agg.items():
+        total = b["hits"] + b["stale_hits"] + b["misses"]
+        rate = round((b["hits"] + b["stale_hits"]) / total, 4) if total > 0 else 0.0
+        layers.append(
+            CacheLayerMetricOut(
+                layer=layer_name,
+                hits=b["hits"],
+                misses=b["misses"],
+                stale_hits=b["stale_hits"],
+                hit_rate=rate,
+                saved_tokens_est=b["saved_tokens_est"],
+                saved_latency_ms=b["saved_latency_ms"],
+            )
+        )
+
+    epochs_raw = epoch_bus.snapshot_all()
+    epochs_out = [
+        EpochStateOut(
+            epoch_key=k,
+            version=int(v["version"]),
+            fingerprint=str(v.get("fingerprint") or ""),
+            updated_at=str(v.get("updated_at") or ""),
+        )
+        for k, v in sorted(epochs_raw.items())
+    ]
+    recent = [
+        AuditEntryOut(
+            id=int(a["id"]),
+            session_id=str(a.get("session_id") or ""),
+            channel=str(a["channel"]),
+            tool_name=str(a["tool_name"]),
+            tier=str(a["tier"]),
+            privacy_level=str(a["privacy_level"]),
+            cache_outcome=str(a["cache_outcome"]),
+            spilled=bool(a["spilled"]),
+            dlp_redactions=int(a["dlp_redactions"]),
+            epoch_digest=str(a.get("epoch_digest") or ""),
+            latency_ms=int(a["latency_ms"]),
+            status=str(a["status"]),
+            error=str(a.get("error") or ""),
+            created_at=str(a["created_at"]),
+        )
+        for a in agent_store.list_recent_audit(limit=25)
+    ]
+    return AgentObservabilityOut(
+        cache_layers=layers,
+        storage=cache.storage_stats(),
+        epochs=epochs_out,
+        budget=agent_store.budget_summary(today_iso=today.isoformat()),
+        daily_budget_cny=s.agent_daily_budget_cny,
+        monthly_budget_cny=s.agent_monthly_budget_cny,
+        recent_audit=recent,
+    )
+
+
+@router.post("/cache/purge", response_model=CachePurgeOut, summary="手动清空 cache.db 并重新预热 L2 领域快照")
+def purge_cache(
+    cache: CacheStore = Depends(deps.cache_store),
+    snapshots: SnapshotManager = Depends(deps.snapshots),
+    store: StateStore = Depends(deps.state),
+    w=Depends(deps.world),
+    led=Depends(deps.ledger_optional),
+    today: date = Depends(deps.today),
+):
+    cleared = cache.purge()
+    warmed = snapshots.warm_all(
+        world_provider=lambda: w,
+        store=store,
+        ledger_provider=lambda: led,
+        today=today,
+    )
+    return CachePurgeOut(ok=True, cleared=cleared, warmed=warmed)

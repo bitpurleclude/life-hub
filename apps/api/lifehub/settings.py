@@ -51,6 +51,20 @@ class Settings:
     statement_sync_hours: str = "09:00,21:00"    # 每日巡检时刻（Asia/Shanghai，逗号分隔）
     statement_ai_classify: bool = False          # 可选：未命中规则时是否调用 DeepSeek 生成分类建议
     statement_webhook_url: str | None = None     # 可选：账单提醒专用 Webhook（留空则复用 LIFEHUB_RADAR_WEBHOOK_URL）
+    agent_db: Path | None = None                 # Agent 运行库路径（LIFEHUB_AGENT_DB；demo 为 None=内存库）
+    cache_db: Path | None = None                 # 可重建缓存库路径（LIFEHUB_CACHE_DB；绝不进备份）
+    mcp_http_enabled: bool = False               # 是否启用远程 Streamable HTTP /mcp 端点（LIFEHUB_MCP_HTTP_ENABLED）
+    mcp_token: str | None = None                 # /mcp 独立 Bearer 鉴权令牌（LIFEHUB_MCP_TOKEN）
+    mcp_readonly: bool = False                   # MCP 通道是否强制只读（LIFEHUB_MCP_READONLY）
+    agent_api_key: str | None = None             # Agent 主力模型密钥（默认回退 LIFEHUB_DEEPSEEK_API_KEY）
+    agent_base_url: str | None = None            # Agent 模型 OpenAI 兼容基址（默认回退 LIFEHUB_DEEPSEEK_BASE_URL）
+    agent_model_chat: str = "deepseek-chat"      # Agent 对话主力模型（LIFEHUB_AGENT_MODEL_CHAT）
+    agent_model_compaction: str = "deepseek-chat"  # 会话增量压缩模型（LIFEHUB_AGENT_MODEL_COMPACTION）
+    agent_local_base_url: str | None = None      # 预留：本地 P0 隐私模型基址（LIFEHUB_AGENT_LOCAL_BASE_URL）
+    agent_local_model: str | None = None         # 预留：本地 P0 隐私模型名（LIFEHUB_AGENT_LOCAL_MODEL）
+    agent_daily_budget_cny: float = 5.0          # Agent 每日费用熔断阈值（人民币）
+    agent_monthly_budget_cny: float = 80.0       # Agent 每月费用熔断阈值（人民币）
+    agent_max_steps: int = 8                     # 单轮对话最大工具调用步数上限
 
     @property
     def reports_dir(self) -> Path:
@@ -81,6 +95,38 @@ class Settings:
     def mail_configured(self) -> bool:
         return bool(self.mail_imap_host and self.mail_imap_user and self.mail_imap_password)
 
+    @property
+    def effective_agent_db(self) -> Path | None:
+        if self.agent_db is not None:
+            return self.agent_db
+        if self.demo:
+            return None
+        if self.state_db is not None:
+            return self.state_db.parent / "agent.db"
+        return self.data_root / ".lifehub" / "agent.db"
+
+    @property
+    def effective_cache_db(self) -> Path | None:
+        if self.cache_db is not None:
+            return self.cache_db
+        if self.demo:
+            return None
+        if self.state_db is not None:
+            return self.state_db.parent / "cache.db"
+        return self.data_root / ".lifehub" / "cache.db"
+
+    @property
+    def effective_agent_api_key(self) -> str | None:
+        return self.agent_api_key or self.deepseek_api_key
+
+    @property
+    def effective_agent_base_url(self) -> str:
+        return (self.agent_base_url or self.deepseek_base_url).rstrip("/")
+
+    @property
+    def agent_configured(self) -> bool:
+        return bool(self.effective_agent_api_key)
+
 
 def _env_bool(name: str, *, default: bool = False) -> bool:
     raw = os.environ.get(name)
@@ -95,6 +141,16 @@ def _env_int(name: str, *, default: int, minimum: int = 1) -> int:
         return default
     try:
         return max(minimum, int(raw.strip()))
+    except ValueError:
+        return default
+
+
+def _env_float(name: str, *, default: float, minimum: float = 0.0) -> float:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return max(minimum, float(raw.strip()))
     except ValueError:
         return default
 
@@ -152,6 +208,24 @@ def load_settings(*, demo_override: bool | None = None) -> Settings:
     statement_sync_hours = (os.environ.get("LIFEHUB_STATEMENT_SYNC_HOURS") or "09:00,21:00").strip() or "09:00,21:00"
     statement_ai_classify = _env_bool("LIFEHUB_STATEMENT_AI_CLASSIFY", default=False)
     statement_webhook_url = (os.environ.get("LIFEHUB_STATEMENT_WEBHOOK_URL") or "").strip() or None
+    adb = (os.environ.get("LIFEHUB_AGENT_DB") or "").strip()
+    agent_db = Path(adb) if (adb and not demo) else None
+    cdb = (os.environ.get("LIFEHUB_CACHE_DB") or "").strip()
+    cache_db = Path(cdb) if (cdb and not demo) else None
+    mcp_http_enabled = _env_bool("LIFEHUB_MCP_HTTP_ENABLED", default=False)
+    mcp_token = (os.environ.get("LIFEHUB_MCP_TOKEN") or "").strip() or None
+    mcp_readonly = _env_bool("LIFEHUB_MCP_READONLY", default=False)
+    agent_api_key = (os.environ.get("LIFEHUB_AGENT_API_KEY") or "").strip() or None
+    agent_base_url = (os.environ.get("LIFEHUB_AGENT_BASE_URL") or "").strip().rstrip("/") or None
+    agent_model_chat = (os.environ.get("LIFEHUB_AGENT_MODEL_CHAT") or "deepseek-chat").strip() or "deepseek-chat"
+    agent_model_compaction = (
+        (os.environ.get("LIFEHUB_AGENT_MODEL_COMPACTION") or agent_model_chat).strip() or agent_model_chat
+    )
+    agent_local_base_url = (os.environ.get("LIFEHUB_AGENT_LOCAL_BASE_URL") or "").strip().rstrip("/") or None
+    agent_local_model = (os.environ.get("LIFEHUB_AGENT_LOCAL_MODEL") or "").strip() or None
+    agent_daily_budget_cny = _env_float("LIFEHUB_AGENT_DAILY_BUDGET_CNY", default=5.0, minimum=0.0)
+    agent_monthly_budget_cny = _env_float("LIFEHUB_AGENT_MONTHLY_BUDGET_CNY", default=80.0, minimum=0.0)
+    agent_max_steps = _env_int("LIFEHUB_AGENT_MAX_STEPS", default=8, minimum=1)
     return Settings(
         data_root=root,
         demo=demo,
@@ -184,4 +258,18 @@ def load_settings(*, demo_override: bool | None = None) -> Settings:
         statement_sync_hours=statement_sync_hours,
         statement_ai_classify=statement_ai_classify,
         statement_webhook_url=statement_webhook_url,
+        agent_db=agent_db,
+        cache_db=cache_db,
+        mcp_http_enabled=mcp_http_enabled,
+        mcp_token=mcp_token,
+        mcp_readonly=mcp_readonly,
+        agent_api_key=agent_api_key,
+        agent_base_url=agent_base_url,
+        agent_model_chat=agent_model_chat,
+        agent_model_compaction=agent_model_compaction,
+        agent_local_base_url=agent_local_base_url,
+        agent_local_model=agent_local_model,
+        agent_daily_budget_cny=agent_daily_budget_cny,
+        agent_monthly_budget_cny=agent_monthly_budget_cny,
+        agent_max_steps=agent_max_steps,
     )

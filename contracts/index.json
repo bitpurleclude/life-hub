@@ -206,6 +206,41 @@
       "path": "/api/v1/ledger/statements",
       "exampleUrl": null,
       "file": "examples/ledger-statements.json"
+    },
+    {
+      "name": "agent-status",
+      "method": "GET",
+      "path": "/api/v1/agent/status",
+      "exampleUrl": null,
+      "file": "examples/agent-status.json"
+    },
+    {
+      "name": "agent-sessions",
+      "method": "GET",
+      "path": "/api/v1/agent/sessions",
+      "exampleUrl": null,
+      "file": "examples/agent-sessions.json"
+    },
+    {
+      "name": "agent-session-messages",
+      "method": "GET",
+      "path": "/api/v1/agent/sessions/{session_id}/messages",
+      "exampleUrl": "/api/v1/agent/sessions/sess_demo_welcome/messages",
+      "file": "examples/agent-session-messages.json"
+    },
+    {
+      "name": "agent-proposals",
+      "method": "GET",
+      "path": "/api/v1/agent/proposals",
+      "exampleUrl": null,
+      "file": "examples/agent-proposals.json"
+    },
+    {
+      "name": "agent-observability",
+      "method": "GET",
+      "path": "/api/v1/agent/observability",
+      "exampleUrl": null,
+      "file": "examples/agent-observability.json"
     }
   ]
 }

@@ -3300,10 +3300,925 @@
           }
         }
       }
+    },
+    "/api/v1/agent/status": {
+      "get": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Agent 运行态状态、模型配置与预算概览",
+        "operationId": "agent_status_api_v1_agent_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentStatusOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/sessions": {
+      "get": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "获取最近 Agent 对话会话列表",
+        "operationId": "list_sessions_api_v1_agent_sessions_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSessionListOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "创建新的 Agent 对话会话",
+        "operationId": "create_session_api_v1_agent_sessions_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentSessionCreateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSessionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/sessions/{session_id}/messages": {
+      "get": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "加载单个会话的对话历史与溯源胶囊",
+        "operationId": "list_session_messages_api_v1_agent_sessions__session_id__messages_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMessageListOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "发送对话消息并以 SSE 流式返回回复、工具调用与溯源胶囊",
+        "operationId": "send_session_message_api_v1_agent_sessions__session_id__messages_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentMessageCreateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/proposals": {
+      "get": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "查询 Tier 2 权威数据变更提案列表",
+        "operationId": "list_proposals_api_v1_agent_proposals_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "pending",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProposalListOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/proposals/{proposal_id}/decide": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "审批或驳回 Tier 2 权威数据变更提案",
+        "operationId": "decide_proposal_api_v1_agent_proposals__proposal_id__decide_post",
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentProposalDecideIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProposalOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/observability": {
+      "get": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "观测面板：L1/L2/L3 缓存命中率、Epoch 版本、费用预算与最近审计",
+        "operationId": "agent_observability_api_v1_agent_observability_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 30,
+              "minimum": 1,
+              "default": 7,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentObservabilityOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/cache/purge": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "手动清空 cache.db 并重新预热 L2 领域快照",
+        "operationId": "purge_cache_api_v1_agent_cache_purge_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CachePurgeOut"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AgentMessageCreateIn": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Content"
+          },
+          "pageContextKey": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Page Context Key",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "title": "AgentMessageCreateIn"
+      },
+      "AgentMessageListOut": {
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/AgentSessionOut",
+            "title": "Session"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMessageOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "session",
+          "items"
+        ],
+        "title": "AgentMessageListOut"
+      },
+      "AgentMessageOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sessionId": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "toolName": {
+            "type": "string",
+            "title": "Tool Name",
+            "default": ""
+          },
+          "tokenUsage": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Token Usage"
+          },
+          "trace": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Trace"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sessionId",
+          "seq",
+          "role",
+          "content",
+          "createdAt"
+        ],
+        "title": "AgentMessageOut"
+      },
+      "AgentObservabilityOut": {
+        "properties": {
+          "cacheLayers": {
+            "items": {
+              "$ref": "#/components/schemas/CacheLayerMetricOut"
+            },
+            "type": "array",
+            "title": "Cache Layers"
+          },
+          "storage": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Storage"
+          },
+          "epochs": {
+            "items": {
+              "$ref": "#/components/schemas/EpochStateOut"
+            },
+            "type": "array",
+            "title": "Epochs"
+          },
+          "budget": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Budget"
+          },
+          "dailyBudgetCny": {
+            "type": "number",
+            "title": "Daily Budget Cny"
+          },
+          "monthlyBudgetCny": {
+            "type": "number",
+            "title": "Monthly Budget Cny"
+          },
+          "recentAudit": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntryOut"
+            },
+            "type": "array",
+            "title": "Recent Audit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cacheLayers",
+          "storage",
+          "epochs",
+          "budget",
+          "dailyBudgetCny",
+          "monthlyBudgetCny",
+          "recentAudit"
+        ],
+        "title": "AgentObservabilityOut"
+      },
+      "AgentProposalDecideIn": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "title": "Decision"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "title": "AgentProposalDecideIn"
+      },
+      "AgentProposalListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AgentProposalOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AgentProposalListOut"
+      },
+      "AgentProposalOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sessionId": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "targetPath": {
+            "type": "string",
+            "title": "Target Path"
+          },
+          "actionType": {
+            "type": "string",
+            "title": "Action Type"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "rationale": {
+            "type": "string",
+            "title": "Rationale"
+          },
+          "diff": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Diff"
+          },
+          "baseEpoch": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Base Epoch"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "applied",
+              "stale"
+            ],
+            "title": "Status"
+          },
+          "decisionNote": {
+            "type": "string",
+            "title": "Decision Note"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "decidedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "appliedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sessionId",
+          "domain",
+          "targetPath",
+          "actionType",
+          "title",
+          "rationale",
+          "diff",
+          "baseEpoch",
+          "status",
+          "decisionNote",
+          "createdAt"
+        ],
+        "title": "AgentProposalOut"
+      },
+      "AgentSessionCreateIn": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Title",
+            "default": "新对话"
+          },
+          "pageContextKey": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Page Context Key",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AgentSessionCreateIn"
+      },
+      "AgentSessionListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AgentSessionOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AgentSessionListOut"
+      },
+      "AgentSessionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "activeModel": {
+            "type": "string",
+            "title": "Active Model"
+          },
+          "pageContextKey": {
+            "type": "string",
+            "title": "Page Context Key"
+          },
+          "checkpointUpToSeq": {
+            "type": "integer",
+            "title": "Checkpoint Up To Seq"
+          },
+          "totalInputTokens": {
+            "type": "integer",
+            "title": "Total Input Tokens"
+          },
+          "totalCachedTokens": {
+            "type": "integer",
+            "title": "Total Cached Tokens"
+          },
+          "totalOutputTokens": {
+            "type": "integer",
+            "title": "Total Output Tokens"
+          },
+          "estCostCny": {
+            "type": "number",
+            "title": "Est Cost Cny"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "channel",
+          "title",
+          "activeModel",
+          "pageContextKey",
+          "checkpointUpToSeq",
+          "totalInputTokens",
+          "totalCachedTokens",
+          "totalOutputTokens",
+          "estCostCny",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "AgentSessionOut"
+      },
+      "AgentStatusOut": {
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "title": "Configured"
+          },
+          "chatModel": {
+            "type": "string",
+            "title": "Chat Model"
+          },
+          "compactionModel": {
+            "type": "string",
+            "title": "Compaction Model"
+          },
+          "localSlotConfigured": {
+            "type": "boolean",
+            "title": "Local Slot Configured"
+          },
+          "mcpHttpEnabled": {
+            "type": "boolean",
+            "title": "Mcp Http Enabled"
+          },
+          "mcpReadonly": {
+            "type": "boolean",
+            "title": "Mcp Readonly"
+          },
+          "toolCount": {
+            "type": "integer",
+            "title": "Tool Count"
+          },
+          "dailyBudgetCny": {
+            "type": "number",
+            "title": "Daily Budget Cny"
+          },
+          "monthlyBudgetCny": {
+            "type": "number",
+            "title": "Monthly Budget Cny"
+          },
+          "todayCostCny": {
+            "type": "number",
+            "title": "Today Cost Cny"
+          },
+          "monthCostCny": {
+            "type": "number",
+            "title": "Month Cost Cny"
+          },
+          "pendingProposalCount": {
+            "type": "integer",
+            "title": "Pending Proposal Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "configured",
+          "chatModel",
+          "compactionModel",
+          "localSlotConfigured",
+          "mcpHttpEnabled",
+          "mcpReadonly",
+          "toolCount",
+          "dailyBudgetCny",
+          "monthlyBudgetCny",
+          "todayCostCny",
+          "monthCostCny",
+          "pendingProposalCount"
+        ],
+        "title": "AgentStatusOut"
+      },
+      "AuditEntryOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "sessionId": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "toolName": {
+            "type": "string",
+            "title": "Tool Name"
+          },
+          "tier": {
+            "type": "string",
+            "title": "Tier"
+          },
+          "privacyLevel": {
+            "type": "string",
+            "title": "Privacy Level"
+          },
+          "cacheOutcome": {
+            "type": "string",
+            "title": "Cache Outcome"
+          },
+          "spilled": {
+            "type": "boolean",
+            "title": "Spilled"
+          },
+          "dlpRedactions": {
+            "type": "integer",
+            "title": "Dlp Redactions"
+          },
+          "epochDigest": {
+            "type": "string",
+            "title": "Epoch Digest"
+          },
+          "latencyMs": {
+            "type": "integer",
+            "title": "Latency Ms"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sessionId",
+          "channel",
+          "toolName",
+          "tier",
+          "privacyLevel",
+          "cacheOutcome",
+          "spilled",
+          "dlpRedactions",
+          "epochDigest",
+          "latencyMs",
+          "status",
+          "error",
+          "createdAt"
+        ],
+        "title": "AuditEntryOut"
+      },
       "AuthLoginIn": {
         "properties": {
           "username": {
@@ -3592,6 +4507,80 @@
           "file"
         ],
         "title": "Body_upload_statement_api_v1_ledger_statements_upload_post"
+      },
+      "CacheLayerMetricOut": {
+        "properties": {
+          "layer": {
+            "type": "string",
+            "title": "Layer"
+          },
+          "hits": {
+            "type": "integer",
+            "title": "Hits"
+          },
+          "misses": {
+            "type": "integer",
+            "title": "Misses"
+          },
+          "staleHits": {
+            "type": "integer",
+            "title": "Stale Hits"
+          },
+          "hitRate": {
+            "type": "number",
+            "title": "Hit Rate"
+          },
+          "savedTokensEst": {
+            "type": "integer",
+            "title": "Saved Tokens Est"
+          },
+          "savedLatencyMs": {
+            "type": "integer",
+            "title": "Saved Latency Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "layer",
+          "hits",
+          "misses",
+          "staleHits",
+          "hitRate",
+          "savedTokensEst",
+          "savedLatencyMs"
+        ],
+        "title": "CacheLayerMetricOut"
+      },
+      "CachePurgeOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "cleared": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Cleared"
+          },
+          "warmed": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Warmed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cleared",
+          "warmed"
+        ],
+        "title": "CachePurgeOut"
       },
       "CalendarDayOut": {
         "properties": {
@@ -7798,6 +8787,35 @@
           "status"
         ],
         "title": "DecisionOut"
+      },
+      "EpochStateOut": {
+        "properties": {
+          "epochKey": {
+            "type": "string",
+            "title": "Epoch Key"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "fingerprint": {
+            "type": "string",
+            "title": "Fingerprint"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "epochKey",
+          "version",
+          "fingerprint",
+          "updatedAt"
+        ],
+        "title": "EpochStateOut"
       },
       "FinancePolicyOut": {
         "properties": {

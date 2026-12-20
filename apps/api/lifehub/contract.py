@@ -55,6 +55,11 @@ EXAMPLES = [
     ("ledger-categories", "GET", "/ledger/categories", None),
     ("ledger-imports", "GET", "/ledger/imports", None),
     ("ledger-statements", "GET", "/ledger/statements", None),
+    ("agent-status", "GET", "/agent/status", None),
+    ("agent-sessions", "GET", "/agent/sessions", None),
+    ("agent-session-messages", "GET", "/agent/sessions/{session_id}/messages", "/agent/sessions/sess_demo_welcome/messages"),
+    ("agent-proposals", "GET", "/agent/proposals", None),
+    ("agent-observability", "GET", "/agent/observability", None),
 ]
 
 

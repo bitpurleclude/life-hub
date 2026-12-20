@@ -65,6 +65,14 @@ class Settings:
     agent_daily_budget_cny: float = 5.0          # Agent 每日费用熔断阈值（人民币）
     agent_monthly_budget_cny: float = 80.0       # Agent 每月费用熔断阈值（人民币）
     agent_max_steps: int = 8                     # 单轮对话最大工具调用步数上限
+    proactive_scheduler_enabled: bool = True     # 是否启用主动巡检与周报定时调度（LIFEHUB_PROACTIVE_SCHEDULER）
+    proactive_webhook_url: str | None = None     # 可选：主动巡检与周报推送 Webhook（留空复用 radar_webhook_url）
+    feishu_enabled: bool = False                 # 是否启用飞书机器人 Webhook 通道（LIFEHUB_FEISHU_ENABLED）
+    feishu_app_id: str | None = None             # 飞书应用 App ID（LIFEHUB_FEISHU_APP_ID）
+    feishu_app_secret: str | None = None         # 飞书应用 App Secret（LIFEHUB_FEISHU_APP_SECRET）
+    feishu_verification_token: str | None = None # 飞书事件订阅 Verification Token（LIFEHUB_FEISHU_VERIFICATION_TOKEN）
+    feishu_encrypt_key: str | None = None        # 可选：飞书回调签名校验密钥（LIFEHUB_FEISHU_ENCRYPT_KEY）
+    feishu_allowed_open_ids: tuple[str, ...] = ()  # 飞书私信允许访问的 open_id 白名单（逗号分隔）
 
     @property
     def reports_dir(self) -> Path:
@@ -126,6 +134,14 @@ class Settings:
     @property
     def agent_configured(self) -> bool:
         return bool(self.effective_agent_api_key)
+
+    @property
+    def effective_proactive_webhook_url(self) -> str | None:
+        return self.proactive_webhook_url or self.radar_webhook_url
+
+    @property
+    def feishu_configured(self) -> bool:
+        return bool(self.feishu_enabled and self.feishu_verification_token)
 
 
 def _env_bool(name: str, *, default: bool = False) -> bool:
@@ -226,6 +242,15 @@ def load_settings(*, demo_override: bool | None = None) -> Settings:
     agent_daily_budget_cny = _env_float("LIFEHUB_AGENT_DAILY_BUDGET_CNY", default=5.0, minimum=0.0)
     agent_monthly_budget_cny = _env_float("LIFEHUB_AGENT_MONTHLY_BUDGET_CNY", default=80.0, minimum=0.0)
     agent_max_steps = _env_int("LIFEHUB_AGENT_MAX_STEPS", default=8, minimum=1)
+    proactive_scheduler_enabled = _env_bool("LIFEHUB_PROACTIVE_SCHEDULER", default=not demo)
+    proactive_webhook_url = (os.environ.get("LIFEHUB_PROACTIVE_WEBHOOK_URL") or "").strip() or None
+    feishu_enabled = _env_bool("LIFEHUB_FEISHU_ENABLED", default=False)
+    feishu_app_id = (os.environ.get("LIFEHUB_FEISHU_APP_ID") or "").strip() or None
+    feishu_app_secret = (os.environ.get("LIFEHUB_FEISHU_APP_SECRET") or "").strip() or None
+    feishu_verification_token = (os.environ.get("LIFEHUB_FEISHU_VERIFICATION_TOKEN") or "").strip() or None
+    feishu_encrypt_key = (os.environ.get("LIFEHUB_FEISHU_ENCRYPT_KEY") or "").strip() or None
+    raw_open_ids = (os.environ.get("LIFEHUB_FEISHU_ALLOWED_OPEN_IDS") or "").strip()
+    feishu_allowed_open_ids = tuple(x.strip() for x in raw_open_ids.split(",") if x.strip())
     return Settings(
         data_root=root,
         demo=demo,
@@ -272,4 +297,12 @@ def load_settings(*, demo_override: bool | None = None) -> Settings:
         agent_daily_budget_cny=agent_daily_budget_cny,
         agent_monthly_budget_cny=agent_monthly_budget_cny,
         agent_max_steps=agent_max_steps,
+        proactive_scheduler_enabled=proactive_scheduler_enabled,
+        proactive_webhook_url=proactive_webhook_url,
+        feishu_enabled=feishu_enabled,
+        feishu_app_id=feishu_app_id,
+        feishu_app_secret=feishu_app_secret,
+        feishu_verification_token=feishu_verification_token,
+        feishu_encrypt_key=feishu_encrypt_key,
+        feishu_allowed_open_ids=feishu_allowed_open_ids,
     )

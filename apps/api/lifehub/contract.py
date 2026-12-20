@@ -60,6 +60,7 @@ EXAMPLES = [
     ("agent-session-messages", "GET", "/agent/sessions/{session_id}/messages", "/agent/sessions/sess_demo_welcome/messages"),
     ("agent-proposals", "GET", "/agent/proposals", None),
     ("agent-observability", "GET", "/agent/observability", None),
+    ("agent-proactive", "GET", "/agent/proactive", None),
 ]
 
 

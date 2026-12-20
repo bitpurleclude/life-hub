@@ -75,6 +75,18 @@ def agent_runtime(request: Request):
     return request.app.state.agent_runtime
 
 
+def proactive_engine(request: Request):
+    return request.app.state.proactive_engine
+
+
+def proactive_scheduler(request: Request):
+    return request.app.state.proactive_scheduler
+
+
+def feishu_adapter(request: Request):
+    return request.app.state.feishu_adapter
+
+
 def ledger_optional(request: Request) -> Ledger | None:
     """总控台这类接口用：账本没接入时返回 None，由调用方降级，不报错。真实模式下支持免重启热重载。"""
     mgr = getattr(request.app.state, "ledger_manager", None)

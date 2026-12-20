@@ -22,6 +22,8 @@ class AgentStatusOut(CamelModel):
     today_cost_cny: float
     month_cost_cny: float
     pending_proposal_count: int
+    feishu_enabled: bool = False
+    unread_alert_count: int = 0
 
 
 class AgentSessionCreateIn(CamelModel):
@@ -144,3 +146,75 @@ class CachePurgeOut(CamelModel):
     ok: bool = True
     cleared: dict[str, int]
     warmed: dict[str, str]
+
+
+class ProactiveConfigOut(CamelModel):
+    enabled: bool
+    daily_scan_time: str
+    weekly_digest_enabled: bool
+    weekly_digest_day: int
+    weekly_digest_time: str
+    anomaly_multiplier: float
+    anomaly_min_yuan: float
+    deadline_horizon_days: int
+    webhook_configured: bool
+    webhook_url_masked: str
+    scheduler_active: bool
+    feishu_enabled: bool
+    updated_at: str
+
+
+class ProactiveConfigUpdateIn(CamelModel):
+    enabled: bool | None = None
+    daily_scan_time: str | None = Field(default=None, max_length=10)
+    weekly_digest_enabled: bool | None = None
+    weekly_digest_day: int | None = Field(default=None, ge=0, le=6)
+    weekly_digest_time: str | None = Field(default=None, max_length=10)
+    anomaly_multiplier: float | None = Field(default=None, ge=1.2, le=10.0)
+    anomaly_min_yuan: float | None = Field(default=None, ge=10.0)
+    deadline_horizon_days: int | None = Field(default=None, ge=1, le=90)
+    webhook_url: str | None = Field(default=None, max_length=500)
+
+
+class ProactiveAlertOut(CamelModel):
+    id: str
+    kind: str
+    severity: Literal["high", "medium", "low"]
+    domain: str
+    title: str
+    summary: str
+    detail: dict[str, Any]
+    status: Literal["unread", "read", "resolved", "dismissed"]
+    created_at: str
+    updated_at: str
+
+
+class ProactiveAlertPatchIn(CamelModel):
+    status: Literal["unread", "read", "resolved", "dismissed"]
+
+
+class ProactiveRunOut(CamelModel):
+    id: str
+    mode: str
+    trigger: str
+    status: str
+    alerts_found: int
+    alerts_inserted: int
+    notified: bool
+    summary: str
+    started_at: str
+    finished_at: str | None = None
+
+
+class ProactiveRunRequestIn(CamelModel):
+    mode: Literal["anomaly_scan", "weekly_digest"] = "anomaly_scan"
+    notify: bool = True
+
+
+class ProactiveOverviewOut(CamelModel):
+    config: ProactiveConfigOut
+    unread_count: int
+    alerts: list[ProactiveAlertOut]
+    runs: list[ProactiveRunOut]
+    subscriptions: list[dict[str, Any]]
+    weekly_digest: dict[str, Any]

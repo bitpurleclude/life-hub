@@ -21,14 +21,16 @@ from lifehub.agent.db import seed_demo_agent
 from lifehub.api.common import ApiError
 from lifehub.api.ledger_manager import LedgerManager
 from lifehub.api.routes import agent as agent_routes
-from lifehub.api.routes import auth, car, car_garage, car_radar, house, house_renovation, ledger, overview, system
+from lifehub.api.routes import auth, car, car_garage, car_radar, house, house_renovation, im, ledger, overview, system
 from lifehub.api.routes.auth import LOOPBACK_HOSTS, authenticate_request
 from lifehub.auth import LoginRateLimiter
 from lifehub.backup import backup_real_databases
 from lifehub.cache import CacheStore, EpochBus, Singleflight, SnapshotManager, SpilloverManager
+from lifehub.im import FeishuAdapter
 from lifehub.ledger import connect
 from lifehub.ledger_demo import seed_demo
 from lifehub.mcp import MCPServer, create_mcp_http_router
+from lifehub.proactive import ProactiveEngine, ProactiveScheduler
 from lifehub.radar import CarRadarRunner, CarRadarScheduler
 from lifehub.radar_demo import seed_demo_radar
 from lifehub.settings import Settings, load_settings
@@ -43,6 +45,8 @@ PUBLIC_API_PATHS = {
     f"{API_PREFIX}/auth/status",
     f"{API_PREFIX}/auth/login",
     f"{API_PREFIX}/auth/logout",
+    f"{API_PREFIX}/im/feishu/webhook",
+    f"{API_PREFIX}/im/feishu/card-action",
 }
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 logger = logging.getLogger("lifehub.api")
@@ -70,13 +74,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def _lifespan(app_inst: FastAPI):
         sched = getattr(app_inst.state, "radar_scheduler", None)
         stmt_sched = getattr(app_inst.state, "statement_scheduler", None)
+        pro_sched = getattr(app_inst.state, "proactive_scheduler", None)
         if sched is not None:
             sched.start()
         if stmt_sched is not None:
             stmt_sched.start()
+        if pro_sched is not None:
+            pro_sched.start()
         try:
             yield
         finally:
+            if pro_sched is not None:
+                pro_sched.stop()
             if stmt_sched is not None:
                 stmt_sched.stop()
             if sched is not None:
@@ -181,6 +190,43 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         gateway=app.state.tool_gateway,
         context_factory=_mcp_ctx_factory,
     )
+    app.state.proactive_engine = ProactiveEngine(
+        settings=settings,
+        state=app.state.state,
+        agent_store=app.state.agent_store,
+        world_provider=lambda: get_world(settings.data_root, settings.demo),
+        ledger_provider=_current_ledger,
+        today_provider=lambda: settings.fixed_today or date.today(),
+    )
+    app.state.proactive_scheduler = ProactiveScheduler(
+        settings=settings,
+        engine=app.state.proactive_engine,
+    )
+
+    def _im_ctx_factory(channel: str) -> ToolContext:
+        return ToolContext(
+            world_provider=lambda: get_world(settings.data_root, settings.demo),
+            state=app.state.state,
+            ledger_provider=_current_ledger,
+            settings=settings,
+            today_provider=lambda: settings.fixed_today or date.today(),
+            epoch_bus=app.state.epoch_bus,
+            cache=app.state.cache_store,
+            snapshots=app.state.snapshots,
+            spillover=app.state.spillover,
+            agent_store=app.state.agent_store,
+            channel=channel,
+            readonly_mode=False,
+        )
+
+    app.state.feishu_adapter = FeishuAdapter(
+        settings=settings,
+        agent_store=app.state.agent_store,
+        cache_store=app.state.cache_store,
+        epoch_bus=app.state.epoch_bus,
+        runtime=app.state.agent_runtime,
+        context_factory=_im_ctx_factory,
+    )
 
     @app.middleware("http")
     async def _auth_and_csrf(request: Request, call_next):
@@ -236,6 +282,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         house_renovation.router,
         ledger.router,
         agent_routes.router,
+        im.router,
     ):
         app.include_router(r, prefix=API_PREFIX)
     app.include_router(create_mcp_http_router())

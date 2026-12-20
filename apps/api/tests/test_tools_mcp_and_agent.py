@@ -53,7 +53,7 @@ def test_registry_has_18_sorted_tools_and_deterministic_hash():
     app = create_app(_demo_settings())
     specs = app.state.tool_registry.list_specs()
     names = [s.name for s in specs]
-    assert len(specs) == 18
+    assert len(specs) == 20
     assert names == sorted(names)
     assert app.state.tool_registry.schema_hash() == app.state.tool_registry.schema_hash()
 
@@ -192,7 +192,7 @@ def test_mcp_stdio_and_http_transports():
     resps = [json.loads(line) for line in out.getvalue().strip().splitlines()]
     assert len(resps) == 5
     assert resps[0]["result"]["serverInfo"]["name"] == "life-hub-mcp"
-    assert len(resps[1]["result"]["tools"]) == 18
+    assert len(resps[1]["result"]["tools"]) == 20
     assert resps[2]["result"]["isError"] is False
     assert len(resps[3]["result"]["resources"]) == 4
     assert "编译态个人事实基线" in resps[4]["result"]["contents"][0]["text"]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import urllib.parse
 from datetime import date
 from typing import Any
 
@@ -29,11 +30,19 @@ from lifehub.api.schemas.agent import (
     CacheLayerMetricOut,
     CachePurgeOut,
     EpochStateOut,
+    ProactiveAlertOut,
+    ProactiveAlertPatchIn,
+    ProactiveConfigOut,
+    ProactiveConfigUpdateIn,
+    ProactiveOverviewOut,
+    ProactiveRunOut,
+    ProactiveRunRequestIn,
 )
 from lifehub.cache.epoch import EpochBus
 from lifehub.cache.snapshots import SnapshotManager
 from lifehub.cache.spillover import SpilloverManager
 from lifehub.cache.store import CacheStore
+from lifehub.proactive import ProactiveEngine, ProactiveScheduler, build_weekly_digest, detect_ledger_anomalies
 from lifehub.settings import Settings
 from lifehub.state import StateStore
 from lifehub.tools.registry import ToolContext
@@ -86,6 +95,7 @@ def agent_status(
 ):
     budget = agent_store.budget_summary(today_iso=today.isoformat())
     pending = len(agent_store.list_proposals(status="pending", limit=200))
+    unread_alerts = len(agent_store.list_proactive_alerts(status="unread", limit=200))
     return AgentStatusOut(
         configured=runtime.router.is_configured,
         chat_model=s.agent_model_chat,
@@ -99,6 +109,8 @@ def agent_status(
         today_cost_cny=float(budget["today"]["est_cost_cny"]),
         month_cost_cny=float(budget["month"]["est_cost_cny"]),
         pending_proposal_count=pending,
+        feishu_enabled=s.feishu_configured,
+        unread_alert_count=unread_alerts,
     )
 
 
@@ -345,3 +357,144 @@ def purge_cache(
         today=today,
     )
     return CachePurgeOut(ok=True, cleared=cleared, warmed=warmed)
+
+
+# ================================================================ Phase 2: 主动巡检与每周简报
+def _mask_url(url: str | None) -> str:
+    u = (url or "").strip()
+    if not u:
+        return ""
+    parsed = urllib.parse.urlsplit(u)
+    tail = u[-6:] if len(u) > 12 else "***"
+    return f"{parsed.scheme}://{parsed.netloc}/...{tail}" if parsed.netloc else "***"
+
+
+def _present_proactive_cfg(cfg: dict[str, Any], s: Settings) -> ProactiveConfigOut:
+    eff_hook = (cfg.get("webhook_url") or "").strip() or (s.effective_proactive_webhook_url or "")
+    return ProactiveConfigOut(
+        enabled=bool(cfg.get("enabled", True)),
+        daily_scan_time=str(cfg.get("daily_scan_time") or "09:30"),
+        weekly_digest_enabled=bool(cfg.get("weekly_digest_enabled", True)),
+        weekly_digest_day=int(cfg.get("weekly_digest_day", 6)),
+        weekly_digest_time=str(cfg.get("weekly_digest_time") or "20:00"),
+        anomaly_multiplier=float(cfg.get("anomaly_multiplier") or 2.5),
+        anomaly_min_yuan=float(cfg.get("anomaly_min_yuan") or 200.0),
+        deadline_horizon_days=int(cfg.get("deadline_horizon_days") or 14),
+        webhook_configured=bool(eff_hook),
+        webhook_url_masked=_mask_url(eff_hook),
+        scheduler_active=bool(not s.demo and s.proactive_scheduler_enabled),
+        feishu_enabled=s.feishu_configured,
+        updated_at=str(cfg.get("updated_at") or ""),
+    )
+
+
+def _present_alert(row: dict[str, Any]) -> ProactiveAlertOut:
+    return ProactiveAlertOut(
+        id=str(row["id"]),
+        kind=str(row["kind"]),
+        severity=row["severity"],
+        domain=str(row["domain"]),
+        title=str(row["title"]),
+        summary=str(row["summary"]),
+        detail=dict(row.get("detail") or {}),
+        status=row["status"],
+        created_at=str(row["created_at"]),
+        updated_at=str(row["updated_at"]),
+    )
+
+
+def _present_run(row: dict[str, Any]) -> ProactiveRunOut:
+    return ProactiveRunOut(
+        id=str(row["id"]),
+        mode=str(row["mode"]),
+        trigger=str(row["trigger"]),
+        status=str(row["status"]),
+        alerts_found=int(row["alerts_found"]),
+        alerts_inserted=int(row["alerts_inserted"]),
+        notified=bool(row["notified"]),
+        summary=str(row.get("summary") or ""),
+        started_at=str(row["started_at"]),
+        finished_at=row.get("finished_at"),
+    )
+
+
+@router.get("/proactive", response_model=ProactiveOverviewOut, summary="主动巡检全景：调度配置、未读告警、重复订阅识别与本周简报预览")
+def get_proactive_overview(
+    status: str = Query(default="active"),
+    s: Settings = Depends(deps.settings),
+    store: StateStore = Depends(deps.state),
+    agent_store: AgentStore = Depends(deps.agent_store),
+    w=Depends(deps.world),
+    led=Depends(deps.ledger_optional),
+    today: date = Depends(deps.today),
+):
+    cfg = agent_store.get_proactive_config()
+    alerts = [_present_alert(a) for a in agent_store.list_proactive_alerts(status=status, limit=50)]
+    unread_count = len(agent_store.list_proactive_alerts(status="unread", limit=200))
+    runs = [_present_run(r) for r in agent_store.list_proactive_runs(limit=15)]
+    live_ledger = detect_ledger_anomalies(
+        led,
+        today=today,
+        anomaly_multiplier=float(cfg.get("anomaly_multiplier") or 2.5),
+        anomaly_min_yuan=float(cfg.get("anomaly_min_yuan") or 200.0),
+    )
+    digest = build_weekly_digest(w, store, led, today=today)
+    return ProactiveOverviewOut(
+        config=_present_proactive_cfg(cfg, s),
+        unread_count=unread_count,
+        alerts=alerts,
+        runs=runs,
+        subscriptions=live_ledger["subscriptions"],
+        weekly_digest=digest,
+    )
+
+
+@router.put("/proactive/config", response_model=ProactiveConfigOut, summary="更新主动巡检与每周简报的定时周期、阈值与 Webhook")
+def update_proactive_config(
+    body: ProactiveConfigUpdateIn,
+    s: Settings = Depends(deps.settings),
+    agent_store: AgentStore = Depends(deps.agent_store),
+    sched: ProactiveScheduler = Depends(deps.proactive_scheduler),
+):
+    cur = agent_store.get_proactive_config()
+    saved = agent_store.save_proactive_config(
+        enabled=cur["enabled"] if body.enabled is None else body.enabled,
+        daily_scan_time=cur["daily_scan_time"] if body.daily_scan_time is None else body.daily_scan_time,
+        weekly_digest_enabled=(
+            cur["weekly_digest_enabled"] if body.weekly_digest_enabled is None else body.weekly_digest_enabled
+        ),
+        weekly_digest_day=cur["weekly_digest_day"] if body.weekly_digest_day is None else body.weekly_digest_day,
+        weekly_digest_time=cur["weekly_digest_time"] if body.weekly_digest_time is None else body.weekly_digest_time,
+        anomaly_multiplier=cur["anomaly_multiplier"] if body.anomaly_multiplier is None else body.anomaly_multiplier,
+        anomaly_min_yuan=cur["anomaly_min_yuan"] if body.anomaly_min_yuan is None else body.anomaly_min_yuan,
+        deadline_horizon_days=(
+            cur["deadline_horizon_days"] if body.deadline_horizon_days is None else body.deadline_horizon_days
+        ),
+        webhook_url=cur.get("webhook_url", "") if body.webhook_url is None else body.webhook_url,
+    )
+    sched.wake()
+    return _present_proactive_cfg(saved, s)
+
+
+@router.post("/proactive/run", response_model=ProactiveRunOut, summary="手动触发一次异常巡检或每周复盘简报")
+def trigger_proactive_run(
+    body: ProactiveRunRequestIn,
+    engine: ProactiveEngine = Depends(deps.proactive_engine),
+):
+    if body.mode == "weekly_digest":
+        run = engine.run_weekly_digest(trigger="manual", notify=body.notify)
+    else:
+        run = engine.run_anomaly_scan(trigger="manual", notify=body.notify)
+    return _present_run(run)
+
+
+@router.patch("/proactive/alerts/{alert_id}", response_model=ProactiveAlertOut, summary="更新单条主动巡检告警状态（已读/已处理/忽略）")
+def patch_proactive_alert(
+    alert_id: str,
+    body: ProactiveAlertPatchIn,
+    agent_store: AgentStore = Depends(deps.agent_store),
+):
+    updated = agent_store.patch_proactive_alert(alert_id, status=body.status)
+    if updated is None:
+        raise not_found(f"告警 {alert_id}")
+    return _present_alert(updated)

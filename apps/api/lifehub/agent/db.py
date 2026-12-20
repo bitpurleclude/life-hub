@@ -11,7 +11,7 @@ from typing import Any
 
 from lifehub.infra.db import open_sqlite
 
-AGENT_SCHEMA_VERSION = 1
+AGENT_SCHEMA_VERSION = 2
 
 AGENT_SCHEMA = """
 CREATE TABLE IF NOT EXISTS agent_sessions (
@@ -94,6 +94,59 @@ CREATE TABLE IF NOT EXISTS agent_budget_usage (
   output_tokens        INTEGER NOT NULL DEFAULT 0,
   est_cost_cny         REAL NOT NULL DEFAULT 0.0,
   PRIMARY KEY (usage_date, model_id, task_type)
+);
+
+CREATE TABLE IF NOT EXISTS proactive_config (
+  id                    INTEGER PRIMARY KEY CHECK (id = 1),
+  enabled               INTEGER NOT NULL DEFAULT 1,
+  daily_scan_time       TEXT NOT NULL DEFAULT '09:30',
+  weekly_digest_enabled INTEGER NOT NULL DEFAULT 1,
+  weekly_digest_day     INTEGER NOT NULL DEFAULT 6,
+  weekly_digest_time    TEXT NOT NULL DEFAULT '20:00',
+  anomaly_multiplier    REAL NOT NULL DEFAULT 2.5,
+  anomaly_min_yuan      REAL NOT NULL DEFAULT 200.0,
+  deadline_horizon_days INTEGER NOT NULL DEFAULT 14,
+  webhook_url           TEXT NOT NULL DEFAULT '',
+  updated_at            TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS proactive_runs (
+  id              TEXT PRIMARY KEY,
+  mode            TEXT NOT NULL,
+  trigger         TEXT NOT NULL,
+  status          TEXT NOT NULL,
+  alerts_found    INTEGER NOT NULL DEFAULT 0,
+  alerts_inserted INTEGER NOT NULL DEFAULT 0,
+  notified        INTEGER NOT NULL DEFAULT 0,
+  summary         TEXT NOT NULL DEFAULT '',
+  payload_json    TEXT NOT NULL DEFAULT '{}',
+  started_at      TEXT NOT NULL,
+  finished_at     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_proactive_runs_started ON proactive_runs(started_at DESC);
+
+CREATE TABLE IF NOT EXISTS proactive_alerts (
+  id          TEXT PRIMARY KEY,
+  fingerprint TEXT UNIQUE NOT NULL,
+  run_id      TEXT NOT NULL DEFAULT '',
+  kind        TEXT NOT NULL,
+  severity    TEXT NOT NULL DEFAULT 'medium',
+  domain      TEXT NOT NULL DEFAULT 'general',
+  title       TEXT NOT NULL,
+  summary     TEXT NOT NULL,
+  detail_json TEXT NOT NULL DEFAULT '{}',
+  status      TEXT NOT NULL DEFAULT 'unread',
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_proactive_alerts_status ON proactive_alerts(status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS im_user_sessions (
+  channel          TEXT NOT NULL,
+  external_user_id TEXT NOT NULL,
+  session_id       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL,
+  PRIMARY KEY (channel, external_user_id)
 );
 """
 
@@ -513,6 +566,266 @@ class AgentStore:
             "recent_days": [dict(r) for r in daily_rows],
         }
 
+    # ---------------------------------------------------------------- Phase 2: 主动巡检与 IM 映射
+    def get_proactive_config(self) -> dict[str, Any]:
+        with self._lock:
+            row = self.conn.execute("SELECT * FROM proactive_config WHERE id = 1").fetchone()
+            if row is not None:
+                d = dict(row)
+                d["enabled"] = bool(d["enabled"])
+                d["weekly_digest_enabled"] = bool(d["weekly_digest_enabled"])
+                return d
+        return {
+            "id": 1,
+            "enabled": True,
+            "daily_scan_time": "09:30",
+            "weekly_digest_enabled": True,
+            "weekly_digest_day": 6,
+            "weekly_digest_time": "20:00",
+            "anomaly_multiplier": 2.5,
+            "anomaly_min_yuan": 200.0,
+            "deadline_horizon_days": 14,
+            "webhook_url": "",
+            "updated_at": "",
+        }
+
+    def save_proactive_config(
+        self,
+        *,
+        enabled: bool,
+        daily_scan_time: str,
+        weekly_digest_enabled: bool,
+        weekly_digest_day: int,
+        weekly_digest_time: str,
+        anomaly_multiplier: float,
+        anomaly_min_yuan: float,
+        deadline_horizon_days: int,
+        webhook_url: str = "",
+        updated_at: str | None = None,
+    ) -> dict[str, Any]:
+        now = updated_at or _now_iso()
+        with self._lock:
+            self.conn.execute(
+                "INSERT INTO proactive_config("
+                "id, enabled, daily_scan_time, weekly_digest_enabled, weekly_digest_day, "
+                "weekly_digest_time, anomaly_multiplier, anomaly_min_yuan, deadline_horizon_days, webhook_url, updated_at"
+                ") VALUES(1,?,?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(id) DO UPDATE SET "
+                "enabled=excluded.enabled, daily_scan_time=excluded.daily_scan_time, "
+                "weekly_digest_enabled=excluded.weekly_digest_enabled, weekly_digest_day=excluded.weekly_digest_day, "
+                "weekly_digest_time=excluded.weekly_digest_time, anomaly_multiplier=excluded.anomaly_multiplier, "
+                "anomaly_min_yuan=excluded.anomaly_min_yuan, deadline_horizon_days=excluded.deadline_horizon_days, "
+                "webhook_url=excluded.webhook_url, updated_at=excluded.updated_at",
+                (
+                    1 if enabled else 0,
+                    daily_scan_time.strip() or "09:30",
+                    1 if weekly_digest_enabled else 0,
+                    max(0, min(6, int(weekly_digest_day))),
+                    weekly_digest_time.strip() or "20:00",
+                    max(1.2, min(10.0, float(anomaly_multiplier))),
+                    max(10.0, float(anomaly_min_yuan)),
+                    max(1, min(90, int(deadline_horizon_days))),
+                    webhook_url.strip(),
+                    now,
+                ),
+            )
+            self.conn.commit()
+        return self.get_proactive_config()
+
+    def record_proactive_run(
+        self,
+        *,
+        run_id: str,
+        mode: str,
+        trigger: str,
+        status: str,
+        alerts_found: int,
+        alerts_inserted: int,
+        notified: bool,
+        summary: str,
+        payload: dict[str, Any],
+        started_at: str,
+        finished_at: str,
+    ) -> dict[str, Any]:
+        with self._lock:
+            self.conn.execute(
+                "INSERT OR REPLACE INTO proactive_runs("
+                "id, mode, trigger, status, alerts_found, alerts_inserted, notified, summary, payload_json, started_at, finished_at"
+                ") VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    run_id,
+                    mode,
+                    trigger,
+                    status,
+                    int(alerts_found),
+                    int(alerts_inserted),
+                    1 if notified else 0,
+                    summary,
+                    json.dumps(payload, ensure_ascii=False),
+                    started_at,
+                    finished_at,
+                ),
+            )
+            self.conn.commit()
+            row = self.conn.execute("SELECT * FROM proactive_runs WHERE id = ?", (run_id,)).fetchone()
+        return self._decode_proactive_run(row)
+
+    def list_proactive_runs(self, *, mode: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
+        with self._lock:
+            if mode:
+                rows = self.conn.execute(
+                    "SELECT * FROM proactive_runs WHERE mode = ? ORDER BY started_at DESC LIMIT ?",
+                    (mode, max(1, min(100, int(limit)))),
+                ).fetchall()
+            else:
+                rows = self.conn.execute(
+                    "SELECT * FROM proactive_runs ORDER BY started_at DESC LIMIT ?",
+                    (max(1, min(100, int(limit))),),
+                ).fetchall()
+        return [self._decode_proactive_run(r) for r in rows]
+
+    @staticmethod
+    def _decode_proactive_run(row: Any) -> dict[str, Any]:
+        return {
+            "id": str(row["id"]),
+            "mode": str(row["mode"]),
+            "trigger": str(row["trigger"]),
+            "status": str(row["status"]),
+            "alerts_found": int(row["alerts_found"]),
+            "alerts_inserted": int(row["alerts_inserted"]),
+            "notified": bool(row["notified"]),
+            "summary": str(row["summary"] or ""),
+            "payload": json.loads(row["payload_json"] or "{}"),
+            "started_at": str(row["started_at"]),
+            "finished_at": row["finished_at"],
+        }
+
+    def upsert_proactive_alerts(
+        self,
+        alerts: list[dict[str, Any]],
+        *,
+        run_id: str,
+        now_iso: str | None = None,
+    ) -> tuple[int, list[dict[str, Any]]]:
+        """按 fingerprint 去重入库；返回 (新插入数量, 新插入的告警列表)。"""
+        ts = now_iso or _now_iso()
+        inserted_items: list[dict[str, Any]] = []
+        with self._lock:
+            for item in alerts:
+                fp = str(item["fingerprint"])
+                exists = self.conn.execute("SELECT 1 FROM proactive_alerts WHERE fingerprint = ?", (fp,)).fetchone()
+                if exists is not None:
+                    continue
+                aid = f"alt_{uuid.uuid4().hex[:14]}"
+                self.conn.execute(
+                    "INSERT INTO proactive_alerts("
+                    "id, fingerprint, run_id, kind, severity, domain, title, summary, detail_json, status, created_at, updated_at"
+                    ") VALUES(?,?,?,?,?,?,?,?,?,'unread',?,?)",
+                    (
+                        aid,
+                        fp,
+                        run_id,
+                        str(item["kind"]),
+                        str(item.get("severity") or "medium"),
+                        str(item.get("domain") or "general"),
+                        str(item["title"]),
+                        str(item["summary"]),
+                        json.dumps(item.get("detail") or {}, ensure_ascii=False),
+                        ts,
+                        ts,
+                    ),
+                )
+                row = self.conn.execute("SELECT * FROM proactive_alerts WHERE id = ?", (aid,)).fetchone()
+                inserted_items.append(self._decode_alert(row))
+            self.conn.commit()
+        return len(inserted_items), inserted_items
+
+    def list_proactive_alerts(self, *, status: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        with self._lock:
+            if status and status != "all":
+                if status == "active":
+                    rows = self.conn.execute(
+                        "SELECT * FROM proactive_alerts WHERE status IN ('unread', 'read') "
+                        "ORDER BY CASE severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, created_at DESC LIMIT ?",
+                        (max(1, min(200, int(limit))),),
+                    ).fetchall()
+                else:
+                    rows = self.conn.execute(
+                        "SELECT * FROM proactive_alerts WHERE status = ? "
+                        "ORDER BY CASE severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, created_at DESC LIMIT ?",
+                        (status, max(1, min(200, int(limit)))),
+                    ).fetchall()
+            else:
+                rows = self.conn.execute(
+                    "SELECT * FROM proactive_alerts ORDER BY created_at DESC LIMIT ?",
+                    (max(1, min(200, int(limit))),),
+                ).fetchall()
+        return [self._decode_alert(r) for r in rows]
+
+    def patch_proactive_alert(self, alert_id: str, *, status: str) -> dict[str, Any] | None:
+        if status not in {"unread", "read", "resolved", "dismissed"}:
+            raise ValueError(f"非法告警状态：{status}")
+        now = _now_iso()
+        with self._lock:
+            prev = self.conn.execute("SELECT 1 FROM proactive_alerts WHERE id = ?", (alert_id,)).fetchone()
+            if prev is None:
+                return None
+            self.conn.execute(
+                "UPDATE proactive_alerts SET status = ?, updated_at = ? WHERE id = ?",
+                (status, now, alert_id),
+            )
+            self.conn.commit()
+            row = self.conn.execute("SELECT * FROM proactive_alerts WHERE id = ?", (alert_id,)).fetchone()
+        return self._decode_alert(row) if row else None
+
+    @staticmethod
+    def _decode_alert(row: Any) -> dict[str, Any]:
+        return {
+            "id": str(row["id"]),
+            "fingerprint": str(row["fingerprint"]),
+            "run_id": str(row["run_id"] or ""),
+            "kind": str(row["kind"]),
+            "severity": str(row["severity"]),
+            "domain": str(row["domain"]),
+            "title": str(row["title"]),
+            "summary": str(row["summary"]),
+            "detail": json.loads(row["detail_json"] or "{}"),
+            "status": str(row["status"]),
+            "created_at": str(row["created_at"]),
+            "updated_at": str(row["updated_at"]),
+        }
+
+    def get_or_create_im_session(
+        self,
+        *,
+        channel: str,
+        external_user_id: str,
+        active_model: str = "",
+        title_prefix: str = "飞书私信",
+    ) -> dict[str, Any]:
+        now = _now_iso()
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT session_id FROM im_user_sessions WHERE channel = ? AND external_user_id = ?",
+                (channel, external_user_id),
+            ).fetchone()
+            if row is not None:
+                sess = self.get_session(str(row["session_id"]))
+                if sess is not None:
+                    return sess
+            sess = self.create_session(
+                channel=channel,
+                title=f"{title_prefix} · {external_user_id[-6:]}",
+                active_model=active_model,
+                page_context_key=f"im:{channel}",
+            )
+            self.conn.execute(
+                "INSERT OR REPLACE INTO im_user_sessions(channel, external_user_id, session_id, updated_at) VALUES(?,?,?,?)",
+                (channel, external_user_id, sess["id"], now),
+            )
+            self.conn.commit()
+            return sess
+
 
 def seed_demo_agent(store: AgentStore, *, fixed_today: Any = None) -> None:
     """演示模式注入 1 条确定性示例会话（纯虚构内容，便于侧边抽屉与契约导出开箱可用）。"""
@@ -570,6 +883,43 @@ def seed_demo_agent(store: AgentStore, *, fixed_today: Any = None) -> None:
                     },
                     ensure_ascii=False,
                 ),
+                ts,
+            ),
+        )
+        store.conn.execute(
+            "INSERT OR IGNORE INTO proactive_alerts("
+            "id, fingerprint, run_id, kind, severity, domain, title, summary, detail_json, status, created_at, updated_at"
+            ") VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                "alt_demo_01",
+                "demo:deadline:car-test-drive",
+                "run_demo_01",
+                "deadline_soon",
+                "medium",
+                "car",
+                "待办即将到期：到店试驾并索取书面报价",
+                "演示主动巡检示例告警：截止日临近，建议提前预约试驾并核对金融政策。",
+                json.dumps({"task_id": "demo-car-test-drive", "days_left": 0}, ensure_ascii=False),
+                "unread",
+                ts,
+                ts,
+            ),
+        )
+        store.conn.execute(
+            "INSERT OR IGNORE INTO proactive_runs("
+            "id, mode, trigger, status, alerts_found, alerts_inserted, notified, summary, payload_json, started_at, finished_at"
+            ") VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                "run_demo_01",
+                "anomaly_scan",
+                "scheduled",
+                "completed",
+                1,
+                1,
+                0,
+                "演示巡检完成：发现 1 条待办到期提醒，未发现异常大额扣款。",
+                json.dumps({"subscriptions": [], "spikes": []}, ensure_ascii=False),
+                ts,
                 ts,
             ),
         )

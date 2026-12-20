@@ -3668,6 +3668,221 @@
           }
         }
       }
+    },
+    "/api/v1/agent/proactive": {
+      "get": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "主动巡检全景：调度配置、未读告警、重复订阅识别与本周简报预览",
+        "operationId": "get_proactive_overview_api_v1_agent_proactive_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "active",
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProactiveOverviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/proactive/config": {
+      "put": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "更新主动巡检与每周简报的定时周期、阈值与 Webhook",
+        "operationId": "update_proactive_config_api_v1_agent_proactive_config_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProactiveConfigUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProactiveConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/proactive/run": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "手动触发一次异常巡检或每周复盘简报",
+        "operationId": "trigger_proactive_run_api_v1_agent_proactive_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProactiveRunRequestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProactiveRunOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/proactive/alerts/{alert_id}": {
+      "patch": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "更新单条主动巡检告警状态（已读/已处理/忽略）",
+        "operationId": "patch_proactive_alert_api_v1_agent_proactive_alerts__alert_id__patch",
+        "parameters": [
+          {
+            "name": "alert_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Alert Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProactiveAlertPatchIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProactiveAlertOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/im/feishu/webhook": {
+      "post": {
+        "tags": [
+          "im"
+        ],
+        "summary": "飞书事件订阅回调（URL 校验与私信对话）",
+        "operationId": "feishu_webhook_api_v1_im_feishu_webhook_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/im/feishu/card-action": {
+      "post": {
+        "tags": [
+          "im"
+        ],
+        "summary": "飞书交互式审批卡片点击回调（Tier 2 提案批准/驳回）",
+        "operationId": "feishu_card_action_api_v1_im_feishu_card_action_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4120,6 +4335,16 @@
           "pendingProposalCount": {
             "type": "integer",
             "title": "Pending Proposal Count"
+          },
+          "feishuEnabled": {
+            "type": "boolean",
+            "title": "Feishu Enabled",
+            "default": false
+          },
+          "unreadAlertCount": {
+            "type": "integer",
+            "title": "Unread Alert Count",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -11298,6 +11523,423 @@
           "description"
         ],
         "title": "PlanOptionOut"
+      },
+      "ProactiveAlertOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Severity"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "detail": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Detail"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "unread",
+              "read",
+              "resolved",
+              "dismissed"
+            ],
+            "title": "Status"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "severity",
+          "domain",
+          "title",
+          "summary",
+          "detail",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "ProactiveAlertOut"
+      },
+      "ProactiveAlertPatchIn": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "unread",
+              "read",
+              "resolved",
+              "dismissed"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "ProactiveAlertPatchIn"
+      },
+      "ProactiveConfigOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "dailyScanTime": {
+            "type": "string",
+            "title": "Daily Scan Time"
+          },
+          "weeklyDigestEnabled": {
+            "type": "boolean",
+            "title": "Weekly Digest Enabled"
+          },
+          "weeklyDigestDay": {
+            "type": "integer",
+            "title": "Weekly Digest Day"
+          },
+          "weeklyDigestTime": {
+            "type": "string",
+            "title": "Weekly Digest Time"
+          },
+          "anomalyMultiplier": {
+            "type": "number",
+            "title": "Anomaly Multiplier"
+          },
+          "anomalyMinYuan": {
+            "type": "number",
+            "title": "Anomaly Min Yuan"
+          },
+          "deadlineHorizonDays": {
+            "type": "integer",
+            "title": "Deadline Horizon Days"
+          },
+          "webhookConfigured": {
+            "type": "boolean",
+            "title": "Webhook Configured"
+          },
+          "webhookUrlMasked": {
+            "type": "string",
+            "title": "Webhook Url Masked"
+          },
+          "schedulerActive": {
+            "type": "boolean",
+            "title": "Scheduler Active"
+          },
+          "feishuEnabled": {
+            "type": "boolean",
+            "title": "Feishu Enabled"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled",
+          "dailyScanTime",
+          "weeklyDigestEnabled",
+          "weeklyDigestDay",
+          "weeklyDigestTime",
+          "anomalyMultiplier",
+          "anomalyMinYuan",
+          "deadlineHorizonDays",
+          "webhookConfigured",
+          "webhookUrlMasked",
+          "schedulerActive",
+          "feishuEnabled",
+          "updatedAt"
+        ],
+        "title": "ProactiveConfigOut"
+      },
+      "ProactiveConfigUpdateIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "dailyScanTime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Scan Time"
+          },
+          "weeklyDigestEnabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Digest Enabled"
+          },
+          "weeklyDigestDay": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 6.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Digest Day"
+          },
+          "weeklyDigestTime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Digest Time"
+          },
+          "anomalyMultiplier": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "minimum": 1.2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anomaly Multiplier"
+          },
+          "anomalyMinYuan": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 10.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anomaly Min Yuan"
+          },
+          "deadlineHorizonDays": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 90.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline Horizon Days"
+          },
+          "webhookUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProactiveConfigUpdateIn"
+      },
+      "ProactiveOverviewOut": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/ProactiveConfigOut",
+            "title": "Config"
+          },
+          "unreadCount": {
+            "type": "integer",
+            "title": "Unread Count"
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/ProactiveAlertOut"
+            },
+            "type": "array",
+            "title": "Alerts"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/ProactiveRunOut"
+            },
+            "type": "array",
+            "title": "Runs"
+          },
+          "subscriptions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Subscriptions"
+          },
+          "weeklyDigest": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Weekly Digest"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "config",
+          "unreadCount",
+          "alerts",
+          "runs",
+          "subscriptions",
+          "weeklyDigest"
+        ],
+        "title": "ProactiveOverviewOut"
+      },
+      "ProactiveRunOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "alertsFound": {
+            "type": "integer",
+            "title": "Alerts Found"
+          },
+          "alertsInserted": {
+            "type": "integer",
+            "title": "Alerts Inserted"
+          },
+          "notified": {
+            "type": "boolean",
+            "title": "Notified"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "startedAt": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "mode",
+          "trigger",
+          "status",
+          "alertsFound",
+          "alertsInserted",
+          "notified",
+          "summary",
+          "startedAt"
+        ],
+        "title": "ProactiveRunOut"
+      },
+      "ProactiveRunRequestIn": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "anomaly_scan",
+              "weekly_digest"
+            ],
+            "title": "Mode",
+            "default": "anomaly_scan"
+          },
+          "notify": {
+            "type": "boolean",
+            "title": "Notify",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProactiveRunRequestIn"
       },
       "ReadyOut": {
         "properties": {

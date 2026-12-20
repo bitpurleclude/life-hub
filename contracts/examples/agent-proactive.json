@@ -1,0 +1,94 @@
+{
+  "config": {
+    "enabled": true,
+    "dailyScanTime": "09:30",
+    "weeklyDigestEnabled": true,
+    "weeklyDigestDay": 6,
+    "weeklyDigestTime": "20:00",
+    "anomalyMultiplier": 2.5,
+    "anomalyMinYuan": 200.0,
+    "deadlineHorizonDays": 14,
+    "webhookConfigured": false,
+    "webhookUrlMasked": "",
+    "schedulerActive": false,
+    "feishuEnabled": false,
+    "updatedAt": ""
+  },
+  "unreadCount": 1,
+  "alerts": [
+    {
+      "id": "alt_demo_01",
+      "kind": "deadline_soon",
+      "severity": "medium",
+      "domain": "car",
+      "title": "待办即将到期：到店试驾并索取书面报价",
+      "summary": "演示主动巡检示例告警：截止日临近，建议提前预约试驾并核对金融政策。",
+      "detail": {
+        "task_id": "demo-car-test-drive",
+        "days_left": 0
+      },
+      "status": "unread",
+      "createdAt": "2026-12-10T09:00:00+00:00",
+      "updatedAt": "2026-12-10T09:00:00+00:00"
+    }
+  ],
+  "runs": [
+    {
+      "id": "run_demo_01",
+      "mode": "anomaly_scan",
+      "trigger": "scheduled",
+      "status": "completed",
+      "alertsFound": 1,
+      "alertsInserted": 1,
+      "notified": false,
+      "summary": "演示巡检完成：发现 1 条待办到期提醒，未发现异常大额扣款。",
+      "startedAt": "2026-12-10T09:00:00+00:00",
+      "finishedAt": "2026-12-10T09:00:00+00:00"
+    }
+  ],
+  "subscriptions": [],
+  "weeklyDigest": {
+    "week_start": "2026-12-04",
+    "week_end": "2026-12-10",
+    "ledger": {
+      "connected": true,
+      "week_expense_yuan": 8704.59,
+      "week_income_yuan": 12345.0,
+      "current_month": "2026-12",
+      "month_expense_yuan": 11128.95,
+      "month_income_yuan": 12579.5,
+      "month_savings_rate": 0.1153,
+      "pending_count": 8
+    },
+    "radar_counts": {
+      "unread": 3,
+      "unread_high": 2,
+      "starred": 1
+    },
+    "house_ready_month": "2028-10",
+    "open_decisions": [
+      {
+        "id": "car-rule-01",
+        "matter": "car",
+        "title": "月销红线按车型级还是品牌级"
+      },
+      {
+        "id": "car-rule-02",
+        "matter": "car",
+        "title": "是否恢复月供红线"
+      }
+    ],
+    "upcoming_deadlines": [
+      "待办即将到期（剩 10 天）：到店试驾并索取书面报价"
+    ],
+    "summary_lines": [
+      "周期：2026-12-04 ~ 2026-12-10",
+      "• 近 7 天收支：支出 8704.59 元｜收入 12345.0 元｜待确认 8 笔",
+      "• 2026-12 月累计：支出 11128.95 元｜收入 12579.5 元",
+      "• 车市雷达：未读 3 条（高优 2 条，星标 1 条）",
+      "• 购房推荐方案最早落地月：2028-10",
+      "• 待拍板决策：2 项｜14 天内截止提醒：1 项"
+    ],
+    "markdown": "周期：2026-12-04 ~ 2026-12-10\n• 近 7 天收支：支出 8704.59 元｜收入 12345.0 元｜待确认 8 笔\n• 2026-12 月累计：支出 11128.95 元｜收入 12579.5 元\n• 车市雷达：未读 3 条（高优 2 条，星标 1 条）\n• 购房推荐方案最早落地月：2028-10\n• 待拍板决策：2 项｜14 天内截止提醒：1 项"
+  }
+}

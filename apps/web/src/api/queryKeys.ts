@@ -52,5 +52,7 @@ export const QUERY_KEYS = {
     proposals: (status: string) => ['agent', 'proposals', status] as const,
     observability: ['agent', 'observability'] as const,
     proactive: (status = 'active') => ['agent', 'proactive', status] as const,
+    vault: (domain?: string) => (domain ? (['agent', 'vault', domain] as const) : (['agent', 'vault'] as const)),
+    evolution: ['agent', 'evolution'] as const,
   },
 } as const

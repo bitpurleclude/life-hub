@@ -1103,6 +1103,176 @@ export interface paths {
         patch: operations["patch_proactive_alert_api_v1_agent_proactive_alerts__alert_id__patch"];
         trace?: never;
     };
+    "/api/v1/agent/vault": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 轻量文档库全景：原件列表、健康跨年指标趋势与 L4 CAS 统计 */
+        get: operations["get_vault_overview_api_v1_agent_vault_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/vault/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 上传体检报告/保单/文档并走 L4 内容寻址解析入库 */
+        post: operations["upload_vault_document_api_v1_agent_vault_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/vault/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 全文混合检索轻量文档库（L4 FTS5 + 关键词） */
+        get: operations["search_vault_documents_api_v1_agent_vault_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/vault/{doc_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除轻量文档库中的指定文档及索引 */
+        delete: operations["delete_vault_document_api_v1_agent_vault__doc_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/evolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 受控自进化与边缘节点全景：已激活 Skill、待审进化提案、纠错轨迹与 L7 边缘节点 */
+        get: operations["get_evolution_overview_api_v1_agent_evolution_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/evolution/traces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 记录一条人工纠错轨迹，供周度 Skill 蒸馏 */
+        post: operations["create_evolution_trace_api_v1_agent_evolution_traces_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/evolution/distill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 立即触发一次纠错轨迹蒸馏并执行 Eval 安全门禁 */
+        post: operations["distill_evolution_proposals_api_v1_agent_evolution_distill_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/evolution/proposals/{proposal_id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 审批或驳回 Skill 进化提案（通过后自动晋升版本并刷新 skill_index Epoch） */
+        post: operations["decide_evolution_proposal_api_v1_agent_evolution_proposals__proposal_id__decide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/evolution/skills/{skill_key}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 一键回滚指定 Skill 到上一版本或指定历史版本 */
+        post: operations["rollback_evolution_skill_api_v1_agent_evolution_skills__skill_key__rollback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/edge/nodes/{node_id}/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 探测边缘节点（如本地 P0 模型推理机）健康状态与延迟 */
+        post: operations["probe_edge_node_api_v1_agent_edge_nodes__node_id__probe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/im/feishu/webhook": {
         parameters: {
             query?: never;
@@ -1344,6 +1514,16 @@ export interface components {
              * @default 0
              */
             unreadAlertCount: number;
+            /**
+             * Vault Doc Count
+             * @default 0
+             */
+            vaultDocCount: number;
+            /**
+             * Active Skill Count
+             * @default 0
+             */
+            activeSkillCount: number;
         };
         /** AuditEntryOut */
         AuditEntryOut: {
@@ -1481,6 +1661,26 @@ export interface components {
              * Format: binary
              */
             file: string;
+        };
+        /** Body_upload_vault_document_api_v1_agent_vault_upload_post */
+        Body_upload_vault_document_api_v1_agent_vault_upload_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Domain
+             * @default health
+             */
+            domain: string;
+            /** Doc Date */
+            doc_date?: string | null;
+            /**
+             * Tags
+             * @default
+             */
+            tags: string;
         };
         /** CacheLayerMetricOut */
         CacheLayerMetricOut: {
@@ -3270,6 +3470,48 @@ export interface components {
              */
             status: "open" | "done" | "dismissed";
         };
+        /** EdgeNodeOut */
+        EdgeNodeOut: {
+            /** Node Id */
+            nodeId: string;
+            /** Name */
+            name: string;
+            /** Role */
+            role: string;
+            /** Base Url */
+            baseUrl: string;
+            /** Status */
+            status: string;
+            /** Last Seen At */
+            lastSeenAt?: string | null;
+            /** Latency Ms */
+            latencyMs?: number | null;
+            /** Meta */
+            meta?: {
+                [key: string]: unknown;
+            };
+        };
+        /** EdgeOutboxItemOut */
+        EdgeOutboxItemOut: {
+            /** Id */
+            id: string;
+            /** Node Id */
+            nodeId: string;
+            /** Idempotency Key */
+            idempotencyKey: string;
+            /** Action Type */
+            actionType: string;
+            /** Status */
+            status: string;
+            /** Attempts */
+            attempts: number;
+            /** Last Error */
+            lastError: string;
+            /** Created At */
+            createdAt: string;
+            /** Dispatched At */
+            dispatchedAt?: string | null;
+        };
         /** EpochStateOut */
         EpochStateOut: {
             /** Epoch Key */
@@ -3280,6 +3522,141 @@ export interface components {
             fingerprint: string;
             /** Updated At */
             updatedAt: string;
+        };
+        /** EvolutionDistillOut */
+        EvolutionDistillOut: {
+            /** Created Count */
+            createdCount: number;
+            /** Proposals */
+            proposals: components["schemas"]["EvolutionProposalOut"][];
+        };
+        /** EvolutionOverviewOut */
+        EvolutionOverviewOut: {
+            /** Skills */
+            skills: components["schemas"]["EvolutionSkillOut"][];
+            /** Proposals */
+            proposals: components["schemas"]["EvolutionProposalOut"][];
+            /** Traces */
+            traces: components["schemas"]["EvolutionTraceOut"][];
+            /** Edge Nodes */
+            edgeNodes: components["schemas"]["EdgeNodeOut"][];
+            /** Edge Outbox */
+            edgeOutbox: components["schemas"]["EdgeOutboxItemOut"][];
+        };
+        /** EvolutionProposalDecideIn */
+        EvolutionProposalDecideIn: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "rejected";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** EvolutionProposalOut */
+        EvolutionProposalOut: {
+            /** Id */
+            id: string;
+            /** Skill Key */
+            skillKey: string;
+            /** Domain */
+            domain: string;
+            /** Proposal Kind */
+            proposalKind: string;
+            /** Title */
+            title: string;
+            /** Rationale */
+            rationale: string;
+            /** Current Md */
+            currentMd: string;
+            /** Proposed Md */
+            proposedMd: string;
+            /** Trace Ids */
+            traceIds?: string[];
+            /** Eval Report */
+            evalReport?: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+            /** Decision Note */
+            decisionNote: string;
+            /** Created At */
+            createdAt: string;
+            /** Decided At */
+            decidedAt?: string | null;
+        };
+        /** EvolutionRollbackIn */
+        EvolutionRollbackIn: {
+            /** Target Version */
+            targetVersion?: number | null;
+        };
+        /** EvolutionSkillOut */
+        EvolutionSkillOut: {
+            /** Id */
+            id: string;
+            /** Skill Key */
+            skillKey: string;
+            /** Version */
+            version: number;
+            /** Domain */
+            domain: string;
+            /** Title */
+            title: string;
+            /** Trigger Hint */
+            triggerHint: string;
+            /** Content Md */
+            contentMd: string;
+            /** Status */
+            status: string;
+            /** Parent Version */
+            parentVersion: number;
+            /** Proposal Id */
+            proposalId: string;
+            /** Created At */
+            createdAt: string;
+            /** Updated At */
+            updatedAt: string;
+        };
+        /** EvolutionTraceCreateIn */
+        EvolutionTraceCreateIn: {
+            /** Domain */
+            domain: string;
+            /**
+             * Kind
+             * @default style_preference
+             * @enum {string}
+             */
+            kind: "category_correction" | "fact_correction" | "style_preference" | "tool_feedback";
+            /**
+             * Original Output
+             * @default
+             */
+            originalOutput: string;
+            /** User Correction */
+            userCorrection: string;
+        };
+        /** EvolutionTraceOut */
+        EvolutionTraceOut: {
+            /** Id */
+            id: string;
+            /** Session Id */
+            sessionId: string;
+            /** Domain */
+            domain: string;
+            /** Kind */
+            kind: string;
+            /** Original Output */
+            originalOutput: string;
+            /** User Correction */
+            userCorrection: string;
+            /** Distilled */
+            distilled: boolean;
+            /** Created At */
+            createdAt: string;
         };
         /** FinancePolicyOut */
         FinancePolicyOut: {
@@ -5204,6 +5581,85 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VaultDeleteOut */
+        VaultDeleteOut: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /** Doc Id */
+            docId: string;
+        };
+        /** VaultDocumentOut */
+        VaultDocumentOut: {
+            /** Id */
+            id: string;
+            /** Domain */
+            domain: string;
+            /** Filename */
+            filename: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            sizeBytes: number;
+            /** Doc Date */
+            docDate?: string | null;
+            /** Tags */
+            tags?: string[];
+            /** Parser Version */
+            parserVersion: string;
+            /** Summary */
+            summary: string;
+            /** Structured */
+            structured?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Cas Hit
+             * @default false
+             */
+            casHit: boolean;
+            /** Created At */
+            createdAt: string;
+            /** Updated At */
+            updatedAt: string;
+        };
+        /** VaultOverviewOut */
+        VaultOverviewOut: {
+            /** Domains */
+            domains: string[];
+            /** Documents */
+            documents: components["schemas"]["VaultDocumentOut"][];
+            /** Health Trends */
+            healthTrends: {
+                [key: string]: unknown;
+            };
+            /** Cas Stats */
+            casStats: {
+                [key: string]: unknown;
+            };
+        };
+        /** VaultSearchHitOut */
+        VaultSearchHitOut: {
+            /** Doc Id */
+            docId: string;
+            /** Domain */
+            domain: string;
+            /** Title */
+            title: string;
+            /** Snippet */
+            snippet: string;
+            /** Score */
+            score: number;
+        };
+        /** VaultSearchOut */
+        VaultSearchOut: {
+            /** Query */
+            query: string;
+            /** Hits */
+            hits: components["schemas"]["VaultSearchHitOut"][];
         };
         /** WarrantyOut */
         WarrantyOut: {
@@ -7535,6 +7991,308 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProactiveAlertOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_vault_overview_api_v1_agent_vault_get: {
+        parameters: {
+            query?: {
+                domain?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultOverviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_vault_document_api_v1_agent_vault_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_vault_document_api_v1_agent_vault_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_vault_documents_api_v1_agent_vault_search_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                domain?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultSearchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_vault_document_api_v1_agent_vault__doc_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultDeleteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_evolution_overview_api_v1_agent_evolution_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvolutionOverviewOut"];
+                };
+            };
+        };
+    };
+    create_evolution_trace_api_v1_agent_evolution_traces_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvolutionTraceCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvolutionTraceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    distill_evolution_proposals_api_v1_agent_evolution_distill_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvolutionDistillOut"];
+                };
+            };
+        };
+    };
+    decide_evolution_proposal_api_v1_agent_evolution_proposals__proposal_id__decide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvolutionProposalDecideIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvolutionProposalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rollback_evolution_skill_api_v1_agent_evolution_skills__skill_key__rollback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skill_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvolutionRollbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvolutionSkillOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    probe_edge_node_api_v1_agent_edge_nodes__node_id__probe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EdgeNodeOut"];
                 };
             };
             /** @description Validation Error */

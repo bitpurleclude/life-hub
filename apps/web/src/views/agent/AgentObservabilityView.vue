@@ -7,10 +7,12 @@ import {
   CalendarClock,
   Check,
   Database,
+  FileText,
   Play,
   RefreshCw,
   Repeat,
   ShieldAlert,
+  Sparkles,
   Trash2,
 } from 'lucide-vue-next'
 import {
@@ -23,11 +25,13 @@ import {
   updateAgentProactiveConfig,
 } from '@/api'
 import { QUERY_KEYS } from '@/api/queryKeys'
+import AgentEvolutionPanel from '@/components/agent/AgentEvolutionPanel.vue'
+import AgentVaultPanel from '@/components/agent/AgentVaultPanel.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
 import { queryClient } from '@/queryClient'
 
-const activeTab = ref<'cache' | 'proactive'>('cache')
+const activeTab = ref<'cache' | 'proactive' | 'vault' | 'evolution'>('cache')
 const notice = ref<string | null>(null)
 
 const { data: status } = useQuery({
@@ -116,6 +120,8 @@ const LAYER_LABELS: Record<string, string> = {
   L3_TOOL: 'L3 · 工具结果缓存',
   L3_SPILL: 'L3 · 大结果溢出缓存',
   L3_IDEMP: 'L3 · 写操作幂等重放',
+  L4_DOC_CAS: 'L4 · 文档内容寻址缓存',
+  L7_EDGE: 'L7 · 边缘断网降级快照',
 }
 
 const WEEKDAY_OPTIONS = [
@@ -150,8 +156,12 @@ function pct(v: number): string {
 function handleRefresh() {
   if (activeTab.value === 'cache') {
     void refetchObs()
-  } else {
+  } else if (activeTab.value === 'proactive') {
     void refetchPro()
+  } else if (activeTab.value === 'vault') {
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.vault() })
+  } else {
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.evolution })
   }
 }
 </script>
@@ -207,9 +217,9 @@ function handleRefresh() {
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
       <SurfaceCard class="p-4">
         <div class="text-xs text-ink-muted">注册工具 / 通道状态</div>
-        <div class="num text-xl font-semibold text-ink mt-1">{{ status?.toolCount ?? 20 }} 个工具</div>
+        <div class="num text-xl font-semibold text-ink mt-1">{{ status?.toolCount ?? 26 }} 个工具</div>
         <div class="text-[11px] text-ink-secondary mt-1">
-          飞书：{{ status?.feishuEnabled ? '已启用' : '未配置' }} · HTTP MCP：{{ status?.mcpHttpEnabled ? '开' : '关' }}
+          文档 {{ status?.vaultDocCount ?? 0 }} · Skill {{ status?.activeSkillCount ?? 0 }} · 飞书 {{ status?.feishuEnabled ? '开' : '关' }}
         </div>
       </SurfaceCard>
       <SurfaceCard class="p-4">
@@ -242,10 +252,10 @@ function handleRefresh() {
     </div>
 
     <!-- 视图切换 Tab -->
-    <div class="inline-flex rounded-xl bg-surface border border-border p-1">
+    <div class="inline-flex flex-wrap rounded-xl bg-surface border border-border p-1 gap-0.5">
       <button
         type="button"
-        class="px-4 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+        class="px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
         :class="activeTab === 'cache' ? 'bg-pine text-surface' : 'text-ink-secondary hover:text-ink'"
         @click="activeTab = 'cache'"
       >
@@ -254,7 +264,7 @@ function handleRefresh() {
       </button>
       <button
         type="button"
-        class="px-4 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+        class="px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
         :class="activeTab === 'proactive' ? 'bg-pine text-surface' : 'text-ink-secondary hover:text-ink'"
         @click="activeTab = 'proactive'"
       >
@@ -267,6 +277,24 @@ function handleRefresh() {
         >
           {{ proactive?.unreadCount }}
         </span>
+      </button>
+      <button
+        type="button"
+        class="px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+        :class="activeTab === 'vault' ? 'bg-pine text-surface' : 'text-ink-secondary hover:text-ink'"
+        @click="activeTab = 'vault'"
+      >
+        <FileText class="h-3.5 w-3.5" />
+        <span>文档库与健康趋势</span>
+      </button>
+      <button
+        type="button"
+        class="px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+        :class="activeTab === 'evolution' ? 'bg-pine text-surface' : 'text-ink-secondary hover:text-ink'"
+        @click="activeTab = 'evolution'"
+      >
+        <Sparkles class="h-3.5 w-3.5" />
+        <span>受控进化与边缘</span>
       </button>
     </div>
 
@@ -365,7 +393,7 @@ function handleRefresh() {
     </template>
 
     <!-- TAB 2: 主动巡检、订阅识别与每周简报 -->
-    <template v-else>
+    <template v-else-if="activeTab === 'proactive'">
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <!-- 活跃告警清单 -->
         <SurfaceCard class="p-4 lg:col-span-2 space-y-3">
@@ -517,5 +545,11 @@ function handleRefresh() {
         </div>
       </SurfaceCard>
     </template>
+
+    <!-- TAB 3: 轻量文档域与健康趋势 -->
+    <AgentVaultPanel v-else-if="activeTab === 'vault'" @notify="notice = $event" />
+
+    <!-- TAB 4: 受控自进化与 L7 边缘节点 -->
+    <AgentEvolutionPanel v-else @notify="notice = $event" />
   </div>
 </template>

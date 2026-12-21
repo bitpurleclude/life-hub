@@ -15,6 +15,15 @@ import type {
   AuthLogoutOut,
   AuthStatusOut,
   CachePurgeOut,
+  EdgeNodeOut,
+  EvolutionDistillOut,
+  EvolutionOverviewOut,
+  EvolutionProposalDecideIn,
+  EvolutionProposalOut,
+  EvolutionRollbackIn,
+  EvolutionSkillOut,
+  EvolutionTraceCreateIn,
+  EvolutionTraceOut,
   ProactiveAlertOut,
   ProactiveAlertPatchIn,
   ProactiveConfigOut,
@@ -22,6 +31,10 @@ import type {
   ProactiveOverviewOut,
   ProactiveRunOut,
   ProactiveRunRequestIn,
+  VaultDeleteOut,
+  VaultDocumentOut,
+  VaultOverviewOut,
+  VaultSearchOut,
   CarFinanceOut,
   CarGarageEntryUpsertIn,
   CarGarageProfileIn,
@@ -750,6 +763,71 @@ export function patchAgentProactiveAlert(alertId: string, body: ProactiveAlertPa
     method: 'PATCH',
     body,
   })
+}
+
+// ================================================================ Phase 3 & 4: Vault / Evolution / Edge
+export function fetchAgentVault(domain?: string, signal?: AbortSignal): Promise<VaultOverviewOut> {
+  return request<VaultOverviewOut>('/agent/vault', { query: { domain }, signal })
+}
+
+export function uploadAgentVaultDocument(
+  file: File,
+  options: { domain: string; docDate?: string; tags?: string },
+): Promise<VaultDocumentOut> {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('domain', options.domain)
+  if (options.docDate) form.append('doc_date', options.docDate)
+  if (options.tags) form.append('tags', options.tags)
+  return request<VaultDocumentOut>('/agent/vault/upload', {
+    method: 'POST',
+    body: form,
+    timeoutMs: LONG_TIMEOUT_MS,
+  })
+}
+
+export function searchAgentVault(q: string, domain?: string, signal?: AbortSignal): Promise<VaultSearchOut> {
+  return request<VaultSearchOut>('/agent/vault/search', { query: { q, domain }, signal })
+}
+
+export function deleteAgentVaultDocument(docId: string): Promise<VaultDeleteOut> {
+  return request<VaultDeleteOut>(`/agent/vault/${encodeURIComponent(docId)}`, { method: 'DELETE' })
+}
+
+export function fetchAgentEvolution(signal?: AbortSignal): Promise<EvolutionOverviewOut> {
+  return request<EvolutionOverviewOut>('/agent/evolution', { signal })
+}
+
+export function createAgentEvolutionTrace(body: EvolutionTraceCreateIn): Promise<EvolutionTraceOut> {
+  return request<EvolutionTraceOut>('/agent/evolution/traces', { method: 'POST', body })
+}
+
+export function distillAgentEvolution(): Promise<EvolutionDistillOut> {
+  return request<EvolutionDistillOut>('/agent/evolution/distill', { method: 'POST' })
+}
+
+export function decideAgentEvolutionProposal(
+  proposalId: string,
+  body: EvolutionProposalDecideIn,
+): Promise<EvolutionProposalOut> {
+  return request<EvolutionProposalOut>(`/agent/evolution/proposals/${encodeURIComponent(proposalId)}/decide`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function rollbackAgentSkill(
+  skillKey: string,
+  body: EvolutionRollbackIn = {},
+): Promise<EvolutionSkillOut> {
+  return request<EvolutionSkillOut>(`/agent/evolution/skills/${encodeURIComponent(skillKey)}/rollback`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function probeAgentEdgeNode(nodeId: string): Promise<EdgeNodeOut> {
+  return request<EdgeNodeOut>(`/agent/edge/nodes/${encodeURIComponent(nodeId)}/probe`, { method: 'POST' })
 }
 
 export async function streamAgentMessage(

@@ -109,12 +109,14 @@ def cmd_mcp(transport: str, readonly: bool, demo: bool) -> int:
 
     from lifehub.agent import AgentStore
     from lifehub.cache import CacheStore, EpochBus, Singleflight, SnapshotManager, SpilloverManager
+    from lifehub.evolution import EvolutionEngine
     from lifehub.ledger import connect
     from lifehub.ledger_demo import seed_demo
     from lifehub.mcp import MCPServer, run_stdio_server
     from lifehub.sources import get_world
     from lifehub.state import StateStore
     from lifehub.tools import ToolContext, ToolGateway, build_default_registry
+    from lifehub.vault import VaultManager
 
     if transport != "stdio":
         print("远程 HTTP 传输请直接通过 `python -m lifehub serve` 并设置 LIFEHUB_MCP_HTTP_ENABLED=1 启动。", file=sys.stderr)
@@ -129,6 +131,11 @@ def cmd_mcp(transport: str, readonly: bool, demo: bool) -> int:
     epoch_bus = EpochBus(store=store, data_root=s.data_root, ledger_provider=lambda: led)
     snapshots = SnapshotManager(cache=cache, epoch_bus=epoch_bus, singleflight=sf)
     spillover = SpilloverManager(cache)
+    vault_mgr = VaultManager(vault_dir=s.effective_vault_dir, agent_store=agent_store, cache_store=cache, epoch_bus=epoch_bus)
+    evo_engine = EvolutionEngine(agent_store=agent_store, epoch_bus=epoch_bus)
+    if s.demo:
+        vault_mgr.seed_demo_vault(fixed_today=s.fixed_today)
+        evo_engine.seed_demo_evolution(fixed_today=s.fixed_today)
     reg = build_default_registry()
     gateway = ToolGateway(reg, singleflight=sf)
 
@@ -144,6 +151,8 @@ def cmd_mcp(transport: str, readonly: bool, demo: bool) -> int:
             snapshots=snapshots,
             spillover=spillover,
             agent_store=agent_store,
+            vault_manager=vault_mgr,
+            evolution_engine=evo_engine,
             channel=channel,
             readonly_mode=bool(readonly or s.mcp_readonly),
         )

@@ -1,0 +1,749 @@
+{
+  "domains": [
+    "health",
+    "insurance",
+    "subscription",
+    "general"
+  ],
+  "documents": [
+    {
+      "id": "doc_d53106b49594565a",
+      "domain": "health",
+      "filename": "示例体检报告_2026.md",
+      "sha256": "060763500e8fc22261796ba4bcf5355e9b018934904fbe349e63a9db84ffffbd",
+      "sizeBytes": 632,
+      "docDate": "2026-11-15",
+      "tags": [
+        "年度体检",
+        "血脂关注",
+        "演示数据"
+      ],
+      "parserVersion": "v1",
+      "summary": "体检报告抽取 10 项指标；异常：总胆固醇 5.38mmol/L(high)、低密度脂蛋白 3.62mmol/L(high)",
+      "structured": {
+        "domain": "health",
+        "report_date": "2026-11-15",
+        "dates": [
+          "2026-11-15"
+        ],
+        "metrics": [
+          {
+            "key": "fasting_glucose",
+            "label": "空腹血糖",
+            "value": 5.1,
+            "unit": "mmol/L",
+            "flag": "normal",
+            "ref_range": "3.9-6.1 mmol/L"
+          },
+          {
+            "key": "total_cholesterol",
+            "label": "总胆固醇",
+            "value": 5.38,
+            "unit": "mmol/L",
+            "flag": "high",
+            "ref_range": "2.8-5.2 mmol/L"
+          },
+          {
+            "key": "triglycerides",
+            "label": "甘油三酯",
+            "value": 1.48,
+            "unit": "mmol/L",
+            "flag": "normal",
+            "ref_range": "0.4-1.7 mmol/L"
+          },
+          {
+            "key": "ldl_c",
+            "label": "低密度脂蛋白",
+            "value": 3.62,
+            "unit": "mmol/L",
+            "flag": "high",
+            "ref_range": "<=3.4 mmol/L"
+          },
+          {
+            "key": "hdl_c",
+            "label": "高密度脂蛋白",
+            "value": 1.24,
+            "unit": "mmol/L",
+            "flag": "normal",
+            "ref_range": ">=1.0 mmol/L"
+          },
+          {
+            "key": "uric_acid",
+            "label": "尿酸",
+            "value": 395.0,
+            "unit": "umol/L",
+            "flag": "normal",
+            "ref_range": "150-420 umol/L"
+          },
+          {
+            "key": "alt",
+            "label": "谷丙转氨酶",
+            "value": 26.0,
+            "unit": "U/L",
+            "flag": "normal",
+            "ref_range": "0-40 U/L"
+          },
+          {
+            "key": "systolic_bp",
+            "label": "收缩压",
+            "value": 121.0,
+            "unit": "mmHg",
+            "flag": "normal",
+            "ref_range": "90-139 mmHg"
+          },
+          {
+            "key": "diastolic_bp",
+            "label": "舒张压",
+            "value": 78.0,
+            "unit": "mmHg",
+            "flag": "normal",
+            "ref_range": "60-89 mmHg"
+          },
+          {
+            "key": "bmi",
+            "label": "BMI",
+            "value": 22.8,
+            "unit": "kg/m2",
+            "flag": "normal",
+            "ref_range": "18.5-23.9 kg/m2"
+          }
+        ],
+        "abnormal_count": 2,
+        "abnormal_keys": [
+          "total_cholesterol",
+          "ldl_c"
+        ]
+      },
+      "casHit": false,
+      "createdAt": "2026-12-10T09:00:00+00:00",
+      "updatedAt": "2026-12-10T09:00:00+00:00"
+    },
+    {
+      "id": "doc_e5258ef80c957424",
+      "domain": "insurance",
+      "filename": "示例百万医疗保单_2026.md",
+      "sha256": "45d49dff0e10c80d1f10cdcd0874e1b1481e480a105e880982c901c580755e84",
+      "sizeBytes": 377,
+      "docDate": "2026-01-01",
+      "tags": [
+        "医疗险",
+        "年度保单",
+        "演示数据"
+      ],
+      "parserVersion": "v1",
+      "summary": "安享无忧百万医疗险（演示版）｜保额 3,000,000 元｜年保费 680 元｜续保 2027-01-01",
+      "structured": {
+        "domain": "insurance",
+        "policy_name": "安享无忧百万医疗险（演示版）",
+        "coverage_yuan": 3000000.0,
+        "annual_premium_yuan": 680.0,
+        "effective_date": "2026-01-01",
+        "renewal_date": "2027-01-01",
+        "waiting_days": 30,
+        "deductible_yuan": 10000.0,
+        "highlights": [
+          "一般医疗300万",
+          "重疾医疗600万0免赔",
+          "质子重离子100%报销",
+          "含指定院外特药"
+        ],
+        "dates": [
+          "2026-01-01",
+          "2027-01-01"
+        ],
+        "metrics": []
+      },
+      "casHit": false,
+      "createdAt": "2026-12-10T09:00:00+00:00",
+      "updatedAt": "2026-12-10T09:00:00+00:00"
+    },
+    {
+      "id": "doc_cc148b691ea55a03",
+      "domain": "health",
+      "filename": "示例体检报告_2025.md",
+      "sha256": "dfc5c7bc90b13813163ec94b23fb7c3dee78231cf39bccabc320ab7bd5e1fff8",
+      "sizeBytes": 561,
+      "docDate": "2025-11-15",
+      "tags": [
+        "年度体检",
+        "演示数据"
+      ],
+      "parserVersion": "v1",
+      "summary": "体检报告抽取 10 项指标；已抽取指标均在常规参考区间",
+      "structured": {
+        "domain": "health",
+        "report_date": "2025-11-15",
+        "dates": [
+          "2025-11-15"
+        ],
+        "metrics": [
+          {
+            "key": "fasting_glucose",
+            "label": "空腹血糖",
+            "value": 5.0,
+            "unit": "mmol/L",
+            "flag": "normal",
+            "ref_range": "3.9-6.1 mmol/L"
+          },
+          {
+            "key": "total_cholesterol",
+            "label": "总胆固醇",
+            "value": 4.85,
+            "unit": "mmol/L",
+            "flag": "normal",
+            "ref_range": "2.8-5.2 mmol/L"
+          },
+          {
+            "key": "triglycerides",
+            "label": "甘油三酯",
+            "value": 1.32,
+            "unit": "mmol/L",
+            "flag": "normal",
+            "ref_range": "0.4-1.7 mmol/L"
+          },
+          {
+            "key": "ldl_c",
+            "label": "低密度脂蛋白",
+            "value": 3.05,
+            "unit": "mmol/L",
+            "flag": "normal",
+            "ref_range": "<=3.4 mmol/L"
+          },
+          {
+            "key": "hdl_c",
+            "label": "高密度脂蛋白",
+            "value": 1.28,
+            "unit": "mmol/L",
+            "flag": "normal",
+            "ref_range": ">=1.0 mmol/L"
+          },
+          {
+            "key": "uric_acid",
+            "label": "尿酸",
+            "value": 378.0,
+            "unit": "umol/L",
+            "flag": "normal",
+            "ref_range": "150-420 umol/L"
+          },
+          {
+            "key": "alt",
+            "label": "谷丙转氨酶",
+            "value": 24.0,
+            "unit": "U/L",
+            "flag": "normal",
+            "ref_range": "0-40 U/L"
+          },
+          {
+            "key": "systolic_bp",
+            "label": "收缩压",
+            "value": 118.0,
+            "unit": "mmHg",
+            "flag": "normal",
+            "ref_range": "90-139 mmHg"
+          },
+          {
+            "key": "diastolic_bp",
+            "label": "舒张压",
+            "value": 76.0,
+            "unit": "mmHg",
+            "flag": "normal",
+            "ref_range": "60-89 mmHg"
+          },
+          {
+            "key": "bmi",
+            "label": "BMI",
+            "value": 22.4,
+            "unit": "kg/m2",
+            "flag": "normal",
+            "ref_range": "18.5-23.9 kg/m2"
+          }
+        ],
+        "abnormal_count": 0,
+        "abnormal_keys": []
+      },
+      "casHit": false,
+      "createdAt": "2026-12-10T09:00:00+00:00",
+      "updatedAt": "2026-12-10T09:00:00+00:00"
+    }
+  ],
+  "healthTrends": {
+    "metric_count": 10,
+    "report_dates": [
+      "2025-11-15",
+      "2026-11-15"
+    ],
+    "metrics": [
+      {
+        "metric_key": "alt",
+        "label": "谷丙转氨酶",
+        "unit": "U/L",
+        "count": 2,
+        "series": [
+          {
+            "doc_id": "doc_cc148b691ea55a03",
+            "filename": "示例体检报告_2025.md",
+            "doc_date": "2025-11-15",
+            "value": 24.0,
+            "unit": "U/L",
+            "flag": "normal"
+          },
+          {
+            "doc_id": "doc_d53106b49594565a",
+            "filename": "示例体检报告_2026.md",
+            "doc_date": "2026-11-15",
+            "value": 26.0,
+            "unit": "U/L",
+            "flag": "normal"
+          }
+        ],
+        "latest": {
+          "doc_id": "doc_d53106b49594565a",
+          "filename": "示例体检报告_2026.md",
+          "doc_date": "2026-11-15",
+          "value": 26.0,
+          "unit": "U/L",
+          "flag": "normal"
+        },
+        "previous": {
+          "doc_id": "doc_cc148b691ea55a03",
+          "filename": "示例体检报告_2025.md",
+          "doc_date": "2025-11-15",
+          "value": 24.0,
+          "unit": "U/L",
+          "flag": "normal"
+        },
+        "delta": 2.0,
+        "delta_pct": 8.33,
+        "trend": "up",
+        "is_abnormal": false
+      },
+      {
+        "metric_key": "bmi",
+        "label": "BMI",
+        "unit": "kg/m2",
+        "count": 2,
+        "series": [
+          {
+            "doc_id": "doc_cc148b691ea55a03",
+            "filename": "示例体检报告_2025.md",
+            "doc_date": "2025-11-15",
+            "value": 22.4,
+            "unit": "kg/m2",
+            "flag": "normal"
+          },
+          {
+            "doc_id": "doc_d53106b49594565a",
+            "filename": "示例体检报告_2026.md",
+            "doc_date": "2026-11-15",
+            "value": 22.8,
+            "unit": "kg/m2",
+            "flag": "normal"
+          }
+        ],
+        "latest": {
+          "doc_id": "doc_d53106b49594565a",
+          "filename": "示例体检报告_2026.md",
+          "doc_date": "2026-11-15",
+          "value": 22.8,
+          "unit": "kg/m2",
+          "flag": "normal"
+        },
+        "previous": {
+          "doc_id": "doc_cc148b691ea55a03",
+          "filename": "示例体检报告_2025.md",
+          "doc_date": "2025-11-15",
+          "value": 22.4,
+          "unit": "kg/m2",
+          "flag": "normal"
+        },
+        "delta": 0.4,
+        "delta_pct": 1.79,
+        "trend": "up",
+        "is_abnormal": false
+      },
+      {
+        "metric_key": "diastolic_bp",
+        "label": "舒张压",
+        "unit": "mmHg",
+        "count": 2,
+        "series": [
+          {
+            "doc_id": "doc_cc148b691ea55a03",
+            "filename": "示例体检报告_2025.md",
+            "doc_date": "2025-11-15",
+            "value": 76.0,
+            "unit": "mmHg",
+            "flag": "normal"
+          },
+          {
+            "doc_id": "doc_d53106b49594565a",
+            "filename": "示例体检报告_2026.md",
+            "doc_date": "2026-11-15",
+            "value": 78.0,
+            "unit": "mmHg",
+            "flag": "normal"
+          }
+        ],
+        "latest": {
+          "doc_id": "doc_d53106b49594565a",
+          "filename": "示例体检报告_2026.md",
+          "doc_date": "2026-11-15",
+          "value": 78.0,
+          "unit": "mmHg",
+          "flag": "normal"
+        },
+        "previous": {
+          "doc_id": "doc_cc148b691ea55a03",
+          "filename": "示例体检报告_2025.md",
+          "doc_date": "2025-11-15",
+          "value": 76.0,
+          "unit": "mmHg",
+          "flag": "normal"
+        },
+        "delta": 2.0,
+        "delta_pct": 2.63,
+        "trend": "up",
+        "is_abnormal": false
+      },
+      {
+        "metric_key": "fasting_glucose",
+        "label": "空腹血糖",
+        "unit": "mmol/L",
+        "count": 2,
+        "series": [
+          {
+            "doc_id": "doc_cc148b691ea55a03",
+            "filename": "示例体检报告_2025.md",
+            "doc_date": "2025-11-15",
+            "value": 5.0,
+            "unit": "mmol/L",
+            "flag": "normal"
+          },
+          {
+            "doc_id": "doc_d53106b49594565a",
+            "filename": "示例体检报告_2026.md",
+            "doc_date": "2026-11-15",
+            "value": 5.1,
+            "unit": "mmol/L",
+            "flag": "normal"
+          }
+        ],
+        "latest": {
+          "doc_id": "doc_d53106b49594565a",
+          "filename": "示例体检报告_2026.md",
+          "doc_date": "2026-11-15",
+          "value": 5.1,
+          "unit": "mmol/L",
+          "flag": "normal"
+        },
+        "previous": {
+          "doc_id": "doc_cc148b691ea55a03",
+          "filename": "示例体检报告_2025.md",
+          "doc_date": "2025-11-15",
+          "value": 5.0,
+          "unit": "mmol/L",
+          "flag": "normal"
+        },
+        "delta": 0.1,
+        "delta_pct": 2.0,
+        "trend": "up",
+        "is_abnormal": false
+      },
+      {
+        "metric_key": "hdl_c",
+        "label": "高密度脂蛋白",
+        "unit": "mmol/L",
+        "count": 2,
+        "series": [
+          {
+            "doc_id": "doc_cc148b691ea55a03",
+            "filename": "示例体检报告_2025.md",
+            "doc_date": "2025-11-15",
+            "value": 1.28,
+            "unit": "mmol/L",
+            "flag": "normal"
+          },
+          {
+            "doc_id": "doc_d53106b49594565a",
+            "filename": "示例体检报告_2026.md",
+            "doc_date": "2026-11-15",
+            "value": 1.24,
+            "unit": "mmol/L",
+            "flag": "normal"
+          }
+        ],
+        "latest": {
+          "doc_id": "doc_d53106b49594565a",
+          "filename": "示例体检报告_2026.md",
+          "doc_date": "2026-11-15",
+          "value": 1.24,
+          "unit": "mmol/L",
+          "flag": "normal"
+        },
+        "previous": {
+          "doc_id": "doc_cc148b691ea55a03",
+          "filename": "示例体检报告_2025.md",
+          "doc_date": "2025-11-15",
+          "value": 1.28,
+          "unit": "mmol/L",
+          "flag": "normal"
+        },
+        "delta": -0.04,
+        "delta_pct": -3.12,
+        "trend": "down",
+        "is_abnormal": false
+      },
+      {
+        "metric_key": "ldl_c",
+        "label": "低密度脂蛋白",
+        "unit": "mmol/L",
+        "count": 2,
+        "series": [
+          {
+            "doc_id": "doc_cc148b691ea55a03",
+            "filename": "示例体检报告_2025.md",
+            "doc_date": "2025-11-15",
+            "value": 3.05,
+            "unit": "mmol/L",
+            "flag": "normal"
+          },
+          {
+            "doc_id": "doc_d53106b49594565a",
+            "filename": "示例体检报告_2026.md",
+            "doc_date": "2026-11-15",
+            "value": 3.62,
+            "unit": "mmol/L",
+            "flag": "high"
+          }
+        ],
+        "latest": {
+          "doc_id": "doc_d53106b49594565a",
+          "filename": "示例体检报告_2026.md",
+          "doc_date": "2026-11-15",
+          "value": 3.62,
+          "unit": "mmol/L",
+          "flag": "high"
+        },
+        "previous": {
+          "doc_id": "doc_cc148b691ea55a03",
+          "filename": "示例体检报告_2025.md",
+          "doc_date": "2025-11-15",
+          "value": 3.05,
+          "unit": "mmol/L",
+          "flag": "normal"
+        },
+        "delta": 0.57,
+        "delta_pct": 18.69,
+        "trend": "up",
+        "is_abnormal": true
+      },
+      {
+        "metric_key": "systolic_bp",
+        "label": "收缩压",
+        "unit": "mmHg",
+        "count": 2,
+        "series": [
+          {
+            "doc_id": "doc_cc148b691ea55a03",
+            "filename": "示例体检报告_2025.md",
+            "doc_date": "2025-11-15",
+            "value": 118.0,
+            "unit": "mmHg",
+            "flag": "normal"
+          },
+          {
+            "doc_id": "doc_d53106b49594565a",
+            "filename": "示例体检报告_2026.md",
+            "doc_date": "2026-11-15",
+            "value": 121.0,
+            "unit": "mmHg",
+            "flag": "normal"
+          }
+        ],
+        "latest": {
+          "doc_id": "doc_d53106b49594565a",
+          "filename": "示例体检报告_2026.md",
+          "doc_date": "2026-11-15",
+          "value": 121.0,
+          "unit": "mmHg",
+          "flag": "normal"
+        },
+        "previous": {
+          "doc_id": "doc_cc148b691ea55a03",
+          "filename": "示例体检报告_2025.md",
+          "doc_date": "2025-11-15",
+          "value": 118.0,
+          "unit": "mmHg",
+          "flag": "normal"
+        },
+        "delta": 3.0,
+        "delta_pct": 2.54,
+        "trend": "up",
+        "is_abnormal": false
+      },
+      {
+        "metric_key": "total_cholesterol",
+        "label": "总胆固醇",
+        "unit": "mmol/L",
+        "count": 2,
+        "series": [
+          {
+            "doc_id": "doc_cc148b691ea55a03",
+            "filename": "示例体检报告_2025.md",
+            "doc_date": "2025-11-15",
+            "value": 4.85,
+            "unit": "mmol/L",
+            "flag": "normal"
+          },
+          {
+            "doc_id": "doc_d53106b49594565a",
+            "filename": "示例体检报告_2026.md",
+            "doc_date": "2026-11-15",
+            "value": 5.38,
+            "unit": "mmol/L",
+            "flag": "high"
+          }
+        ],
+        "latest": {
+          "doc_id": "doc_d53106b49594565a",
+          "filename": "示例体检报告_2026.md",
+          "doc_date": "2026-11-15",
+          "value": 5.38,
+          "unit": "mmol/L",
+          "flag": "high"
+        },
+        "previous": {
+          "doc_id": "doc_cc148b691ea55a03",
+          "filename": "示例体检报告_2025.md",
+          "doc_date": "2025-11-15",
+          "value": 4.85,
+          "unit": "mmol/L",
+          "flag": "normal"
+        },
+        "delta": 0.53,
+        "delta_pct": 10.93,
+        "trend": "up",
+        "is_abnormal": true
+      },
+      {
+        "metric_key": "triglycerides",
+        "label": "甘油三酯",
+        "unit": "mmol/L",
+        "count": 2,
+        "series": [
+          {
+            "doc_id": "doc_cc148b691ea55a03",
+            "filename": "示例体检报告_2025.md",
+            "doc_date": "2025-11-15",
+            "value": 1.32,
+            "unit": "mmol/L",
+            "flag": "normal"
+          },
+          {
+            "doc_id": "doc_d53106b49594565a",
+            "filename": "示例体检报告_2026.md",
+            "doc_date": "2026-11-15",
+            "value": 1.48,
+            "unit": "mmol/L",
+            "flag": "normal"
+          }
+        ],
+        "latest": {
+          "doc_id": "doc_d53106b49594565a",
+          "filename": "示例体检报告_2026.md",
+          "doc_date": "2026-11-15",
+          "value": 1.48,
+          "unit": "mmol/L",
+          "flag": "normal"
+        },
+        "previous": {
+          "doc_id": "doc_cc148b691ea55a03",
+          "filename": "示例体检报告_2025.md",
+          "doc_date": "2025-11-15",
+          "value": 1.32,
+          "unit": "mmol/L",
+          "flag": "normal"
+        },
+        "delta": 0.16,
+        "delta_pct": 12.12,
+        "trend": "up",
+        "is_abnormal": false
+      },
+      {
+        "metric_key": "uric_acid",
+        "label": "尿酸",
+        "unit": "umol/L",
+        "count": 2,
+        "series": [
+          {
+            "doc_id": "doc_cc148b691ea55a03",
+            "filename": "示例体检报告_2025.md",
+            "doc_date": "2025-11-15",
+            "value": 378.0,
+            "unit": "umol/L",
+            "flag": "normal"
+          },
+          {
+            "doc_id": "doc_d53106b49594565a",
+            "filename": "示例体检报告_2026.md",
+            "doc_date": "2026-11-15",
+            "value": 395.0,
+            "unit": "umol/L",
+            "flag": "normal"
+          }
+        ],
+        "latest": {
+          "doc_id": "doc_d53106b49594565a",
+          "filename": "示例体检报告_2026.md",
+          "doc_date": "2026-11-15",
+          "value": 395.0,
+          "unit": "umol/L",
+          "flag": "normal"
+        },
+        "previous": {
+          "doc_id": "doc_cc148b691ea55a03",
+          "filename": "示例体检报告_2025.md",
+          "doc_date": "2025-11-15",
+          "value": 378.0,
+          "unit": "umol/L",
+          "flag": "normal"
+        },
+        "delta": 17.0,
+        "delta_pct": 4.5,
+        "trend": "up",
+        "is_abnormal": false
+      }
+    ],
+    "abnormal_alerts": [
+      {
+        "metric_key": "ldl_c",
+        "label": "低密度脂蛋白",
+        "value": 3.62,
+        "unit": "mmol/L",
+        "flag": "high",
+        "doc_date": "2026-11-15",
+        "delta": 0.57,
+        "trend": "up",
+        "message": "低密度脂蛋白 3.62 mmol/L 偏高（较上次 +0.57 mmol/L）"
+      },
+      {
+        "metric_key": "total_cholesterol",
+        "label": "总胆固醇",
+        "value": 5.38,
+        "unit": "mmol/L",
+        "flag": "high",
+        "doc_date": "2026-11-15",
+        "delta": 0.53,
+        "trend": "up",
+        "message": "总胆固醇 5.38 mmol/L 偏高（较上次 +0.53 mmol/L）"
+      }
+    ]
+  },
+  "casStats": {
+    "cas_entries": 3,
+    "compressed_bytes": 2466,
+    "total_hits": 0,
+    "indexed_chunks": 3,
+    "fts_enabled": true
+  }
+}

@@ -5,7 +5,7 @@ items:
     matter: car
     title: 到店试驾并索取书面报价
     detail: 演示条目：主推的两台车各试驾一次，报价单注明有效期。
-    deadline: 2026-12-20
+    deadline: 2026-12-30
   - id: car-verify-02
     kind: verify
     matter: car

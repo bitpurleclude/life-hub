@@ -248,6 +248,27 @@
       "path": "/api/v1/agent/proactive",
       "exampleUrl": null,
       "file": "examples/agent-proactive.json"
+    },
+    {
+      "name": "agent-vault",
+      "method": "GET",
+      "path": "/api/v1/agent/vault",
+      "exampleUrl": null,
+      "file": "examples/agent-vault.json"
+    },
+    {
+      "name": "agent-vault-search",
+      "method": "GET",
+      "path": "/api/v1/agent/vault/search",
+      "exampleUrl": "/api/v1/agent/vault/search?q=血糖",
+      "file": "examples/agent-vault-search.json"
+    },
+    {
+      "name": "agent-evolution",
+      "method": "GET",
+      "path": "/api/v1/agent/evolution",
+      "exampleUrl": null,
+      "file": "examples/agent-evolution.json"
     }
   ]
 }

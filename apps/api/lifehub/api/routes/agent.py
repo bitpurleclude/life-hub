@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 import urllib.parse
 from datetime import date
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import StreamingResponse
 
 from lifehub.agent.db import AgentStore
@@ -29,7 +29,17 @@ from lifehub.api.schemas.agent import (
     AuditEntryOut,
     CacheLayerMetricOut,
     CachePurgeOut,
+    EdgeNodeOut,
+    EdgeOutboxItemOut,
     EpochStateOut,
+    EvolutionDistillOut,
+    EvolutionOverviewOut,
+    EvolutionProposalDecideIn,
+    EvolutionProposalOut,
+    EvolutionRollbackIn,
+    EvolutionSkillOut,
+    EvolutionTraceCreateIn,
+    EvolutionTraceOut,
     ProactiveAlertOut,
     ProactiveAlertPatchIn,
     ProactiveConfigOut,
@@ -37,15 +47,23 @@ from lifehub.api.schemas.agent import (
     ProactiveOverviewOut,
     ProactiveRunOut,
     ProactiveRunRequestIn,
+    VaultDeleteOut,
+    VaultDocumentOut,
+    VaultOverviewOut,
+    VaultSearchHitOut,
+    VaultSearchOut,
 )
 from lifehub.cache.epoch import EpochBus
 from lifehub.cache.snapshots import SnapshotManager
 from lifehub.cache.spillover import SpilloverManager
 from lifehub.cache.store import CacheStore
+from lifehub.edge import EdgeManager
+from lifehub.evolution import EvalGateError, EvolutionEngine
 from lifehub.proactive import ProactiveEngine, ProactiveScheduler, build_weekly_digest, detect_ledger_anomalies
 from lifehub.settings import Settings
 from lifehub.state import StateStore
 from lifehub.tools.registry import ToolContext
+from lifehub.vault import ALLOWED_DOMAINS, VaultManager
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 
@@ -91,6 +109,8 @@ def agent_status(
     s: Settings = Depends(deps.settings),
     runtime: AgentRuntime = Depends(deps.agent_runtime),
     agent_store: AgentStore = Depends(deps.agent_store),
+    vault_mgr: VaultManager = Depends(deps.vault_manager),
+    evo: EvolutionEngine = Depends(deps.evolution_engine),
     today: date = Depends(deps.today),
 ):
     budget = agent_store.budget_summary(today_iso=today.isoformat())
@@ -111,6 +131,8 @@ def agent_status(
         pending_proposal_count=pending,
         feishu_enabled=s.feishu_configured,
         unread_alert_count=unread_alerts,
+        vault_doc_count=len(vault_mgr.list_documents(limit=200)),
+        active_skill_count=len(evo.list_skills(status="active")),
     )
 
 
@@ -174,6 +196,8 @@ def send_session_message(
     epoch_bus: EpochBus = Depends(deps.epoch_bus),
     snapshots: SnapshotManager = Depends(deps.snapshots),
     spillover: SpilloverManager = Depends(deps.spillover),
+    vault_mgr: VaultManager = Depends(deps.vault_manager),
+    evo: EvolutionEngine = Depends(deps.evolution_engine),
     runtime: AgentRuntime = Depends(deps.agent_runtime),
     w=Depends(deps.world),
     led=Depends(deps.ledger_optional),
@@ -193,6 +217,8 @@ def send_session_message(
         snapshots=snapshots,
         spillover=spillover,
         agent_store=agent_store,
+        vault_manager=vault_mgr,
+        evolution_engine=evo,
         channel="web_drawer",
         session_id=session_id,
         readonly_mode=False,
@@ -271,7 +297,7 @@ def agent_observability(
 ):
     raw_metrics = cache.get_metrics(days=days, today_iso=today.isoformat())
     agg: dict[str, dict[str, int]] = {}
-    for layer_name in ("L1_PREFIX", "L2_SNAP", "L3_TOOL", "L3_SPILL", "L3_IDEMP"):
+    for layer_name in ("L1_PREFIX", "L2_SNAP", "L3_TOOL", "L3_SPILL", "L3_IDEMP", "L4_DOC_CAS", "L7_EDGE"):
         agg[layer_name] = {"hits": 0, "misses": 0, "stale_hits": 0, "saved_tokens_est": 0, "saved_latency_ms": 0}
     for row in raw_metrics:
         b = agg.setdefault(
@@ -498,3 +524,253 @@ def patch_proactive_alert(
     if updated is None:
         raise not_found(f"告警 {alert_id}")
     return _present_alert(updated)
+
+
+# ================================================================ Phase 3: 轻量文档域 Vault & L4 CAS
+def _present_vault_doc(row: dict[str, Any]) -> VaultDocumentOut:
+    return VaultDocumentOut(
+        id=str(row["id"]),
+        domain=str(row["domain"]),
+        filename=str(row["filename"]),
+        sha256=str(row["sha256"]),
+        size_bytes=int(row["size_bytes"]),
+        doc_date=row.get("doc_date"),
+        tags=list(row.get("tags") or []),
+        parser_version=str(row["parser_version"]),
+        summary=str(row.get("summary") or ""),
+        structured=dict(row.get("structured") or {}),
+        cas_hit=bool(row.get("cas_hit")),
+        created_at=str(row["created_at"]),
+        updated_at=str(row["updated_at"]),
+    )
+
+
+@router.get("/vault", response_model=VaultOverviewOut, summary="轻量文档库全景：原件列表、健康跨年指标趋势与 L4 CAS 统计")
+def get_vault_overview(
+    domain: str | None = Query(default=None),
+    vault_mgr: VaultManager = Depends(deps.vault_manager),
+):
+    docs = [_present_vault_doc(d) for d in vault_mgr.list_documents(domain=domain, limit=100)]
+    return VaultOverviewOut(
+        domains=list(ALLOWED_DOMAINS),
+        documents=docs,
+        health_trends=vault_mgr.health_trends(),
+        cas_stats=vault_mgr.cas.stats(),
+    )
+
+
+@router.post("/vault/upload", status_code=201, response_model=VaultDocumentOut, summary="上传体检报告/保单/文档并走 L4 内容寻址解析入库")
+async def upload_vault_document(
+    file: Annotated[UploadFile, File()],
+    domain: Annotated[str, Form()] = "health",
+    doc_date: Annotated[str | None, Form()] = None,
+    tags: Annotated[str, Form()] = "",
+    vault_mgr: VaultManager = Depends(deps.vault_manager),
+):
+    data = await file.read(20 * 1024 * 1024 + 1)
+    if len(data) > 20 * 1024 * 1024:
+        raise ApiError(413, "file_too_large", "单个文档不能超过 20MB")
+    tag_list = [x.strip() for x in tags.split(",") if x.strip()]
+    try:
+        doc = vault_mgr.ingest_bytes(
+            domain=domain.strip(),
+            filename=file.filename or "document.txt",
+            data=data,
+            doc_date=doc_date.strip() if doc_date else None,
+            tags=tag_list,
+        )
+    except ValueError as exc:
+        raise ApiError(422, "validation_failed", str(exc)) from exc
+    return _present_vault_doc(doc)
+
+
+@router.get("/vault/search", response_model=VaultSearchOut, summary="全文混合检索轻量文档库（L4 FTS5 + 关键词）")
+def search_vault_documents(
+    q: str = Query(default="", max_length=200),
+    domain: str | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=50),
+    vault_mgr: VaultManager = Depends(deps.vault_manager),
+):
+    hits = [
+        VaultSearchHitOut(
+            doc_id=str(h["doc_id"]),
+            domain=str(h["domain"]),
+            title=str(h["title"]),
+            snippet=str(h["snippet"]),
+            score=float(h.get("score") or 0.0),
+        )
+        for h in vault_mgr.search(q, domain=domain, limit=limit)
+    ]
+    return VaultSearchOut(query=q, hits=hits)
+
+
+@router.delete("/vault/{doc_id}", response_model=VaultDeleteOut, summary="删除轻量文档库中的指定文档及索引")
+def delete_vault_document(
+    doc_id: str,
+    vault_mgr: VaultManager = Depends(deps.vault_manager),
+):
+    if not vault_mgr.delete_document(doc_id):
+        raise not_found(f"文档 {doc_id}")
+    return VaultDeleteOut(ok=True, doc_id=doc_id)
+
+
+# ================================================================ Phase 4: 受控自进化 & L7 边缘节点
+def _present_skill(row: dict[str, Any]) -> EvolutionSkillOut:
+    return EvolutionSkillOut(
+        id=str(row["id"]),
+        skill_key=str(row["skill_key"]),
+        version=int(row["version"]),
+        domain=str(row["domain"]),
+        title=str(row["title"]),
+        trigger_hint=str(row["trigger_hint"]),
+        content_md=str(row["content_md"]),
+        status=str(row["status"]),
+        parent_version=int(row.get("parent_version") or 0),
+        proposal_id=str(row.get("proposal_id") or ""),
+        created_at=str(row["created_at"]),
+        updated_at=str(row["updated_at"]),
+    )
+
+
+def _present_evo_proposal(row: dict[str, Any]) -> EvolutionProposalOut:
+    return EvolutionProposalOut(
+        id=str(row["id"]),
+        skill_key=str(row["skill_key"]),
+        domain=str(row["domain"]),
+        proposal_kind=str(row["proposal_kind"]),
+        title=str(row["title"]),
+        rationale=str(row.get("rationale") or ""),
+        current_md=str(row.get("current_md") or ""),
+        proposed_md=str(row.get("proposed_md") or ""),
+        trace_ids=list(row.get("trace_ids") or []),
+        eval_report=dict(row.get("eval_report") or {}),
+        status=str(row["status"]),
+        decision_note=str(row.get("decision_note") or ""),
+        created_at=str(row["created_at"]),
+        decided_at=row.get("decided_at"),
+    )
+
+
+def _present_trace(row: dict[str, Any]) -> EvolutionTraceOut:
+    return EvolutionTraceOut(
+        id=str(row["id"]),
+        session_id=str(row.get("session_id") or ""),
+        domain=str(row["domain"]),
+        kind=str(row["kind"]),
+        original_output=str(row.get("original_output") or ""),
+        user_correction=str(row["user_correction"]),
+        distilled=bool(row.get("distilled")),
+        created_at=str(row["created_at"]),
+    )
+
+
+def _present_edge_node(row: dict[str, Any]) -> EdgeNodeOut:
+    return EdgeNodeOut(
+        node_id=str(row["node_id"]),
+        name=str(row["name"]),
+        role=str(row["role"]),
+        base_url=str(row.get("base_url") or ""),
+        status=str(row["status"]),
+        last_seen_at=row.get("last_seen_at"),
+        latency_ms=row.get("latency_ms"),
+        meta=dict(row.get("meta") or {}),
+    )
+
+
+@router.get("/evolution", response_model=EvolutionOverviewOut, summary="受控自进化与边缘节点全景：已激活 Skill、待审进化提案、纠错轨迹与 L7 边缘节点")
+def get_evolution_overview(
+    evo: EvolutionEngine = Depends(deps.evolution_engine),
+    edge: EdgeManager = Depends(deps.edge_manager),
+):
+    skills = [_present_skill(s) for s in evo.list_skills(status="active")]
+    proposals = [_present_evo_proposal(p) for p in evo.list_proposals(status="all", limit=50)]
+    traces = [_present_trace(t) for t in evo.list_traces(limit=30)]
+    nodes = [_present_edge_node(n) for n in edge.list_nodes()]
+    outbox = [
+        EdgeOutboxItemOut(
+            id=str(o["id"]),
+            node_id=str(o["node_id"]),
+            idempotency_key=str(o["idempotency_key"]),
+            action_type=str(o["action_type"]),
+            status=str(o["status"]),
+            attempts=int(o["attempts"]),
+            last_error=str(o.get("last_error") or ""),
+            created_at=str(o["created_at"]),
+            dispatched_at=o.get("dispatched_at"),
+        )
+        for o in edge.list_outbox(status="all", limit=30)
+    ]
+    return EvolutionOverviewOut(
+        skills=skills,
+        proposals=proposals,
+        traces=traces,
+        edge_nodes=nodes,
+        edge_outbox=outbox,
+    )
+
+
+@router.post("/evolution/traces", status_code=201, response_model=EvolutionTraceOut, summary="记录一条人工纠错轨迹，供周度 Skill 蒸馏")
+def create_evolution_trace(
+    body: EvolutionTraceCreateIn,
+    evo: EvolutionEngine = Depends(deps.evolution_engine),
+):
+    rec = evo.record_trace(
+        domain=body.domain.strip(),
+        kind=body.kind,
+        original_output=body.original_output,
+        user_correction=body.user_correction,
+    )
+    return _present_trace(rec)
+
+
+@router.post("/evolution/distill", response_model=EvolutionDistillOut, summary="立即触发一次纠错轨迹蒸馏并执行 Eval 安全门禁")
+def distill_evolution_proposals(
+    evo: EvolutionEngine = Depends(deps.evolution_engine),
+):
+    created = evo.distill_proposals(min_traces=1)
+    return EvolutionDistillOut(
+        created_count=len(created),
+        proposals=[_present_evo_proposal(p) for p in created],
+    )
+
+
+@router.post("/evolution/proposals/{proposal_id}/decide", response_model=EvolutionProposalOut, summary="审批或驳回 Skill 进化提案（通过后自动晋升版本并刷新 skill_index Epoch）")
+def decide_evolution_proposal(
+    proposal_id: str,
+    body: EvolutionProposalDecideIn,
+    evo: EvolutionEngine = Depends(deps.evolution_engine),
+):
+    try:
+        updated = evo.decide_proposal(proposal_id, decision=body.decision, note=body.note)
+    except KeyError as exc:
+        raise not_found(str(exc)) from exc
+    except EvalGateError as exc:
+        raise ApiError(422, "eval_gate_failed", str(exc)) from exc
+    except ValueError as exc:
+        raise ApiError(409, "invalid_state", str(exc)) from exc
+    return _present_evo_proposal(updated)
+
+
+@router.post("/evolution/skills/{skill_key}/rollback", response_model=EvolutionSkillOut, summary="一键回滚指定 Skill 到上一版本或指定历史版本")
+def rollback_evolution_skill(
+    skill_key: str,
+    body: EvolutionRollbackIn,
+    evo: EvolutionEngine = Depends(deps.evolution_engine),
+):
+    try:
+        restored = evo.rollback_skill(skill_key, target_version=body.target_version)
+    except (KeyError, ValueError) as exc:
+        raise ApiError(400, "rollback_failed", str(exc)) from exc
+    return _present_skill(restored)
+
+
+@router.post("/edge/nodes/{node_id}/probe", response_model=EdgeNodeOut, summary="探测边缘节点（如本地 P0 模型推理机）健康状态与延迟")
+def probe_edge_node(
+    node_id: str,
+    edge: EdgeManager = Depends(deps.edge_manager),
+):
+    try:
+        res = edge.probe_node(node_id)
+    except KeyError as exc:
+        raise not_found(str(exc)) from exc
+    return _present_edge_node(res)

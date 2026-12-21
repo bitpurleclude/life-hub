@@ -44,6 +44,24 @@
       "hitRate": 0.0,
       "savedTokensEst": 0,
       "savedLatencyMs": 0
+    },
+    {
+      "layer": "L4_DOC_CAS",
+      "hits": 0,
+      "misses": 3,
+      "staleHits": 0,
+      "hitRate": 0.0,
+      "savedTokensEst": 0,
+      "savedLatencyMs": 0
+    },
+    {
+      "layer": "L7_EDGE",
+      "hits": 0,
+      "misses": 0,
+      "staleHits": 0,
+      "hitRate": 0.0,
+      "savedTokensEst": 0,
+      "savedLatencyMs": 0
     }
   ],
   "storage": {
@@ -77,7 +95,7 @@
     {
       "epochKey": "data_git",
       "version": 2,
-      "fingerprint": "678a0ca915b9a914",
+      "fingerprint": "5549f06d3b3833d9",
       "updatedAt": "2026-12-10T00:00:00"
     },
     {
@@ -100,7 +118,7 @@
     },
     {
       "epochKey": "skill_index",
-      "version": 1,
+      "version": 2,
       "fingerprint": "",
       "updatedAt": "2026-12-10T00:00:00"
     },
@@ -113,7 +131,13 @@
     {
       "epochKey": "tool_schema",
       "version": 2,
-      "fingerprint": "91b035c599e04396",
+      "fingerprint": "fa52b6dbe327559f",
+      "updatedAt": "2026-12-10T00:00:00"
+    },
+    {
+      "epochKey": "vault",
+      "version": 4,
+      "fingerprint": "",
       "updatedAt": "2026-12-10T00:00:00"
     },
     {

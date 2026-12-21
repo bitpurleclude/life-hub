@@ -36,6 +36,8 @@ class ToolContext:
     snapshots: SnapshotManager
     spillover: SpilloverManager
     agent_store: AgentStore
+    vault_manager: Any = None
+    evolution_engine: Any = None
     channel: str = "internal"
     session_id: str = ""
     readonly_mode: bool = False

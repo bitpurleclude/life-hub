@@ -69,8 +69,8 @@ if [ "${DATA_DIR}" != "${APP_DIR}" ]; then
     pull_repo "${DATA_DIR}" "私有数据仓"
 fi
 
-# 运行期状态、账本、网页上传归档与对账单统一写入 /var/lib/lifehub，git 仓库保持只读
-install -d -o lifehub -g lifehub -m 750 /var/lib/lifehub/reports /var/lib/lifehub/statements
+# 运行期状态、账本、网页上传归档、对账单与轻量文档库统一写入 /var/lib/lifehub，git 仓库保持只读
+install -d -o lifehub -g lifehub -m 750 /var/lib/lifehub/reports /var/lib/lifehub/statements /var/lib/lifehub/vault
 REMOTE_PULL
 
 echo "==> [4/6] 同步前端静态产物到服务器 /opt/lifehub/web-dist/"

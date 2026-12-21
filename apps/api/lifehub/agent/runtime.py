@@ -90,7 +90,12 @@ class AgentRuntime:
         )
         self.agent_store.append_message(session_id, role="user", content=cleaned_input)
 
-        # 3. 构造 L1 四段式确定性前缀
+        # 3. 构造 L1 四段式确定性前缀（注入紧凑渐进式 Skill 索引目录）
+        skill_index_md = (
+            ctx.evolution_engine.build_skill_index_md()
+            if getattr(ctx, "evolution_engine", None) is not None
+            else ""
+        )
         built = self.prefix_builder.build(
             facts_brief_md=snap["payload_md"],
             facts_epoch_digest=snap["epoch_digest"],
@@ -98,6 +103,7 @@ class AgentRuntime:
             checkpoint_summary=str(session.get("checkpoint_summary") or ""),
             history_messages=history_before,
             user_input=cleaned_input,
+            skill_index_md=skill_index_md,
             page_context_key=page_context_key,
         )
 

@@ -87,6 +87,18 @@ def feishu_adapter(request: Request):
     return request.app.state.feishu_adapter
 
 
+def vault_manager(request: Request):
+    return request.app.state.vault_manager
+
+
+def evolution_engine(request: Request):
+    return request.app.state.evolution_engine
+
+
+def edge_manager(request: Request):
+    return request.app.state.edge_manager
+
+
 def ledger_optional(request: Request) -> Ledger | None:
     """总控台这类接口用：账本没接入时返回 None，由调用方降级，不报错。真实模式下支持免重启热重载。"""
     mgr = getattr(request.app.state, "ledger_manager", None)

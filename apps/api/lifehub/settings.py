@@ -53,6 +53,7 @@ class Settings:
     statement_webhook_url: str | None = None     # 可选：账单提醒专用 Webhook（留空则复用 LIFEHUB_RADAR_WEBHOOK_URL）
     agent_db: Path | None = None                 # Agent 运行库路径（LIFEHUB_AGENT_DB；demo 为 None=内存库）
     cache_db: Path | None = None                 # 可重建缓存库路径（LIFEHUB_CACHE_DB；绝不进备份）
+    vault_dir: Path | None = None                # 轻量文档原件库路径（LIFEHUB_VAULT_DIR；纳入备份）
     mcp_http_enabled: bool = False               # 是否启用远程 Streamable HTTP /mcp 端点（LIFEHUB_MCP_HTTP_ENABLED）
     mcp_token: str | None = None                 # /mcp 独立 Bearer 鉴权令牌（LIFEHUB_MCP_TOKEN）
     mcp_readonly: bool = False                   # MCP 通道是否强制只读（LIFEHUB_MCP_READONLY）
@@ -122,6 +123,16 @@ class Settings:
         if self.state_db is not None:
             return self.state_db.parent / "cache.db"
         return self.data_root / ".lifehub" / "cache.db"
+
+    @property
+    def effective_vault_dir(self) -> Path | None:
+        if self.vault_dir is not None:
+            return self.vault_dir
+        if self.demo:
+            return None
+        if self.state_db is not None:
+            return self.state_db.parent / "vault"
+        return self.data_root / ".lifehub" / "vault"
 
     @property
     def effective_agent_api_key(self) -> str | None:
@@ -228,6 +239,8 @@ def load_settings(*, demo_override: bool | None = None) -> Settings:
     agent_db = Path(adb) if (adb and not demo) else None
     cdb = (os.environ.get("LIFEHUB_CACHE_DB") or "").strip()
     cache_db = Path(cdb) if (cdb and not demo) else None
+    vdir = (os.environ.get("LIFEHUB_VAULT_DIR") or "").strip()
+    vault_dir = Path(vdir) if (vdir and not demo) else None
     mcp_http_enabled = _env_bool("LIFEHUB_MCP_HTTP_ENABLED", default=False)
     mcp_token = (os.environ.get("LIFEHUB_MCP_TOKEN") or "").strip() or None
     mcp_readonly = _env_bool("LIFEHUB_MCP_READONLY", default=False)
@@ -285,6 +298,7 @@ def load_settings(*, demo_override: bool | None = None) -> Settings:
         statement_webhook_url=statement_webhook_url,
         agent_db=agent_db,
         cache_db=cache_db,
+        vault_dir=vault_dir,
         mcp_http_enabled=mcp_http_enabled,
         mcp_token=mcp_token,
         mcp_readonly=mcp_readonly,

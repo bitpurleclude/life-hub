@@ -61,6 +61,9 @@ EXAMPLES = [
     ("agent-proposals", "GET", "/agent/proposals", None),
     ("agent-observability", "GET", "/agent/observability", None),
     ("agent-proactive", "GET", "/agent/proactive", None),
+    ("agent-vault", "GET", "/agent/vault", None),
+    ("agent-vault-search", "GET", "/agent/vault/search", "/agent/vault/search?q=血糖"),
+    ("agent-evolution", "GET", "/agent/evolution", None),
 ]
 
 

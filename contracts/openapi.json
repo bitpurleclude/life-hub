@@ -3846,6 +3846,439 @@
         }
       }
     },
+    "/api/v1/agent/vault": {
+      "get": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "轻量文档库全景：原件列表、健康跨年指标趋势与 L4 CAS 统计",
+        "operationId": "get_vault_overview_api_v1_agent_vault_get",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Domain"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultOverviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/vault/upload": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "上传体检报告/保单/文档并走 L4 内容寻址解析入库",
+        "operationId": "upload_vault_document_api_v1_agent_vault_upload_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_vault_document_api_v1_agent_vault_upload_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultDocumentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/vault/search": {
+      "get": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "全文混合检索轻量文档库（L4 FTS5 + 关键词）",
+        "operationId": "search_vault_documents_api_v1_agent_vault_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "domain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Domain"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultSearchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/vault/{doc_id}": {
+      "delete": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "删除轻量文档库中的指定文档及索引",
+        "operationId": "delete_vault_document_api_v1_agent_vault__doc_id__delete",
+        "parameters": [
+          {
+            "name": "doc_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Doc Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultDeleteOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/evolution": {
+      "get": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "受控自进化与边缘节点全景：已激活 Skill、待审进化提案、纠错轨迹与 L7 边缘节点",
+        "operationId": "get_evolution_overview_api_v1_agent_evolution_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvolutionOverviewOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/evolution/traces": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "记录一条人工纠错轨迹，供周度 Skill 蒸馏",
+        "operationId": "create_evolution_trace_api_v1_agent_evolution_traces_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvolutionTraceCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvolutionTraceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/evolution/distill": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "立即触发一次纠错轨迹蒸馏并执行 Eval 安全门禁",
+        "operationId": "distill_evolution_proposals_api_v1_agent_evolution_distill_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvolutionDistillOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/evolution/proposals/{proposal_id}/decide": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "审批或驳回 Skill 进化提案（通过后自动晋升版本并刷新 skill_index Epoch）",
+        "operationId": "decide_evolution_proposal_api_v1_agent_evolution_proposals__proposal_id__decide_post",
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvolutionProposalDecideIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvolutionProposalOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/evolution/skills/{skill_key}/rollback": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "一键回滚指定 Skill 到上一版本或指定历史版本",
+        "operationId": "rollback_evolution_skill_api_v1_agent_evolution_skills__skill_key__rollback_post",
+        "parameters": [
+          {
+            "name": "skill_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Skill Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvolutionRollbackIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvolutionSkillOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/edge/nodes/{node_id}/probe": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "探测边缘节点（如本地 P0 模型推理机）健康状态与延迟",
+        "operationId": "probe_edge_node_api_v1_agent_edge_nodes__node_id__probe_post",
+        "parameters": [
+          {
+            "name": "node_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Node Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EdgeNodeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/im/feishu/webhook": {
       "post": {
         "tags": [
@@ -4345,6 +4778,16 @@
             "type": "integer",
             "title": "Unread Alert Count",
             "default": 0
+          },
+          "vaultDocCount": {
+            "type": "integer",
+            "title": "Vault Doc Count",
+            "default": 0
+          },
+          "activeSkillCount": {
+            "type": "integer",
+            "title": "Active Skill Count",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -4732,6 +5175,42 @@
           "file"
         ],
         "title": "Body_upload_statement_api_v1_ledger_statements_upload_post"
+      },
+      "Body_upload_vault_document_api_v1_agent_vault_upload_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain",
+            "default": "health"
+          },
+          "doc_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Date"
+          },
+          "tags": {
+            "type": "string",
+            "title": "Tags",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_vault_document_api_v1_agent_vault_upload_post"
       },
       "CacheLayerMetricOut": {
         "properties": {
@@ -9013,6 +9492,127 @@
         ],
         "title": "DecisionOut"
       },
+      "EdgeNodeOut": {
+        "properties": {
+          "nodeId": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "baseUrl": {
+            "type": "string",
+            "title": "Base Url"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "lastSeenAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "latencyMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Meta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nodeId",
+          "name",
+          "role",
+          "baseUrl",
+          "status"
+        ],
+        "title": "EdgeNodeOut"
+      },
+      "EdgeOutboxItemOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "nodeId": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "title": "Idempotency Key"
+          },
+          "actionType": {
+            "type": "string",
+            "title": "Action Type"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          },
+          "lastError": {
+            "type": "string",
+            "title": "Last Error"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "dispatchedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatched At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "nodeId",
+          "idempotencyKey",
+          "actionType",
+          "status",
+          "attempts",
+          "lastError",
+          "createdAt"
+        ],
+        "title": "EdgeOutboxItemOut"
+      },
       "EpochStateOut": {
         "properties": {
           "epochKey": {
@@ -9041,6 +9641,365 @@
           "updatedAt"
         ],
         "title": "EpochStateOut"
+      },
+      "EvolutionDistillOut": {
+        "properties": {
+          "createdCount": {
+            "type": "integer",
+            "title": "Created Count"
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/EvolutionProposalOut"
+            },
+            "type": "array",
+            "title": "Proposals"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "createdCount",
+          "proposals"
+        ],
+        "title": "EvolutionDistillOut"
+      },
+      "EvolutionOverviewOut": {
+        "properties": {
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/EvolutionSkillOut"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/EvolutionProposalOut"
+            },
+            "type": "array",
+            "title": "Proposals"
+          },
+          "traces": {
+            "items": {
+              "$ref": "#/components/schemas/EvolutionTraceOut"
+            },
+            "type": "array",
+            "title": "Traces"
+          },
+          "edgeNodes": {
+            "items": {
+              "$ref": "#/components/schemas/EdgeNodeOut"
+            },
+            "type": "array",
+            "title": "Edge Nodes"
+          },
+          "edgeOutbox": {
+            "items": {
+              "$ref": "#/components/schemas/EdgeOutboxItemOut"
+            },
+            "type": "array",
+            "title": "Edge Outbox"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "skills",
+          "proposals",
+          "traces",
+          "edgeNodes",
+          "edgeOutbox"
+        ],
+        "title": "EvolutionOverviewOut"
+      },
+      "EvolutionProposalDecideIn": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "title": "Decision"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "title": "EvolutionProposalDecideIn"
+      },
+      "EvolutionProposalOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "skillKey": {
+            "type": "string",
+            "title": "Skill Key"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "proposalKind": {
+            "type": "string",
+            "title": "Proposal Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "rationale": {
+            "type": "string",
+            "title": "Rationale"
+          },
+          "currentMd": {
+            "type": "string",
+            "title": "Current Md"
+          },
+          "proposedMd": {
+            "type": "string",
+            "title": "Proposed Md"
+          },
+          "traceIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Trace Ids"
+          },
+          "evalReport": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Eval Report"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "decisionNote": {
+            "type": "string",
+            "title": "Decision Note"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "decidedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "skillKey",
+          "domain",
+          "proposalKind",
+          "title",
+          "rationale",
+          "currentMd",
+          "proposedMd",
+          "status",
+          "decisionNote",
+          "createdAt"
+        ],
+        "title": "EvolutionProposalOut"
+      },
+      "EvolutionRollbackIn": {
+        "properties": {
+          "targetVersion": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "EvolutionRollbackIn"
+      },
+      "EvolutionSkillOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "skillKey": {
+            "type": "string",
+            "title": "Skill Key"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "triggerHint": {
+            "type": "string",
+            "title": "Trigger Hint"
+          },
+          "contentMd": {
+            "type": "string",
+            "title": "Content Md"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "parentVersion": {
+            "type": "integer",
+            "title": "Parent Version"
+          },
+          "proposalId": {
+            "type": "string",
+            "title": "Proposal Id"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "skillKey",
+          "version",
+          "domain",
+          "title",
+          "triggerHint",
+          "contentMd",
+          "status",
+          "parentVersion",
+          "proposalId",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "EvolutionSkillOut"
+      },
+      "EvolutionTraceCreateIn": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Domain"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "category_correction",
+              "fact_correction",
+              "style_preference",
+              "tool_feedback"
+            ],
+            "title": "Kind",
+            "default": "style_preference"
+          },
+          "originalOutput": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Original Output",
+            "default": ""
+          },
+          "userCorrection": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "User Correction"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "domain",
+          "userCorrection"
+        ],
+        "title": "EvolutionTraceCreateIn"
+      },
+      "EvolutionTraceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sessionId": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "originalOutput": {
+            "type": "string",
+            "title": "Original Output"
+          },
+          "userCorrection": {
+            "type": "string",
+            "title": "User Correction"
+          },
+          "distilled": {
+            "type": "boolean",
+            "title": "Distilled"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sessionId",
+          "domain",
+          "kind",
+          "originalOutput",
+          "userCorrection",
+          "distilled",
+          "createdAt"
+        ],
+        "title": "EvolutionTraceOut"
       },
       "FinancePolicyOut": {
         "properties": {
@@ -13990,6 +14949,200 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VaultDeleteOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "docId": {
+            "type": "string",
+            "title": "Doc Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "docId"
+        ],
+        "title": "VaultDeleteOut"
+      },
+      "VaultDocumentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "docDate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Date"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "parserVersion": {
+            "type": "string",
+            "title": "Parser Version"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "structured": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Structured"
+          },
+          "casHit": {
+            "type": "boolean",
+            "title": "Cas Hit",
+            "default": false
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "domain",
+          "filename",
+          "sha256",
+          "sizeBytes",
+          "parserVersion",
+          "summary",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "VaultDocumentOut"
+      },
+      "VaultOverviewOut": {
+        "properties": {
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Domains"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/VaultDocumentOut"
+            },
+            "type": "array",
+            "title": "Documents"
+          },
+          "healthTrends": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Health Trends"
+          },
+          "casStats": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Cas Stats"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "domains",
+          "documents",
+          "healthTrends",
+          "casStats"
+        ],
+        "title": "VaultOverviewOut"
+      },
+      "VaultSearchHitOut": {
+        "properties": {
+          "docId": {
+            "type": "string",
+            "title": "Doc Id"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "snippet": {
+            "type": "string",
+            "title": "Snippet"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "docId",
+          "domain",
+          "title",
+          "snippet",
+          "score"
+        ],
+        "title": "VaultSearchHitOut"
+      },
+      "VaultSearchOut": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "title": "Query"
+          },
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/VaultSearchHitOut"
+            },
+            "type": "array",
+            "title": "Hits"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "query",
+          "hits"
+        ],
+        "title": "VaultSearchOut"
       },
       "WarrantyOut": {
         "properties": {

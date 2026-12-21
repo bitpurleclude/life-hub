@@ -1,0 +1,80 @@
+{
+  "skills": [
+    {
+      "id": "skl_demo_ledger_review_v1",
+      "skillKey": "ledger.review_style",
+      "version": 1,
+      "domain": "ledger",
+      "title": "账本复核与消费汇总风格",
+      "triggerHint": "复核月度收支、汇总分类占比或排查大额异动支出时加载",
+      "contentMd": "# 账本复核与消费汇总风格\n\n触发提示：复核月度收支、汇总分类占比或排查大额异动支出时加载\n\n## 执行规范\n- 先给出一句话核心结论，再列出本月总支出、净结余与待确认笔数。\n- 按分类降序展示前 5 项支出，并注明数据来自确定性账本工具快照。\n- 发现异常大额或疑似重复扣费时，主动提示用户核对，不擅自改动原始账单。\n",
+      "status": "active",
+      "parentVersion": 0,
+      "proposalId": "seed_demo",
+      "createdAt": "2026-12-10T09:00:00+00:00",
+      "updatedAt": "2026-12-10T09:00:00+00:00"
+    }
+  ],
+  "proposals": [
+    {
+      "id": "evp_demo_car_compare",
+      "skillKey": "car.style_preference",
+      "domain": "car",
+      "proposalKind": "create",
+      "title": "购车候选横向对比输出模板",
+      "rationale": "基于演示纠偏轨迹蒸馏，已通过安全红线与字符预算检查，等待人工审批上线。",
+      "currentMd": "",
+      "proposedMd": "# 购车候选横向对比输出模板\n\n触发提示：对比两款及以上意向车型的首期投入、月供与综合评分时加载\n\n## 蒸馏规则\n- 优先使用紧凑 Markdown 对比表展示落地价、首期投入、月供与总分差异。\n- 明确标注是否影响购房目标落地月，避免只看单车价格忽略联动现金流。\n",
+      "traceIds": [
+        "trc_demo_car_style_1"
+      ],
+      "evalReport": {
+        "passed": true,
+        "char_count": 133,
+        "max_chars": 2000,
+        "checks": [
+          {
+            "name": "non_empty",
+            "passed": true,
+            "detail": "非空"
+          },
+          {
+            "name": "anti_bloat",
+            "passed": true,
+            "detail": "133/2000 chars"
+          },
+          {
+            "name": "redline_security",
+            "passed": true,
+            "detail": "通过全部安全红线"
+          },
+          {
+            "name": "trigger_conflict",
+            "passed": true,
+            "detail": "无显著触发冲突"
+          }
+        ],
+        "warnings": [],
+        "errors": []
+      },
+      "status": "pending",
+      "decisionNote": "",
+      "createdAt": "2026-12-10T09:00:00+00:00",
+      "decidedAt": null
+    }
+  ],
+  "traces": [
+    {
+      "id": "trc_demo_car_style_1",
+      "sessionId": "sess_demo_welcome",
+      "domain": "car",
+      "kind": "style_preference",
+      "originalOutput": "文字分段罗列各候选方案参数",
+      "userCorrection": "以后对比候选车型时直接用简洁表格列出落地价、首期、月供与对购房落地月的影响",
+      "distilled": true,
+      "createdAt": "2026-12-10T09:00:00+00:00"
+    }
+  ],
+  "edgeNodes": [],
+  "edgeOutbox": []
+}

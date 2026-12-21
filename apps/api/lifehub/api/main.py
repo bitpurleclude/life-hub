@@ -26,11 +26,14 @@ from lifehub.api.routes.auth import LOOPBACK_HOSTS, authenticate_request
 from lifehub.auth import LoginRateLimiter
 from lifehub.backup import backup_real_databases
 from lifehub.cache import CacheStore, EpochBus, Singleflight, SnapshotManager, SpilloverManager
+from lifehub.edge import EdgeManager
+from lifehub.evolution import EvolutionEngine
 from lifehub.im import FeishuAdapter
 from lifehub.ledger import connect
 from lifehub.ledger_demo import seed_demo
 from lifehub.mcp import MCPServer, create_mcp_http_router
 from lifehub.proactive import ProactiveEngine, ProactiveScheduler
+from lifehub.vault import VaultManager
 from lifehub.radar import CarRadarRunner, CarRadarScheduler
 from lifehub.radar_demo import seed_demo_radar
 from lifehub.settings import Settings, load_settings
@@ -158,8 +161,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.spillover = SpilloverManager(app.state.cache_store)
     app.state.agent_store = AgentStore(settings.effective_agent_db)
+    app.state.vault_manager = VaultManager(
+        vault_dir=settings.effective_vault_dir,
+        agent_store=app.state.agent_store,
+        cache_store=app.state.cache_store,
+        epoch_bus=app.state.epoch_bus,
+    )
+    app.state.evolution_engine = EvolutionEngine(
+        agent_store=app.state.agent_store,
+        epoch_bus=app.state.epoch_bus,
+    )
+    app.state.edge_manager = EdgeManager(
+        agent_store=app.state.agent_store,
+        cache_store=app.state.cache_store,
+        settings=settings,
+    )
     if settings.demo:
         seed_demo_agent(app.state.agent_store, fixed_today=settings.fixed_today)
+        app.state.vault_manager.seed_demo_vault(fixed_today=settings.fixed_today)
+        app.state.evolution_engine.seed_demo_evolution(fixed_today=settings.fixed_today)
     app.state.tool_registry = build_default_registry()
     app.state.state.sync_epoch_fingerprint("tool_schema", app.state.tool_registry.schema_hash())
     app.state.tool_gateway = ToolGateway(app.state.tool_registry, singleflight=sf)
@@ -182,6 +202,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             snapshots=app.state.snapshots,
             spillover=app.state.spillover,
             agent_store=app.state.agent_store,
+            vault_manager=app.state.vault_manager,
+            evolution_engine=app.state.evolution_engine,
             channel=channel,
             readonly_mode=settings.mcp_readonly,
         )
@@ -215,6 +237,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             snapshots=app.state.snapshots,
             spillover=app.state.spillover,
             agent_store=app.state.agent_store,
+            vault_manager=app.state.vault_manager,
+            evolution_engine=app.state.evolution_engine,
             channel=channel,
             readonly_mode=False,
         )

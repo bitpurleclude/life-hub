@@ -48,6 +48,7 @@ class PromptPrefixBuilder:
         checkpoint_summary: str,
         history_messages: list[dict[str, Any]],
         user_input: str,
+        skill_index_md: str = "",
         page_context_key: str = "",
         now_hhmm: str | None = None,
     ) -> BuiltPrompt:
@@ -57,8 +58,11 @@ class PromptPrefixBuilder:
         seg0_content = SYSTEM_CHARTER
         seg0_hash = hashlib.sha256((seg0_content + "\n" + tools_canonical).encode("utf-8")).hexdigest()[:16]
 
-        # Segment 1: 按天 + data_git/tasks Epoch 稳定的个人事实基线（不含时分秒）
-        seg1_raw = f"基准日期：{today.isoformat()}\n\n{facts_brief_md.strip()}"
+        # Segment 1: 按天 + data_git/tasks/skill_index Epoch 稳定的个人事实基线与渐进式 Skill 目录（不含时分秒）
+        seg1_parts = [f"基准日期：{today.isoformat()}", facts_brief_md.strip()]
+        if skill_index_md.strip():
+            seg1_parts.append(skill_index_md.strip())
+        seg1_raw = "\n\n".join(seg1_parts)
         seg1_content, dlp1 = OutboundDLPFilter.redact_text(seg1_raw)
         seg1_hash = hashlib.sha256(seg1_content.encode("utf-8")).hexdigest()[:16]
         prefix_hash = hashlib.sha256((seg0_hash + ":" + seg1_hash).encode("utf-8")).hexdigest()[:16]

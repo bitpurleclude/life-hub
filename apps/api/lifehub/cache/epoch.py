@@ -21,6 +21,7 @@ DEFAULT_EPOCH_KEYS = (
     "tasks",
     "radar",
     "workspace",
+    "vault",
     "tool_schema",
     "skill_index",
 )

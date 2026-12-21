@@ -24,6 +24,8 @@ class AgentStatusOut(CamelModel):
     pending_proposal_count: int
     feishu_enabled: bool = False
     unread_alert_count: int = 0
+    vault_doc_count: int = 0
+    active_skill_count: int = 0
 
 
 class AgentSessionCreateIn(CamelModel):
@@ -218,3 +220,141 @@ class ProactiveOverviewOut(CamelModel):
     runs: list[ProactiveRunOut]
     subscriptions: list[dict[str, Any]]
     weekly_digest: dict[str, Any]
+
+
+# ================================================================ Phase 3: 轻量文档域 Vault & L4 CAS
+class VaultDocumentOut(CamelModel):
+    id: str
+    domain: str
+    filename: str
+    sha256: str
+    size_bytes: int
+    doc_date: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    parser_version: str
+    summary: str
+    structured: dict[str, Any] = Field(default_factory=dict)
+    cas_hit: bool = False
+    created_at: str
+    updated_at: str
+
+
+class VaultOverviewOut(CamelModel):
+    domains: list[str]
+    documents: list[VaultDocumentOut]
+    health_trends: dict[str, Any]
+    cas_stats: dict[str, Any]
+
+
+class VaultSearchHitOut(CamelModel):
+    doc_id: str
+    domain: str
+    title: str
+    snippet: str
+    score: float
+
+
+class VaultSearchOut(CamelModel):
+    query: str
+    hits: list[VaultSearchHitOut]
+
+
+class VaultDeleteOut(CamelModel):
+    ok: bool = True
+    doc_id: str
+
+
+# ================================================================ Phase 4: 受控自进化 & L7 边缘节点
+class EvolutionSkillOut(CamelModel):
+    id: str
+    skill_key: str
+    version: int
+    domain: str
+    title: str
+    trigger_hint: str
+    content_md: str
+    status: str
+    parent_version: int
+    proposal_id: str
+    created_at: str
+    updated_at: str
+
+
+class EvolutionProposalOut(CamelModel):
+    id: str
+    skill_key: str
+    domain: str
+    proposal_kind: str
+    title: str
+    rationale: str
+    current_md: str
+    proposed_md: str
+    trace_ids: list[str] = Field(default_factory=list)
+    eval_report: dict[str, Any] = Field(default_factory=dict)
+    status: str
+    decision_note: str
+    created_at: str
+    decided_at: str | None = None
+
+
+class EvolutionTraceCreateIn(CamelModel):
+    domain: str = Field(min_length=1, max_length=32)
+    kind: Literal["category_correction", "fact_correction", "style_preference", "tool_feedback"] = "style_preference"
+    original_output: str = Field(default="", max_length=1000)
+    user_correction: str = Field(min_length=1, max_length=1000)
+
+
+class EvolutionTraceOut(CamelModel):
+    id: str
+    session_id: str
+    domain: str
+    kind: str
+    original_output: str
+    user_correction: str
+    distilled: bool
+    created_at: str
+
+
+class EvolutionProposalDecideIn(CamelModel):
+    decision: Literal["approved", "rejected"]
+    note: str = Field(default="", max_length=500)
+
+
+class EvolutionRollbackIn(CamelModel):
+    target_version: int | None = Field(default=None, ge=1)
+
+
+class EvolutionDistillOut(CamelModel):
+    created_count: int
+    proposals: list[EvolutionProposalOut]
+
+
+class EdgeNodeOut(CamelModel):
+    node_id: str
+    name: str
+    role: str
+    base_url: str
+    status: str
+    last_seen_at: str | None = None
+    latency_ms: int | None = None
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class EdgeOutboxItemOut(CamelModel):
+    id: str
+    node_id: str
+    idempotency_key: str
+    action_type: str
+    status: str
+    attempts: int
+    last_error: str
+    created_at: str
+    dispatched_at: str | None = None
+
+
+class EvolutionOverviewOut(CamelModel):
+    skills: list[EvolutionSkillOut]
+    proposals: list[EvolutionProposalOut]
+    traces: list[EvolutionTraceOut]
+    edge_nodes: list[EdgeNodeOut]
+    edge_outbox: list[EdgeOutboxItemOut]

@@ -5,12 +5,14 @@
   "localSlotConfigured": false,
   "mcpHttpEnabled": false,
   "mcpReadonly": false,
-  "toolCount": 20,
+  "toolCount": 26,
   "dailyBudgetCny": 5.0,
   "monthlyBudgetCny": 80.0,
   "todayCostCny": 0.0,
   "monthCostCny": 0.0,
   "pendingProposalCount": 0,
   "feishuEnabled": false,
-  "unreadAlertCount": 1
+  "unreadAlertCount": 1,
+  "vaultDocCount": 3,
+  "activeSkillCount": 1
 }

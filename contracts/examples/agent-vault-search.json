@@ -1,0 +1,19 @@
+{
+  "query": "血糖",
+  "hits": [
+    {
+      "docId": "doc_cc148b691ea55a03",
+      "domain": "health",
+      "title": "示例体检报告_2025.md",
+      "snippet": "…：2025-11-15 - 体检机构：康安示例体检中心 ## 核心指标 - 空腹血糖：5.0 mmol/L - 总胆固醇：4.85 mmol/L - 甘油三酯：1.32 mmol/L - 低密度脂蛋白 (LDL-C)：3.05 mmol/L - 高密度脂蛋白 (HDL-C)：1.28 mmol/L - 尿酸：378 umol/L - 谷丙转氨酶 (ALT)：…",
+      "score": 1.0
+    },
+    {
+      "docId": "doc_d53106b49594565a",
+      "domain": "health",
+      "title": "示例体检报告_2026.md",
+      "snippet": "…：2026-11-15 - 体检机构：康安示例体检中心 ## 核心指标 - 空腹血糖：5.1 mmol/L - 总胆固醇：5.38 mmol/L - 甘油三酯：1.48 mmol/L - 低密度脂蛋白 (LDL-C)：3.62 mmol/L - 高密度脂蛋白 (HDL-C)：1.24 mmol/L - 尿酸：395 umol/L - 谷丙转氨酶 (ALT)：…",
+      "score": 1.0
+    }
+  ]
+}

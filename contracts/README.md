@@ -27,4 +27,4 @@
 
 ## 契约怎么变
 
-后端改了 `apps/api/lifehub/api/schemas.py` 之后会重新导出并提交。每次开工先 `git pull`；`contracts/openapi.json` 变了就重新生成类型。测试里有一道检查：契约文件和代码不一致时测试会失败。
+后端改了 `apps/api/lifehub/api/schemas/` 下的契约模型包之后会重新导出并提交。每次开工先 `git pull`；`contracts/openapi.json` 变了就重新生成类型。测试里有一道检查：契约文件和代码不一致时测试会失败。

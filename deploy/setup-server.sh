@@ -32,7 +32,7 @@ if ! id -u lifehub >/dev/null 2>&1; then
     useradd --system --home-dir /var/lib/lifehub --shell /sbin/nologin lifehub
 fi
 install -d -m 755 /opt/lifehub /opt/lifehub/web-dist
-install -d -o lifehub -g lifehub -m 750 /var/lib/lifehub /var/lib/lifehub/backup /var/lib/lifehub/inbox /var/lib/lifehub/reports /var/lib/lifehub/statements
+install -d -o lifehub -g lifehub -m 750 /var/lib/lifehub /var/lib/lifehub/backup /var/lib/lifehub/inbox /var/lib/lifehub/reports /var/lib/lifehub/statements /var/lib/lifehub/vault
 install -d -o root -g lifehub -m 750 /etc/lifehub
 install -d -m 755 /etc/nginx/ssl/lifehub
 

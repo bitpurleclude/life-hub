@@ -10,7 +10,7 @@
 | `/opt/lifehub/data` | 个人私有数据仓克隆（独立只读 Deploy Key 拉取） | `root:lifehub`（全程只读） |
 | `/opt/lifehub/venv` | Python 3.11 虚拟环境（按 `requirements.lock` 锁定） | `root:root` |
 | `/opt/lifehub/web-dist` | 本地构建后同步的前端静态产物 | `root:nginx` |
-| `/var/lib/lifehub` | 运行期持久化数据（`state.db`、`ledger.db`、`inbox/`、`reports/`、`statements/`、`backup/`） | `lifehub:lifehub`（`750`） |
+| `/var/lib/lifehub` | 运行期持久化数据（`state.db`、`ledger.db`、`agent.db`、`cache.db`（可重建缓存，不纳入备份）、`vault/`、`inbox/`、`reports/`、`statements/`、`backup/`） | `lifehub:lifehub`（`750`） |
 | `/etc/lifehub/lifehub.env` | 环境变量与 `scrypt` 密码哈希（绝不进 git） | `root:root`（`600`） |
 | `/etc/nginx/ssl/lifehub` | TLS 证书（默认自签 SAN IP 证书，可随时替换为域名证书） | `root:root`（私钥 `600`） |
 
@@ -37,9 +37,11 @@
    # 把输出的 scrypt$... 填入 LIFEHUB_AUTH_PASSWORD_HASH
    chown root:root /etc/lifehub/lifehub.env && chmod 600 /etc/lifehub/lifehub.env
    ```
-5. 如需迁移本机已有状态库与账本库到 `/var/lib/lifehub/`：
+5. 如需迁移本机已有运行期数据库与文档原件到 `/var/lib/lifehub/`（`cache.db` 为可重建缓存，无需迁移）：
    ```bash
-   scp <数据仓>/.lifehub/state.db <数据仓>/.lifehub/ledger.db <ssh-host>:/var/lib/lifehub/
+   scp <数据仓>/.lifehub/state.db <数据仓>/.lifehub/ledger.db <数据仓>/.lifehub/agent.db <ssh-host>:/var/lib/lifehub/
+   # 如本机已有文档原件库，可一并同步：
+   rsync -az <数据仓>/.lifehub/vault/ <ssh-host>:/var/lib/lifehub/vault/
    ssh <ssh-host> "chown -R lifehub:lifehub /var/lib/lifehub && chmod 640 /var/lib/lifehub/*.db"
    ```
 6. 在本机准备私有部署参数（已加入 `.gitignore`，绝不入库）并执行一键发布：
@@ -49,10 +51,11 @@
    bash deploy/deploy.sh
    ```
 
-## 日常更新与备份
+## 日常更新、远程 MCP 与备份
 
 - **日常发布**（分别推完代码仓或数据仓 git 后在本机执行）：`bash deploy/deploy.sh`
-- **拉回云端备份到本地**：`bash deploy/pull-backup.sh`
+- **拉回云端备份到本地**：`bash deploy/pull-backup.sh`（先在服务器触发在线备份，再同步 `/var/lib/lifehub/backup/` 及已存在的 `vault/`、`statements/`、`reports/` 到本地 `.lifehub/cloud-backups/`；`cache.db` 永不纳入备份）
+- **远程 MCP（`/mcp`）与 Agent SSE**：Nginx 模板已内置 `location = /mcp` 反代以及 `/api/v1/agent/sessions/*/messages` 无缓冲长连接 SSE 反代。如需开启远程 Streamable HTTP MCP，在 `/etc/lifehub/lifehub.env` 设置 `LIFEHUB_MCP_HTTP_ENABLED=1` 与独立强令牌 `LIFEHUB_MCP_TOKEN`（可选 `LIFEHUB_MCP_READONLY=1`）后 `systemctl restart lifehub`；本地 IDE 默认优先使用 `python -m lifehub mcp` 的 `stdio` 模式。
 - **修改登录密码**：在服务器重跑 `hash-password` 更新 `/etc/lifehub/lifehub.env` 后 `systemctl restart lifehub`；如需强制踢出所有设备，可清空 `state.db` 的 `auth_sessions` 表。
 - **查看服务状态与日志**：
   - `systemctl status lifehub nginx`

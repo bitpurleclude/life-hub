@@ -25,6 +25,7 @@ from lifehub.api.routes import auth, car, car_garage, car_radar, house, house_re
 from lifehub.api.routes.auth import LOOPBACK_HOSTS, authenticate_request
 from lifehub.auth import LoginRateLimiter
 from lifehub.backup import backup_real_databases
+from lifehub.bill_pipeline import BillPipeline
 from lifehub.cache import CacheStore, EpochBus, Singleflight, SnapshotManager, SpilloverManager
 from lifehub.edge import EdgeManager
 from lifehub.evolution import EvolutionEngine
@@ -140,10 +141,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return led_local
         return app.state.ledger
 
+    app.state.bill_pipeline = BillPipeline(
+        settings=settings,
+        ledger_provider=_current_ledger,
+        ledger_manager_provider=lambda: app.state.ledger_manager,
+    )
     app.state.statement_runner = StatementSyncRunner(settings=settings, ledger_provider=_current_ledger)
     app.state.statement_scheduler = StatementSyncScheduler(
         settings=settings,
-        runner=app.state.statement_runner,
+        runner=app.state.bill_pipeline,
     )
 
     # M1/M2/M3：缓存总线、统一工具网关、MCP Server 与 Agent 运行时

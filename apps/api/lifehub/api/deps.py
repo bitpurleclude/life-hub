@@ -47,6 +47,10 @@ def statement_runner(request: Request):
     return request.app.state.statement_runner
 
 
+def bill_pipeline(request: Request):
+    return request.app.state.bill_pipeline
+
+
 def cache_store(request: Request):
     return request.app.state.cache_store
 

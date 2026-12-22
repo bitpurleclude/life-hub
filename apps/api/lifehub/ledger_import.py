@@ -136,6 +136,9 @@ def _read_existing_state(db_path: Path) -> dict:
         "prev_imports": [],
         "preserved_txs": [],
         "bill_statements": [],
+        "bill_documents": [],
+        "accounts": [],
+        "account_secrets": [],
         "mail_sync_state": [],
         "mail_sync_runs": [],
         "preserved_links": [],
@@ -248,6 +251,18 @@ def _read_existing_state(db_path: Path) -> dict:
             for r in old.execute("SELECT * FROM bill_statements ORDER BY id").fetchall():
                 state["bill_statements"].append(dict(r))
 
+        if "bill_documents" in tables:
+            for r in old.execute("SELECT * FROM bill_documents ORDER BY id").fetchall():
+                state["bill_documents"].append(dict(r))
+
+        if "accounts" in tables:
+            for r in old.execute("SELECT * FROM accounts ORDER BY id").fetchall():
+                state["accounts"].append(dict(r))
+
+        if "account_secrets" in tables:
+            for r in old.execute("SELECT * FROM account_secrets ORDER BY id").fetchall():
+                state["account_secrets"].append(dict(r))
+
         if "mail_sync_state" in tables:
             for r in old.execute("SELECT * FROM mail_sync_state ORDER BY mailbox_key").fetchall():
                 state["mail_sync_state"].append(dict(r))
@@ -305,6 +320,9 @@ def import_from_archive(db_path: Path, xlsx_path: Path, review_zip_path: Path | 
     prev_imports = prev_state["prev_imports"]
     preserved_txs = prev_state["preserved_txs"]
     preserved_statements = prev_state["bill_statements"]
+    preserved_documents = prev_state["bill_documents"]
+    preserved_accounts = prev_state["accounts"]
+    preserved_secrets = prev_state["account_secrets"]
     preserved_sync_state = prev_state["mail_sync_state"]
     preserved_sync_runs = prev_state["mail_sync_runs"]
     preserved_links = prev_state["preserved_links"]
@@ -666,7 +684,55 @@ def import_from_archive(db_path: Path, xlsx_path: Path, review_zip_path: Path | 
                 ),
             )
 
-        # 8b. 双源共存：无损恢复非归档数据（银行自动同步账单、同步游标、运行日志、流水与关联）
+        # 8b. 双源共存：无损恢复非归档数据（账户、密码簿、统一账单文档、历史账单、同步游标、运行日志、流水与关联）
+        for acc in preserved_accounts:
+            conn.execute(
+                "INSERT INTO accounts(id, account_key, institution, account_type, display_name, card_last4, currency, enabled, created_at, updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (
+                    acc["id"], acc["account_key"], acc.get("institution") or "", acc.get("account_type") or "debit",
+                    acc["display_name"], acc.get("card_last4") or "", acc.get("currency") or "CNY",
+                    int(acc.get("enabled", 1)), acc["created_at"], acc["updated_at"],
+                ),
+            )
+
+        for sec in preserved_secrets:
+            conn.execute(
+                "INSERT INTO account_secrets(id, scope, account_id, institution, label, ciphertext_b64, hint, last_used_at, created_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?)",
+                (
+                    sec["id"], sec.get("scope") or "account", sec.get("account_id"), sec.get("institution") or "",
+                    sec["label"], sec["ciphertext_b64"], sec.get("hint") or "", sec.get("last_used_at"), sec["created_at"],
+                ),
+            )
+
+        for doc in preserved_documents:
+            conn.execute(
+                "INSERT INTO bill_documents(id, source_type, channel, account_id, account_key, orig_filename, file_format, "
+                "file_sha256, stored_path, envelope_path, is_encrypted, unlock_method, status, bill_period, cycle_start, "
+                "cycle_end, due_date, date_from, date_to, currency, opening_balance_yuan, closing_balance_yuan, "
+                "prev_balance_yuan, new_charges_yuan, payments_credits_yuan, statement_total_yuan, parsed_net_yuan, "
+                "reconcile_diff_yuan, rows_total, rows_new, rows_dup, rows_cross_deduped, parser_version, "
+                "email_message_id, email_subject, email_from, email_date, error_message, imported_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    doc["id"], doc.get("source_type") or "web_upload", doc.get("channel") or "unknown",
+                    doc.get("account_id"), doc.get("account_key") or "", doc.get("orig_filename") or "",
+                    doc.get("file_format") or "", doc["file_sha256"], doc.get("stored_path") or "",
+                    doc.get("envelope_path") or "", int(doc.get("is_encrypted") or 0),
+                    doc.get("unlock_method") or "none", doc["status"], doc.get("bill_period") or "",
+                    doc.get("cycle_start"), doc.get("cycle_end"), doc.get("due_date"), doc.get("date_from"),
+                    doc.get("date_to"), doc.get("currency") or "CNY", doc.get("opening_balance_yuan"),
+                    doc.get("closing_balance_yuan"), doc.get("prev_balance_yuan"), doc.get("new_charges_yuan"),
+                    doc.get("payments_credits_yuan"), doc.get("statement_total_yuan"), doc.get("parsed_net_yuan"),
+                    doc.get("reconcile_diff_yuan"), int(doc.get("rows_total") or 0), int(doc.get("rows_new") or 0),
+                    int(doc.get("rows_dup") or 0), int(doc.get("rows_cross_deduped") or 0),
+                    doc.get("parser_version") or "", doc.get("email_message_id"), doc.get("email_subject") or "",
+                    doc.get("email_from") or "", doc.get("email_date"), doc.get("error_message") or "",
+                    doc["imported_at"],
+                ),
+            )
+
         for st in preserved_statements:
             conn.execute(
                 "INSERT INTO bill_statements(id, bank_code, bill_period, cycle_start, cycle_end, due_date, currency, "
@@ -712,15 +778,16 @@ def import_from_archive(db_path: Path, xlsx_path: Path, review_zip_path: Path | 
                 ensure_category(ptx["category_auto"], ptx.get("direction") or "expense")
             conn.execute(
                 "INSERT INTO transactions(platform, dedup_key, content_key, tx_time, posted_date, amount, summary, "
-                "counterparty, item, pay_method, status, order_no, balance, bill_period, statement_id, account_key, "
+                "counterparty, item, pay_method, status, order_no, balance, bill_period, statement_id, document_id, account_key, "
                 "source, import_id, search_text, raw, direction, direction_user, category_auto, note_auto, classify_by, "
                 "category_user, note_user, confirmed, flags) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     ptx["platform"], ptx["dedup_key"], ptx["content_key"], ptx["tx_time"], ptx.get("posted_date"),
                     ptx["amount"], ptx.get("summary") or "", ptx.get("counterparty") or "", ptx.get("item") or "",
                     ptx.get("pay_method") or "", ptx.get("status") or "", ptx.get("order_no") or "",
-                    ptx.get("balance"), ptx.get("bill_period"), ptx.get("statement_id"), ptx.get("account_key") or "",
+                    ptx.get("balance"), ptx.get("bill_period"), ptx.get("statement_id"), ptx.get("document_id"),
+                    ptx.get("account_key") or "",
                     ptx["source"], ptx.get("import_id"), ptx.get("search_text") or "", ptx.get("raw") or "{}",
                     ptx.get("direction"), ptx.get("direction_user"), ptx.get("category_auto"), ptx.get("note_auto"),
                     ptx.get("classify_by"), ptx.get("category_user"), ptx.get("note_user"),
@@ -770,6 +837,8 @@ def import_from_archive(db_path: Path, xlsx_path: Path, review_zip_path: Path | 
             "ON transactions(content_key) WHERE content_key IS NOT NULL"
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_statement_id ON transactions(statement_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_document_id ON transactions(document_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_account_key ON transactions(account_key)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_source ON transactions(source)")
 
         # 9. 写入真实勾稽结果

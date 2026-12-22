@@ -17,9 +17,73 @@ from lifehub.core.finance import align_monthly_flow, round_fen
 from lifehub.infra.db import open_sqlite
 
 logger = logging.getLogger(__name__)
-LEDGER_SCHEMA_VERSION = 3
+LEDGER_SCHEMA_VERSION = 4
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS accounts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account_key TEXT NOT NULL UNIQUE,
+  institution TEXT NOT NULL DEFAULT '',
+  account_type TEXT NOT NULL DEFAULT 'debit',
+  display_name TEXT NOT NULL,
+  card_last4 TEXT DEFAULT '',
+  currency TEXT NOT NULL DEFAULT 'CNY',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bill_documents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_type TEXT NOT NULL DEFAULT 'web_upload',
+  channel TEXT NOT NULL DEFAULT 'unknown',
+  account_id INTEGER,
+  account_key TEXT DEFAULT '',
+  orig_filename TEXT NOT NULL DEFAULT '',
+  file_format TEXT NOT NULL DEFAULT '',
+  file_sha256 TEXT NOT NULL UNIQUE,
+  stored_path TEXT NOT NULL DEFAULT '',
+  envelope_path TEXT DEFAULT '',
+  is_encrypted INTEGER NOT NULL DEFAULT 0,
+  unlock_method TEXT NOT NULL DEFAULT 'none',
+  status TEXT NOT NULL DEFAULT 'uploaded',
+  bill_period TEXT DEFAULT '',
+  cycle_start TEXT,
+  cycle_end TEXT,
+  due_date TEXT,
+  date_from TEXT,
+  date_to TEXT,
+  currency TEXT NOT NULL DEFAULT 'CNY',
+  opening_balance_yuan REAL,
+  closing_balance_yuan REAL,
+  prev_balance_yuan REAL,
+  new_charges_yuan REAL,
+  payments_credits_yuan REAL,
+  statement_total_yuan REAL,
+  parsed_net_yuan REAL,
+  reconcile_diff_yuan REAL,
+  rows_total INTEGER NOT NULL DEFAULT 0,
+  rows_new INTEGER NOT NULL DEFAULT 0,
+  rows_dup INTEGER NOT NULL DEFAULT 0,
+  rows_cross_deduped INTEGER NOT NULL DEFAULT 0,
+  parser_version TEXT NOT NULL DEFAULT '',
+  email_message_id TEXT,
+  email_subject TEXT DEFAULT '',
+  email_from TEXT DEFAULT '',
+  email_date TEXT,
+  error_message TEXT DEFAULT '',
+  imported_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS account_secrets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  scope TEXT NOT NULL DEFAULT 'account',
+  account_id INTEGER,
+  institution TEXT DEFAULT '',
+  label TEXT NOT NULL,
+  ciphertext_b64 TEXT NOT NULL,
+  hint TEXT DEFAULT '',
+  last_used_at TEXT,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS imports (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts TEXT NOT NULL,
@@ -99,6 +163,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   balance REAL,
   bill_period TEXT,
   statement_id INTEGER,
+  document_id INTEGER,
   account_key TEXT DEFAULT '',
   source TEXT NOT NULL DEFAULT 'import',
   import_id INTEGER,
@@ -163,15 +228,19 @@ CREATE TABLE IF NOT EXISTS tx_links (
   kind TEXT NOT NULL,
   note TEXT DEFAULT '',
   source TEXT NOT NULL DEFAULT 'recon',
+  confidence TEXT NOT NULL DEFAULT 'high',
   UNIQUE(parent_id, child_id, kind)
 );
 CREATE INDEX IF NOT EXISTS idx_tx_plat_time ON transactions(platform, tx_time);
 CREATE INDEX IF NOT EXISTS idx_tx_direction ON transactions(direction);
+CREATE INDEX IF NOT EXISTS idx_tx_order_no ON transactions(order_no);
 CREATE INDEX IF NOT EXISTS idx_bill_stmt_bank_period ON bill_statements(bank_code, bill_period);
+CREATE INDEX IF NOT EXISTS idx_bill_docs_channel_status ON bill_documents(channel, status);
 """
 
 PLATFORM_LABELS = {
     "bank": "银行卡",
+    "bank_debit": "储蓄卡",
     "cmb_credit": "招行信用卡",
     "icbc_credit": "工行信用卡",
     "alipay": "支付宝",
@@ -181,8 +250,8 @@ PLATFORM_LABELS = {
     "other": "其他渠道",
 }
 SCOPE_LABELS = {"any": "全部文本", "counterparty": "对方", "item": "商品", "summary": "摘要", "pay": "支付方式"}
-LINK_LABELS = {"repay_of": "对应还款", "refund_of": "退款配对", "dedup_of": "跨源重复", "split_of": "分期摊入",
-               "detail_of": "消费明细", "residue_of": "无明细残余"}
+LINK_LABELS = {"repay_of": "对应还款", "refund_of": "退款配对", "dedup_of": "跨源重复", "transfer_pair": "内部互转",
+               "split_of": "分期摊入", "detail_of": "消费明细", "residue_of": "无明细残余"}
 
 # 查询时将独立人工修订表 manual_edits 叠加在 transactions 之上，并把 duplicate_of_key 实时解析为当前行号
 TX_JOIN = (
@@ -375,6 +444,7 @@ class Ledger:
             "id": row["id"],
             "platform": row["platform"],
             "platform_label": PLATFORM_LABELS.get(row["platform"], row["platform"]),
+            "account_key": row.get("account_key") or "",
             "tx_time": row["tx_time"],
             "date": row["tx_time"][:10],
             "time": row["tx_time"][11:16],
@@ -503,7 +573,8 @@ class Ledger:
         return (round_fen(float(row["balance"])), str(row["tx_date"]))
 
     def transactions(self, *, month: str | None, platform: str | None, category: str | None, direction: str | None,
-                     status: str | None, q: str | None, date: str | None, page: int, page_size: int) -> dict:
+                     status: str | None, q: str | None, date: str | None, page: int, page_size: int,
+                     account_key: str | None = None, document_id: int | None = None) -> dict:
         where, params = ["1=1"], []
         if month:
             where.append("t.tx_time LIKE ?"); params.append(f"{month}-%")
@@ -511,6 +582,10 @@ class Ledger:
             where.append("t.tx_time LIKE ?"); params.append(f"{date}%")
         if platform:
             where.append("t.platform=?"); params.append(platform)
+        if account_key:
+            where.append("t.account_key=?"); params.append(account_key)
+        if document_id is not None:
+            where.append("t.document_id=?"); params.append(int(document_id))
         if category:
             where.append(f"{EFF_CATEGORY}=?"); params.append(category)
         if direction:
@@ -1273,6 +1348,792 @@ class Ledger:
                 "pending_count": pending_count,
             }
 
+    # ---- 全渠道账单中心：账户、加密密码簿、统一账单文档与全渠道勾稽
+    def list_accounts(self) -> list[dict]:
+        rows = self.q("SELECT * FROM accounts ORDER BY enabled DESC, account_type, id")
+        out: list[dict] = []
+        for acc in rows:
+            akey = acc["account_key"]
+            stats = self.q1(
+                "SELECT COUNT(*) AS n, MAX(substr(tx_time,1,10)) AS last_tx_date FROM transactions WHERE account_key=?",
+                (akey,),
+            )
+            bal_row = self.q1(
+                "SELECT balance, substr(tx_time,1,10) AS bal_date FROM transactions "
+                "WHERE account_key=? AND balance IS NOT NULL ORDER BY tx_time DESC, id DESC LIMIT 1",
+                (akey,),
+            )
+            doc_row = self.q1(
+                "SELECT bill_period, statement_total_yuan, due_date, status FROM bill_documents "
+                "WHERE account_key=? AND status='imported' ORDER BY bill_period DESC, id DESC LIMIT 1",
+                (akey,),
+            )
+            out.append(
+                {
+                    "id": int(acc["id"]),
+                    "account_key": acc["account_key"],
+                    "institution": acc["institution"] or "",
+                    "account_type": acc["account_type"] or "debit",
+                    "display_name": acc["display_name"],
+                    "card_last4": acc["card_last4"] or "",
+                    "currency": acc["currency"] or "CNY",
+                    "enabled": bool(acc["enabled"]),
+                    "tx_count": int(stats["n"] or 0) if stats else 0,
+                    "last_tx_date": stats["last_tx_date"] if stats else None,
+                    "latest_balance_yuan": round_fen(float(bal_row["balance"])) if (bal_row and bal_row["balance"] is not None) else None,
+                    "latest_bill_period": doc_row["bill_period"] if doc_row else None,
+                    "latest_statement_total_yuan": doc_row["statement_total_yuan"] if doc_row else None,
+                    "latest_due_date": doc_row["due_date"] if doc_row else None,
+                }
+            )
+        return out
+
+    def upsert_account(
+        self,
+        *,
+        account_key: str,
+        institution: str,
+        account_type: str,
+        display_name: str,
+        card_last4: str = "",
+        currency: str = "CNY",
+    ) -> dict:
+        key = (account_key or "").strip()
+        if not key:
+            raise ValueError("account_key 不能为空")
+        now_ts = datetime.now().isoformat(timespec="seconds")
+        with self.lock:
+            existing = self.conn.execute("SELECT * FROM accounts WHERE account_key=?", (key,)).fetchone()
+            if existing is not None:
+                new_last4 = card_last4 or existing["card_last4"] or ""
+                new_inst = institution or existing["institution"] or ""
+                self.conn.execute(
+                    "UPDATE accounts SET institution=?, card_last4=?, updated_at=? WHERE id=?",
+                    (new_inst, new_last4, now_ts, existing["id"]),
+                )
+                self.conn.commit()
+                return dict(self.conn.execute("SELECT * FROM accounts WHERE id=?", (existing["id"],)).fetchone())
+            cur = self.conn.execute(
+                "INSERT INTO accounts(account_key, institution, account_type, display_name, card_last4, currency, enabled, created_at, updated_at) "
+                "VALUES(?,?,?,?,?,?,1,?,?)",
+                (key, institution or "", account_type or "debit", display_name or key, card_last4 or "", currency or "CNY", now_ts, now_ts),
+            )
+            self.conn.commit()
+            return dict(self.conn.execute("SELECT * FROM accounts WHERE id=?", (cur.lastrowid,)).fetchone())
+
+    def patch_account(
+        self,
+        account_id: int,
+        *,
+        display_name: str | None = None,
+        card_last4: str | None = None,
+        enabled: bool | None = None,
+    ) -> dict | None:
+        now_ts = datetime.now().isoformat(timespec="seconds")
+        with self.lock:
+            row = self.conn.execute("SELECT * FROM accounts WHERE id=?", (int(account_id),)).fetchone()
+            if row is None:
+                return None
+            new_name = display_name.strip() if (display_name is not None and display_name.strip()) else row["display_name"]
+            new_last4 = card_last4.strip() if card_last4 is not None else (row["card_last4"] or "")
+            new_enabled = (1 if enabled else 0) if enabled is not None else int(row["enabled"])
+            self.conn.execute(
+                "UPDATE accounts SET display_name=?, card_last4=?, enabled=?, updated_at=? WHERE id=?",
+                (new_name, new_last4, new_enabled, now_ts, int(account_id)),
+            )
+            self.conn.commit()
+            return dict(self.conn.execute("SELECT * FROM accounts WHERE id=?", (int(account_id),)).fetchone())
+
+    def list_secrets(self) -> list[dict]:
+        """返回密码簿脱敏元数据（绝不返回明文或密文）。"""
+        return self.q(
+            "SELECT s.id, s.scope, s.account_id, a.display_name AS account_name, s.institution, "
+            "s.label, s.hint, s.last_used_at, s.created_at "
+            "FROM account_secrets s LEFT JOIN accounts a ON a.id = s.account_id "
+            "ORDER BY s.id DESC"
+        )
+
+    def list_secrets_internal(self) -> list[dict]:
+        return self.q("SELECT * FROM account_secrets ORDER BY last_used_at DESC, id DESC")
+
+    def add_secret(
+        self,
+        *,
+        scope: str,
+        account_id: int | None,
+        institution: str,
+        label: str,
+        ciphertext_b64: str,
+        hint: str = "",
+    ) -> dict:
+        if scope not in {"account", "institution", "global"}:
+            raise ValueError(f"不支持的密码作用域：{scope}")
+        now_ts = datetime.now().isoformat(timespec="seconds")
+        with self.lock:
+            cur = self.conn.execute(
+                "INSERT INTO account_secrets(scope, account_id, institution, label, ciphertext_b64, hint, created_at) "
+                "VALUES(?,?,?,?,?,?,?)",
+                (scope, account_id, (institution or "").strip(), label.strip(), ciphertext_b64, (hint or "").strip(), now_ts),
+            )
+            sid = int(cur.lastrowid)
+            self.conn.commit()
+            row = self.conn.execute(
+                "SELECT s.id, s.scope, s.account_id, a.display_name AS account_name, s.institution, "
+                "s.label, s.hint, s.last_used_at, s.created_at "
+                "FROM account_secrets s LEFT JOIN accounts a ON a.id = s.account_id WHERE s.id=?",
+                (sid,),
+            ).fetchone()
+            return dict(row)
+
+    def touch_secret_used(self, secret_id: int) -> None:
+        now_ts = datetime.now().isoformat(timespec="seconds")
+        self.x("UPDATE account_secrets SET last_used_at=? WHERE id=?", (now_ts, int(secret_id)))
+
+    def delete_secret(self, secret_id: int) -> bool:
+        with self.lock:
+            cur = self.conn.execute("DELETE FROM account_secrets WHERE id=?", (int(secret_id),))
+            self.conn.commit()
+            return cur.rowcount > 0
+
+    def list_bill_documents(
+        self,
+        *,
+        channel: str | None = None,
+        status: str | None = None,
+        limit: int = 100,
+    ) -> list[dict]:
+        where, params = ["1=1"], []
+        if channel:
+            where.append("channel=?"); params.append(channel)
+        if status:
+            where.append("status=?"); params.append(status)
+        params.append(max(1, int(limit)))
+        return self.q(
+            f"SELECT * FROM bill_documents WHERE {' AND '.join(where)} ORDER BY imported_at DESC, id DESC LIMIT ?",
+            tuple(params),
+        )
+
+    def get_bill_document(self, doc_id: int) -> dict | None:
+        return self.q1("SELECT * FROM bill_documents WHERE id=?", (int(doc_id),))
+
+    def find_bill_document_by_sha256(self, sha256: str) -> dict | None:
+        return self.q1("SELECT * FROM bill_documents WHERE file_sha256=?", (sha256,))
+
+    def save_bill_document_state(
+        self,
+        *,
+        source_type: str,
+        channel: str,
+        orig_filename: str,
+        file_format: str,
+        file_sha256: str,
+        stored_path: str,
+        status: str,
+        is_encrypted: bool = False,
+        unlock_method: str = "none",
+        bill_period: str = "",
+        parser_version: str = "",
+        error_message: str = "",
+        account_id: int | None = None,
+        account_key: str = "",
+        opening_balance_yuan: float | None = None,
+        closing_balance_yuan: float | None = None,
+        statement_total_yuan: float | None = None,
+        parsed_net_yuan: float | None = None,
+        reconcile_diff_yuan: float | None = None,
+        rows_total: int = 0,
+        email_meta: dict | None = None,
+        existing_doc_id: int | None = None,
+    ) -> dict:
+        """保存待解锁、解析失败或未核平拦截的账单文档记录（绝不写入脏流水）。"""
+        now_ts = datetime.now().isoformat(timespec="seconds")
+        em = email_meta or {}
+        with self.lock:
+            target_id = existing_doc_id
+            if target_id is None:
+                hit = self.conn.execute("SELECT id FROM bill_documents WHERE file_sha256=?", (file_sha256,)).fetchone()
+                if hit is not None:
+                    target_id = int(hit["id"])
+            if target_id is not None:
+                self.conn.execute(
+                    "UPDATE bill_documents SET source_type=?, channel=?, account_id=COALESCE(?, account_id), "
+                    "account_key=CASE WHEN ?!='' THEN ? ELSE account_key END, orig_filename=?, file_format=?, "
+                    "stored_path=?, is_encrypted=?, unlock_method=?, status=?, bill_period=?, opening_balance_yuan=?, "
+                    "closing_balance_yuan=?, statement_total_yuan=?, parsed_net_yuan=?, reconcile_diff_yuan=?, "
+                    "rows_total=?, parser_version=?, email_message_id=COALESCE(?, email_message_id), "
+                    "email_subject=CASE WHEN ?!='' THEN ? ELSE email_subject END, "
+                    "email_from=CASE WHEN ?!='' THEN ? ELSE email_from END, "
+                    "email_date=COALESCE(?, email_date), error_message=?, imported_at=? WHERE id=?",
+                    (
+                        source_type, channel, account_id, account_key, account_key, orig_filename, file_format,
+                        stored_path, int(bool(is_encrypted)), unlock_method, status, bill_period,
+                        opening_balance_yuan, closing_balance_yuan, statement_total_yuan, parsed_net_yuan,
+                        reconcile_diff_yuan, int(rows_total), parser_version,
+                        em.get("message_id"), em.get("subject") or "", em.get("subject") or "",
+                        em.get("sender") or "", em.get("sender") or "", em.get("date"),
+                        (error_message or "")[:1000], now_ts, target_id,
+                    ),
+                )
+                doc_id = target_id
+            else:
+                cur = self.conn.execute(
+                    "INSERT INTO bill_documents(source_type, channel, account_id, account_key, orig_filename, file_format, "
+                    "file_sha256, stored_path, is_encrypted, unlock_method, status, bill_period, opening_balance_yuan, "
+                    "closing_balance_yuan, statement_total_yuan, parsed_net_yuan, reconcile_diff_yuan, rows_total, "
+                    "parser_version, email_message_id, email_subject, email_from, email_date, error_message, imported_at) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        source_type, channel, account_id, account_key, orig_filename, file_format,
+                        file_sha256, stored_path, int(bool(is_encrypted)), unlock_method, status, bill_period,
+                        opening_balance_yuan, closing_balance_yuan, statement_total_yuan, parsed_net_yuan,
+                        reconcile_diff_yuan, int(rows_total), parser_version,
+                        em.get("message_id"), em.get("subject") or "", em.get("sender") or "", em.get("date"),
+                        (error_message or "")[:1000], now_ts,
+                    ),
+                )
+                doc_id = int(cur.lastrowid)
+            self.conn.commit()
+            return dict(self.conn.execute("SELECT * FROM bill_documents WHERE id=?", (doc_id,)).fetchone())
+
+    def ingest_parsed_batch(
+        self,
+        batch,
+        recon,
+        *,
+        source_type: str,
+        orig_filename: str,
+        file_format: str,
+        file_sha256: str,
+        stored_path: str,
+        envelope_path: str = "",
+        is_encrypted: bool = False,
+        unlock_method: str = "none",
+        email_meta: dict | None = None,
+        existing_doc_id: int | None = None,
+        ai_suggestions: dict[int, tuple[str, str]] | None = None,
+    ) -> dict:
+        """全渠道原子写入已核平账单批次，并执行方案 A 双向跨源消重与勾稽。"""
+        import hashlib
+
+        now_ts = datetime.now().isoformat(timespec="seconds")
+        em = email_meta or {}
+        ai_suggestions = ai_suggestions or {}
+        tx_source = "mail_statement" if source_type == "mail_imap" else "import_file"
+
+        acc = self.upsert_account(
+            account_key=batch.account_key,
+            institution=batch.institution,
+            account_type=batch.account_type,
+            display_name=batch.account_display_name,
+            card_last4=batch.card_last4,
+            currency=batch.currency,
+        )
+        account_id = int(acc["id"])
+
+        with self.lock:
+            existing_by_sha = self.conn.execute(
+                "SELECT id, status FROM bill_documents WHERE file_sha256=?",
+                (file_sha256,),
+            ).fetchone()
+            if existing_doc_id is None and existing_by_sha is not None and existing_by_sha["status"] == "imported":
+                return {
+                    "document_id": int(existing_by_sha["id"]),
+                    "account_id": account_id,
+                    "status": "duplicate",
+                    "rows_total": len(batch.transactions),
+                    "rows_new": 0,
+                    "rows_dup": len(batch.transactions),
+                    "rows_cross_deduped": 0,
+                    "pending_count": 0,
+                }
+
+            target_id = existing_doc_id
+            if target_id is None and existing_by_sha is not None:
+                target_id = int(existing_by_sha["id"])
+
+            # 若重解析旧文档，清理该文档旧流水与关联（保留 manual_edits）
+            if target_id is not None:
+                old_ids = [
+                    int(r["id"])
+                    for r in self.conn.execute("SELECT id FROM transactions WHERE document_id=?", (target_id,)).fetchall()
+                ]
+                if old_ids:
+                    ph = ",".join("?" for _ in old_ids)
+                    self.conn.execute(f"DELETE FROM tx_links WHERE parent_id IN ({ph}) OR child_id IN ({ph})", tuple(old_ids + old_ids))
+                    self.conn.execute("DELETE FROM transactions WHERE document_id=?", (target_id,))
+
+            if target_id is not None:
+                self.conn.execute(
+                    "UPDATE bill_documents SET source_type=?, channel=?, account_id=?, account_key=?, orig_filename=?, "
+                    "file_format=?, stored_path=?, envelope_path=CASE WHEN ?!='' THEN ? ELSE envelope_path END, "
+                    "is_encrypted=?, unlock_method=?, status='imported', bill_period=?, cycle_start=?, cycle_end=?, "
+                    "due_date=?, date_from=?, date_to=?, currency=?, opening_balance_yuan=?, closing_balance_yuan=?, "
+                    "prev_balance_yuan=?, new_charges_yuan=?, payments_credits_yuan=?, statement_total_yuan=?, "
+                    "parsed_net_yuan=?, reconcile_diff_yuan=?, rows_total=?, parser_version=?, "
+                    "email_message_id=COALESCE(?, email_message_id), email_subject=?, email_from=?, email_date=?, "
+                    "error_message='', imported_at=? WHERE id=?",
+                    (
+                        source_type, batch.channel, account_id, batch.account_key, orig_filename, file_format,
+                        stored_path, envelope_path, envelope_path, int(bool(is_encrypted)), unlock_method,
+                        batch.bill_period, batch.cycle_start, batch.cycle_end, batch.due_date, batch.date_from,
+                        batch.date_to, batch.currency, batch.opening_balance_yuan, batch.closing_balance_yuan,
+                        batch.prev_balance_yuan, batch.new_charges_yuan, batch.payments_credits_yuan,
+                        batch.statement_total_yuan, round_fen(recon.parsed_net_yuan), round_fen(recon.diff_yuan),
+                        len(batch.transactions), batch.parser_version, em.get("message_id"),
+                        em.get("subject") or "", em.get("sender") or "", em.get("date"), now_ts, target_id,
+                    ),
+                )
+                doc_id = target_id
+            else:
+                cur = self.conn.execute(
+                    "INSERT INTO bill_documents(source_type, channel, account_id, account_key, orig_filename, file_format, "
+                    "file_sha256, stored_path, envelope_path, is_encrypted, unlock_method, status, bill_period, cycle_start, "
+                    "cycle_end, due_date, date_from, date_to, currency, opening_balance_yuan, closing_balance_yuan, "
+                    "prev_balance_yuan, new_charges_yuan, payments_credits_yuan, statement_total_yuan, parsed_net_yuan, "
+                    "reconcile_diff_yuan, rows_total, parser_version, email_message_id, email_subject, email_from, "
+                    "email_date, error_message, imported_at) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,'imported',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'',?)",
+                    (
+                        source_type, batch.channel, account_id, batch.account_key, orig_filename, file_format,
+                        file_sha256, stored_path, envelope_path, int(bool(is_encrypted)), unlock_method,
+                        batch.bill_period, batch.cycle_start, batch.cycle_end, batch.due_date, batch.date_from,
+                        batch.date_to, batch.currency, batch.opening_balance_yuan, batch.closing_balance_yuan,
+                        batch.prev_balance_yuan, batch.new_charges_yuan, batch.payments_credits_yuan,
+                        batch.statement_total_yuan, round_fen(recon.parsed_net_yuan), round_fen(recon.diff_yuan),
+                        len(batch.transactions), batch.parser_version, em.get("message_id"),
+                        em.get("subject") or "", em.get("sender") or "", em.get("date"), now_ts,
+                    ),
+                )
+                doc_id = int(cur.lastrowid)
+
+            # 信用卡同账号同账期修订重发自动替代旧版
+            if batch.account_type == "credit" and batch.bill_period:
+                old_docs = self.conn.execute(
+                    "SELECT id FROM bill_documents WHERE channel=? AND account_key=? AND bill_period=? AND status='imported' AND id<>?",
+                    (batch.channel, batch.account_key, batch.bill_period, doc_id),
+                ).fetchall()
+                for od in old_docs:
+                    oid = int(od["id"])
+                    old_tx_ids = [
+                        int(r["id"])
+                        for r in self.conn.execute("SELECT id FROM transactions WHERE document_id=?", (oid,)).fetchall()
+                    ]
+                    if old_tx_ids:
+                        ph = ",".join("?" for _ in old_tx_ids)
+                        self.conn.execute(f"DELETE FROM tx_links WHERE parent_id IN ({ph}) OR child_id IN ({ph})", tuple(old_tx_ids + old_tx_ids))
+                        self.conn.execute("DELETE FROM transactions WHERE document_id=?", (oid,))
+                    self.conn.execute("UPDATE bill_documents SET status='superseded' WHERE id=?", (oid,))
+
+            active_rules = [dict(r) for r in self.conn.execute("SELECT * FROM rules WHERE enabled=1 ORDER BY priority, id").fetchall()]
+            used_ckeys = {
+                str(r["content_key"])
+                for r in self.conn.execute("SELECT content_key FROM transactions WHERE content_key IS NOT NULL").fetchall()
+            }
+            manual_keys = {
+                str(r["content_key"]): dict(r)
+                for r in self.conn.execute("SELECT * FROM manual_edits").fetchall()
+            }
+            existing_orders = {
+                (str(r["platform"]), str(r["order_no"]))
+                for r in self.conn.execute("SELECT platform, order_no FROM transactions WHERE order_no IS NOT NULL AND order_no<>''").fetchall()
+            }
+            existing_dedups = {
+                (str(r["platform"]), str(r["dedup_key"]))
+                for r in self.conn.execute("SELECT platform, dedup_key FROM transactions").fetchall()
+            }
+
+            imp_cur = self.conn.execute(
+                "INSERT INTO imports(ts, platform, orig_name, stored_path, sha256, date_from, date_to, "
+                "rows_total, rows_new, rows_dup, status, message) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    now_ts, batch.channel, orig_filename, stored_path, file_sha256,
+                    batch.date_from, batch.date_to, len(batch.transactions), 0, 0, "ok", recon.message,
+                ),
+            )
+            import_id = int(imp_cur.lastrowid)
+
+            dedup_seq: dict[tuple, int] = {}
+            rows_new = 0
+            rows_dup = 0
+            inserted_ids: list[int] = []
+
+            for idx, tx in enumerate(batch.transactions):
+                if tx.order_no and (tx.channel, tx.order_no) in existing_orders:
+                    rows_dup += 1
+                    continue
+
+                if tx.order_no:
+                    dedup_key = f"{tx.channel}:order:{tx.order_no}"
+                else:
+                    m_hash = hashlib.sha1((tx.raw_merchant or tx.counterparty or "").encode("utf-8")).hexdigest()[:10]
+                    bal_tag = f"{tx.balance_yuan:.2f}" if tx.balance_yuan is not None else ""
+                    base_d = (tx.channel, tx.account_key, tx.tx_time[:10], tx.posted_date or "", f"{tx.amount_yuan:.2f}", bal_tag, m_hash)
+                    seq = dedup_seq.get(base_d, 0) + 1
+                    dedup_seq[base_d] = seq
+                    dedup_key = f"{tx.channel}:{tx.account_key}:{tx.tx_time[:10]}:{tx.amount_yuan:.2f}:{bal_tag}:{m_hash}:{seq}"
+
+                if (tx.channel, dedup_key) in existing_dedups:
+                    rows_dup += 1
+                    continue
+
+                base = content_base_tuple(tx.channel, tx.tx_time, tx.amount_yuan, tx.counterparty, tx.item)
+                cseq = 1
+                ckey = make_content_key(base[0], base[1], base[2], base[3], base[4], cseq)
+                while ckey in used_ckeys:
+                    cseq += 1
+                    ckey = make_content_key(base[0], base[1], base[2], base[3], base[4], cseq)
+                used_ckeys.add(ckey)
+
+                flags: dict = {}
+                note_auto = ""
+                if tx.orig_currency and tx.orig_currency.upper() != "CNY" and tx.orig_amount is not None:
+                    note_auto = f"原币种 {tx.orig_currency} {tx.orig_amount:.2f}"
+
+                if tx.direction == "transfer":
+                    cat_name = "信用卡还款" if tx.tx_kind in {"repayment", "deposit"} else "内部划转"
+                    cat_auto = self._ensure_category_locked(cat_name, "transfer")
+                    classify_by = f"bill:{tx.tx_kind}"
+                elif tx.direction == "income":
+                    if any(k in f"{tx.summary} {tx.counterparty} {tx.item}" for k in ("工资", "代发", "薪资")):
+                        cat_auto = self._ensure_category_locked("工资收入", "income")
+                        classify_by = "bill:salary"
+                    elif any(k in f"{tx.summary} {tx.counterparty} {tx.item}" for k in ("社保", "公积金", "补贴")):
+                        cat_auto = self._ensure_category_locked("社保补贴", "income")
+                        classify_by = "bill:subsidy"
+                    else:
+                        cat_auto = self._ensure_category_locked("其他收入", "income")
+                        classify_by = "bill:income"
+                elif tx.tx_kind == "fee":
+                    cat_auto = self._ensure_category_locked("银行费用", "expense")
+                    classify_by = "bill:fee"
+                else:
+                    tx_for_rule = {
+                        "platform": tx.channel,
+                        "tx_time": tx.tx_time,
+                        "amount": tx.amount_yuan,
+                        "summary": tx.summary,
+                        "counterparty": tx.counterparty,
+                        "item": tx.item,
+                        "pay_method": tx.pay_method,
+                    }
+                    hit = classify_transaction(tx_for_rule, active_rules)
+                    if hit is not None:
+                        cat_auto = self._ensure_category_locked(hit[0], "expense")
+                        classify_by = hit[1]
+                    elif idx in ai_suggestions:
+                        sug_cat, sug_note = ai_suggestions[idx]
+                        cat_auto = self._ensure_category_locked(sug_cat, "expense")
+                        classify_by = "ai_suggest"
+                        if sug_note:
+                            note_auto = f"{note_auto}；{sug_note}".strip("；") if note_auto else sug_note
+                        flags["pending"] = 1
+                    else:
+                        cat_auto = self._ensure_category_locked("其他支出", "expense")
+                        classify_by = "bill:unmatched"
+                        flags["pending"] = 1
+
+                raw_payload = {
+                    "orig_category_auto": cat_auto,
+                    "orig_classify_by": classify_by,
+                    "tx_kind": tx.tx_kind,
+                    "pay_channel": tx.pay_channel,
+                    "card_last4": tx.card_last4,
+                    "orig_amount": tx.orig_amount,
+                    "orig_currency": tx.orig_currency,
+                    "raw_row": tx.raw_row,
+                }
+                manual = manual_keys.get(ckey)
+                eff_cat = (manual.get("category_user") if manual and manual.get("category_user") else cat_auto)
+                search_text = " ".join([tx.summary or "", tx.counterparty or "", tx.item or "", eff_cat or ""])
+                tcur = self.conn.execute(
+                    "INSERT INTO transactions(platform, dedup_key, content_key, tx_time, posted_date, amount, summary, "
+                    "counterparty, item, pay_method, status, order_no, balance, bill_period, document_id, account_key, "
+                    "source, import_id, search_text, raw, direction, direction_user, category_auto, note_auto, classify_by, "
+                    "category_user, note_user, confirmed, flags) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        tx.channel, dedup_key, ckey, tx.tx_time, tx.posted_date, tx.amount_yuan, tx.summary,
+                        tx.counterparty, tx.item, tx.pay_method, "已入账", tx.order_no, tx.balance_yuan,
+                        batch.bill_period, doc_id, tx.account_key, tx_source, import_id, search_text,
+                        json.dumps(raw_payload, ensure_ascii=False), tx.direction, None, cat_auto, note_auto,
+                        classify_by, None, None, 0, json.dumps(flags, ensure_ascii=False),
+                    ),
+                )
+                tx_id = int(tcur.lastrowid)
+                inserted_ids.append(tx_id)
+                existing_dedups.add((tx.channel, dedup_key))
+                if tx.order_no:
+                    existing_orders.add((tx.channel, tx.order_no))
+                rows_new += 1
+
+            # 同步维护旧 bill_statements 表（针对信用卡账单，保证旧 /statements 兼容）
+            if batch.channel in {"cmb_credit", "icbc_credit"}:
+                st_hit = self.conn.execute("SELECT id FROM bill_statements WHERE eml_sha256=?", (file_sha256,)).fetchone()
+                if st_hit is None:
+                    self.conn.execute(
+                        "INSERT INTO bill_statements(bank_code, bill_period, cycle_start, cycle_end, due_date, currency, "
+                        "prev_balance_yuan, new_charges_yuan, payments_credits_yuan, statement_total_yuan, parsed_net_yuan, "
+                        "reconcile_diff_yuan, tx_count, status, parser_version, email_message_id, email_subject, email_from, "
+                        "email_date, eml_sha256, eml_path, error_message, imported_at) "
+                        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'imported',?,?,?,?,?,?,?,'',?)",
+                        (
+                            batch.channel, batch.bill_period, batch.cycle_start, batch.cycle_end, batch.due_date,
+                            batch.currency, batch.prev_balance_yuan, batch.new_charges_yuan, batch.payments_credits_yuan,
+                            batch.statement_total_yuan, round_fen(recon.parsed_net_yuan), round_fen(recon.diff_yuan),
+                            rows_new, batch.parser_version, em.get("message_id"), em.get("subject") or orig_filename,
+                            em.get("sender") or "", em.get("date"), file_sha256, stored_path, now_ts,
+                        ),
+                    )
+                else:
+                    self.conn.execute(
+                        "UPDATE bill_statements SET status='imported', tx_count=?, parsed_net_yuan=?, reconcile_diff_yuan=?, "
+                        "error_message='', imported_at=? WHERE id=?",
+                        (rows_new, round_fen(recon.parsed_net_yuan), round_fen(recon.diff_yuan), now_ts, st_hit["id"]),
+                    )
+
+            self.conn.commit()
+
+        # 触发全渠道方案 A 双向消重与勾稽
+        recon_out = self.run_full_reconcile()
+
+        with self.lock:
+            cross_cnt = 0
+            if inserted_ids:
+                ph = ",".join("?" for _ in inserted_ids)
+                cross_row = self.conn.execute(
+                    f"SELECT COUNT(*) AS n FROM tx_links WHERE kind='dedup_of' AND confidence='high' "
+                    f"AND (parent_id IN ({ph}) OR child_id IN ({ph}))",
+                    tuple(inserted_ids + inserted_ids),
+                ).fetchone()
+                cross_cnt = int(cross_row["n"] or 0) if cross_row else 0
+            self.conn.execute(
+                "UPDATE bill_documents SET rows_new=?, rows_dup=?, rows_cross_deduped=? WHERE id=?",
+                (rows_new, rows_dup, cross_cnt, doc_id),
+            )
+            self.conn.execute(
+                "UPDATE imports SET rows_new=?, rows_dup=? WHERE id=?",
+                (rows_new, rows_dup + cross_cnt, import_id),
+            )
+            self.conn.commit()
+
+        return {
+            "document_id": doc_id,
+            "account_id": account_id,
+            "status": "imported",
+            "rows_total": len(batch.transactions),
+            "rows_new": rows_new,
+            "rows_dup": rows_dup,
+            "rows_cross_deduped": cross_cnt,
+            "pending_count": self.pending_count(),
+            "recon_ok": recon_out["ok"],
+        }
+
+    def run_full_reconcile(self) -> dict:
+        """全渠道重新勾稽（方案 A 详情优先双向消重 + 还款/互转/退款闭环 + 分账户余额链校验）。"""
+        from lifehub.core.billing.reconcile import (
+            match_cross_source_dedup_plan_a,
+            match_internal_transfers,
+            match_refunds_all,
+            match_repayments_all,
+            verify_account_balance_chains,
+        )
+
+        now_ts = datetime.now().isoformat(timespec="seconds")
+        with self.lock:
+            # 1. 清理此前由 bill_recon 自动生成的关联与自动排除标记（绝不动 manual_edits）
+            self.conn.execute("DELETE FROM tx_links WHERE source='bill_recon'")
+            auto_rows = self.conn.execute("SELECT id, flags, raw FROM transactions WHERE flags LIKE '%\"auto_dedup\"%'").fetchall()
+            for ar in auto_rows:
+                fl = json.loads(ar["flags"] or "{}")
+                if fl.get("auto_dedup"):
+                    fl.pop("auto_dedup", None)
+                    fl.pop("duplicate_of", None)
+                    self.conn.execute(
+                        "UPDATE transactions SET direction='expense', flags=? WHERE id=?",
+                        (json.dumps(fl, ensure_ascii=False), ar["id"]),
+                    )
+
+            # 2. 读取当前有效流水快照（排除人工已标记 duplicate 的记录参与再次配对）
+            rows = [
+                dict(r)
+                for r in self.conn.execute(
+                    f"SELECT t.id, t.platform, t.account_key, t.content_key, t.tx_time, t.amount, t.balance, "
+                    f"t.counterparty, t.item, t.summary, t.pay_method, t.classify_by, t.flags, "
+                    f"{EFF_DIRECTION} AS direction, {EFF_CATEGORY} AS eff_category, {EFF_DUP_OF} AS eff_dup "
+                    f"FROM transactions t {TX_JOIN} ORDER BY t.tx_time, t.id"
+                ).fetchall()
+            ]
+            active_for_match = [r for r in rows if r.get("eff_dup") is None]
+            by_id = {int(r["id"]): r for r in rows}
+
+            # 3. 方案 A 双向跨源消重（微信/支付宝明细优先，银行卡代扣排除统计但保留余额链）
+            dedup_props = match_cross_source_dedup_plan_a(active_for_match)
+            high_dedup = 0
+            med_dedup = 0
+            for prop in dedup_props:
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO tx_links(parent_id, child_id, kind, note, source, confidence) VALUES(?,?,?,?,?,?)",
+                    (prop.parent_id, prop.child_id, prop.kind, prop.note, "bill_recon", prop.confidence),
+                )
+                if prop.exclude_child:
+                    high_dedup += 1
+                    child = by_id.get(prop.child_id)
+                    parent = by_id.get(prop.parent_id)
+                    if child is not None:
+                        fl = json.loads(child.get("flags") or "{}")
+                        fl["duplicate_of"] = prop.parent_id
+                        fl["auto_dedup"] = 1
+                        fl.pop("pending", None)
+                        self.conn.execute(
+                            "UPDATE transactions SET direction='excluded', flags=? WHERE id=?",
+                            (json.dumps(fl, ensure_ascii=False), prop.child_id),
+                        )
+                        # 无损继承人工修订：若被消重的银行卡流水之前有人工分类/备注，迁移到微信/支付宝主记录
+                        if prop.migrate_manual_from_child and parent is not None and child.get("content_key") and parent.get("content_key"):
+                            c_edit = self.conn.execute(
+                                "SELECT * FROM manual_edits WHERE content_key=?",
+                                (child["content_key"],),
+                            ).fetchone()
+                            if c_edit is not None and (c_edit["category_user"] or c_edit["note_user"]):
+                                p_edit = self.conn.execute(
+                                    "SELECT * FROM manual_edits WHERE content_key=?",
+                                    (parent["content_key"],),
+                                ).fetchone()
+                                if p_edit is None:
+                                    self.conn.execute(
+                                        "INSERT INTO manual_edits(content_key, category_user, note_user, direction_user, confirmed, duplicate_of_key, updated_at) "
+                                        "VALUES(?,?,?,?,?,?,?)",
+                                        (
+                                            parent["content_key"],
+                                            c_edit["category_user"],
+                                            c_edit["note_user"],
+                                            None,
+                                            c_edit["confirmed"],
+                                            None,
+                                            now_ts,
+                                        ),
+                                    )
+                                else:
+                                    new_cat = p_edit["category_user"] or c_edit["category_user"]
+                                    new_note = p_edit["note_user"] or c_edit["note_user"]
+                                    self.conn.execute(
+                                        "UPDATE manual_edits SET category_user=?, note_user=?, updated_at=? WHERE content_key=?",
+                                        (new_cat, new_note, now_ts, parent["content_key"]),
+                                    )
+                else:
+                    med_dedup += 1
+
+            # 4. 还款、内部互转、退款闭环配对
+            repay_props = match_repayments_all(active_for_match)
+            for prop in repay_props:
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO tx_links(parent_id, child_id, kind, note, source, confidence) VALUES(?,?,?,?,?,?)",
+                    (prop.parent_id, prop.child_id, prop.kind, prop.note, "bill_recon", prop.confidence),
+                )
+
+            transfer_props = match_internal_transfers(active_for_match)
+            for prop in transfer_props:
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO tx_links(parent_id, child_id, kind, note, source, confidence) VALUES(?,?,?,?,?,?)",
+                    (prop.parent_id, prop.child_id, prop.kind, prop.note, "bill_recon", prop.confidence),
+                )
+
+            refund_props = match_refunds_all(active_for_match)
+            for prop in refund_props:
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO tx_links(parent_id, child_id, kind, note, source, confidence) VALUES(?,?,?,?,?,?)",
+                    (prop.parent_id, prop.child_id, prop.kind, prop.note, "bill_recon", prop.confidence),
+                )
+                child = by_id.get(prop.child_id)
+                if child and str(child.get("classify_by") or "").endswith(":unmatched") and prop.inherited_category:
+                    inherited = self._ensure_category_locked(prop.inherited_category, "expense")
+                    fl = json.loads(child.get("flags") or "{}")
+                    fl.pop("pending", None)
+                    self.conn.execute(
+                        "UPDATE transactions SET category_auto=?, classify_by=?, flags=? WHERE id=?",
+                        (inherited, f"refund_of#{prop.parent_id}", json.dumps(fl, ensure_ascii=False), prop.child_id),
+                    )
+
+            # 5. 分账户余额链校验 + 汇总 findings
+            findings: list[dict[str, str]] = verify_account_balance_chains(rows)
+            findings.append(
+                {
+                    "level": "ok",
+                    "code": "cross_dedup",
+                    "message": (
+                        f"方案 A 全渠道消重完成：自动消重 {high_dedup} 笔，还款闭环 {len(repay_props)} 组，"
+                        f"内部互转 {len(transfer_props)} 组，退款配对 {len(refund_props)} 笔"
+                    ),
+                }
+            )
+            if med_dedup > 0:
+                findings.append(
+                    {
+                        "level": "warn",
+                        "code": "dup_suspect",
+                        "message": f"发现 {med_dedup} 组疑似跨源重复消费（中置信度未自动剔除），建议在明细核验确认",
+                    }
+                )
+            needs_pwd = int(
+                self.conn.execute("SELECT COUNT(*) AS n FROM bill_documents WHERE status='needs_password'").fetchone()["n"] or 0
+            )
+            if needs_pwd > 0:
+                findings.append(
+                    {
+                        "level": "warn",
+                        "code": "needs_password",
+                        "message": f"仍有 {needs_pwd} 份加密账单等待输入密码或上传密码截图解锁",
+                    }
+                )
+            mismatch_docs = int(
+                self.conn.execute("SELECT COUNT(*) AS n FROM bill_documents WHERE status='reconcile_mismatch'").fetchone()["n"] or 0
+            )
+            if mismatch_docs > 0:
+                findings.append(
+                    {
+                        "level": "error",
+                        "code": "doc_reconcile_mismatch",
+                        "message": f"有 {mismatch_docs} 份账单金额未核平（已拦截未入账），请检查原件后重解析",
+                    }
+                )
+            pend = self.pending_count()
+            if pend > 0:
+                findings.append(
+                    {
+                        "level": "warn",
+                        "code": "pending_confirm",
+                        "message": f"尚有 {pend} 笔交易待人工确认分类",
+                    }
+                )
+
+            ok_flag = 1 if all(f["level"] != "error" for f in findings) else 0
+            cur = self.conn.execute(
+                "INSERT INTO recon_runs(ts, ok, summary) VALUES(?,?,?)",
+                (
+                    now_ts,
+                    ok_flag,
+                    json.dumps(
+                        {
+                            "cross_dedup": high_dedup,
+                            "suspect_dedup": med_dedup,
+                            "repayments": len(repay_props),
+                            "transfers": len(transfer_props),
+                            "refunds": len(refund_props),
+                            "pending": pend,
+                        },
+                        ensure_ascii=False,
+                    ),
+                ),
+            )
+            run_id = int(cur.lastrowid)
+            for f in findings:
+                self.conn.execute(
+                    "INSERT INTO recon_findings(run_id, level, code, message, detail) VALUES(?,?,?,?,?)",
+                    (run_id, f["level"], f["code"], f["message"], ""),
+                )
+            self.conn.commit()
+            return {"ts": now_ts, "ok": bool(ok_flag), "findings": findings}
+
     # ---- 导入、勾稽、报表（演示动作仅在演示模式暴露）
     def imports_info(self) -> dict:
         last = self.q1("SELECT * FROM recon_runs ORDER BY id DESC LIMIT 1")
@@ -1343,12 +2204,70 @@ def migrate_ledger_schema(conn: sqlite3.Connection) -> dict:
         conn.execute("ALTER TABLE transactions ADD COLUMN content_key TEXT")
     if "statement_id" not in cols:
         conn.execute("ALTER TABLE transactions ADD COLUMN statement_id INTEGER")
+    if "document_id" not in cols:
+        conn.execute("ALTER TABLE transactions ADD COLUMN document_id INTEGER")
     if "account_key" not in cols:
         conn.execute("ALTER TABLE transactions ADD COLUMN account_key TEXT DEFAULT ''")
     if "posted_date" not in cols:
         conn.execute("ALTER TABLE transactions ADD COLUMN posted_date TEXT")
+    link_cols = {r[1] for r in conn.execute("PRAGMA table_info(tx_links)").fetchall()}
+    if "confidence" not in link_cols:
+        conn.execute("ALTER TABLE tx_links ADD COLUMN confidence TEXT NOT NULL DEFAULT 'high'")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_statement_id ON transactions(statement_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_document_id ON transactions(document_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_account_key ON transactions(account_key)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_order_no ON transactions(order_no)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_source ON transactions(source)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_bill_docs_channel_status ON bill_documents(channel, status)")
+
+    # v3 -> v4 迁移：将历史 bill_statements 无损回填进统一 bill_documents，并关联 transactions.document_id
+    legacy_stmts = conn.execute("SELECT * FROM bill_statements ORDER BY id").fetchall()
+    for st in legacy_stmts:
+        hit = conn.execute("SELECT id FROM bill_documents WHERE file_sha256=?", (st["eml_sha256"],)).fetchone()
+        if hit is None:
+            cur = conn.execute(
+                "INSERT INTO bill_documents(source_type, channel, account_key, orig_filename, file_format, file_sha256, "
+                "stored_path, is_encrypted, unlock_method, status, bill_period, cycle_start, cycle_end, due_date, "
+                "date_from, date_to, currency, prev_balance_yuan, new_charges_yuan, payments_credits_yuan, "
+                "statement_total_yuan, parsed_net_yuan, reconcile_diff_yuan, rows_total, rows_new, parser_version, "
+                "email_message_id, email_subject, email_from, email_date, error_message, imported_at) "
+                "VALUES('mail_imap',?,?,?,?,?,?,0,'none',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    st["bank_code"],
+                    st["bank_code"],
+                    f"{st['bank_code']}_{st['bill_period']}.eml",
+                    "eml",
+                    st["eml_sha256"],
+                    st["eml_path"],
+                    st["status"],
+                    st["bill_period"],
+                    st["cycle_start"],
+                    st["cycle_end"],
+                    st["due_date"],
+                    st["cycle_start"],
+                    st["cycle_end"],
+                    st["currency"] or "CNY",
+                    st["prev_balance_yuan"],
+                    st["new_charges_yuan"],
+                    st["payments_credits_yuan"],
+                    st["statement_total_yuan"],
+                    st["parsed_net_yuan"],
+                    st["reconcile_diff_yuan"],
+                    int(st["tx_count"] or 0),
+                    int(st["tx_count"] or 0),
+                    st["parser_version"],
+                    st["email_message_id"],
+                    st["email_subject"] or "",
+                    st["email_from"] or "",
+                    st["email_date"],
+                    st["error_message"] or "",
+                    st["imported_at"],
+                ),
+            )
+            doc_id = int(cur.lastrowid)
+        else:
+            doc_id = int(hit["id"])
+        conn.execute("UPDATE transactions SET document_id=? WHERE statement_id=? AND document_id IS NULL", (doc_id, st["id"]))
 
     all_rows = conn.execute(
         "SELECT id, platform, tx_time, amount, counterparty, item, content_key, "

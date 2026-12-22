@@ -5,23 +5,27 @@
 """
 from __future__ import annotations
 
+import json
 import re
 from calendar import monthrange
 from datetime import date, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 
 from lifehub.api import deps
 from lifehub.api.common import ApiError, ledger_not_connected, not_found, q
 from lifehub.api.ledger_manager import FileExistsConflictError, InvalidUploadError
 from lifehub.api.schemas import (
-    BillStatementOut, CalendarDayOut, CalendarMonthOut, CalendarOut, CalendarQuery, CategoryListOut, CategoryOut, DayOut,
-    DayQuery, GroupOut, ImportHistoryOut, ImportRunOut, ImportsOut, InboxFileOut, LedgerOverviewOut, MailSyncRunOut,
-    MailSyncStateOut, MonthGroupOut, MonthOut, PanoramaOut, PanoramaQuery, PendingOut, ReconFindingOut, ReconOut,
-    ReportFileOut, RuleCreate, RuleListOut, RuleOut, RulePatch, StatementActionOut, StatementsOut, StatementSyncResultOut,
+    AccountCreate, AccountListOut, AccountOut, AccountPatch, BillCenterOut, BillDocumentOut, BillSecretCreate,
+    BillSecretListOut, BillSecretOut, BillStatementOut, BillUploadItemOut, BillUploadResultOut, CalendarDayOut,
+    CalendarMonthOut, CalendarOut, CalendarQuery, CategoryListOut, CategoryOut, DayOut, DayQuery, GroupOut,
+    ImportHistoryOut, ImportRunOut, ImportsOut, InboxFileOut, LedgerOverviewOut, MailSyncRunOut, MailSyncStateOut,
+    MonthGroupOut, MonthOut, PanoramaOut, PanoramaQuery, PendingOut, ReconFindingOut, ReconOut, ReportFileOut,
+    RuleCreate, RuleListOut, RuleOut, RulePatch, StatementActionOut, StatementsOut, StatementSyncResultOut,
     StoredFilesOut, TotalsOut, TransactionListOut, TransactionOut, TransactionPatch, TransactionQuery, TransfersOut,
 )
+from lifehub.bill_pipeline import BillPipeline, BillPipelineError
 from lifehub.core.finance import mom_ratio, round_fen, savings_rate
 from lifehub.ledger import EFF_DIRECTION, PLATFORM_LABELS, PENDING_SQL, SCOPE_LABELS, Ledger
 from lifehub.ledger_demo import build_demo_panorama, demo_panorama_day
@@ -192,7 +196,8 @@ def transactions(query: q(TransactionQuery), led: Ledger = Depends(deps.ledger))
             raise ApiError(422, "validation_failed", f"{name} 格式不对")
     return TransactionListOut(**led.transactions(
         month=query.month, platform=query.platform, category=query.category, direction=query.direction,
-        status=query.status, q=query.q, date=query.date, page=query.page, page_size=query.page_size))
+        status=query.status, q=query.q, date=query.date, page=query.page, page_size=query.page_size,
+        account_key=query.account_key, document_id=query.document_id))
 
 
 @router.get("/transactions/{tx_id}", response_model=TransactionOut, summary="单笔详情：含原始字段与关系网")
@@ -322,11 +327,9 @@ def run_import(led: Ledger = Depends(deps.ledger), mgr=Depends(deps.ledger_manag
         raise ApiError(400, "inbox_empty", str(exc))
 
 
-@router.post("/recon", response_model=ReconOut, summary="重新勾稽")
+@router.post("/recon", response_model=ReconOut, summary="重新全渠道勾稽（方案 A 双向消重 + 分账户余额核平 + 资金闭环）")
 def recon(led: Ledger = Depends(deps.ledger), s: Settings = Depends(deps.settings)):
-    if not s.demo:
-        raise ApiError(501, "not_implemented", "真实模式下不支持站内重新勾稽，请通过归档报表重新导入触发核对")
-    last = led.demo_recon()
+    last = led.demo_recon() if s.demo else led.run_full_reconcile()
     return ReconOut(ts=last["ts"], ok=last["ok"],
                     findings=[ReconFindingOut(level=x["level"], code=x["code"], message=x["message"]) for x in last["findings"]])
 
@@ -527,3 +530,308 @@ def reparse_statement(
         reconcile_diff_yuan=res.get("reconcile_diff_yuan"),
         message=str(res.get("message") or ""),
     )
+
+
+# ================================================================ 全渠道统一账单中心（v2）
+def _doc_out(r: dict) -> BillDocumentOut:
+    ch = str(r.get("channel") or "unknown")
+    return BillDocumentOut(
+        id=int(r["id"]),
+        source_type=str(r.get("source_type") or "web_upload"),
+        channel=ch,
+        channel_label=PLATFORM_LABELS.get(ch, ch),
+        account_id=r.get("account_id"),
+        account_key=str(r.get("account_key") or ""),
+        orig_filename=str(r.get("orig_filename") or ""),
+        file_format=str(r.get("file_format") or ""),
+        is_encrypted=bool(r.get("is_encrypted")),
+        unlock_method=str(r.get("unlock_method") or "none"),
+        status=str(r.get("status") or "uploaded"),
+        bill_period=str(r.get("bill_period") or ""),
+        date_from=r.get("date_from"),
+        date_to=r.get("date_to"),
+        due_date=r.get("due_date"),
+        currency=str(r.get("currency") or "CNY"),
+        opening_balance_yuan=r.get("opening_balance_yuan"),
+        closing_balance_yuan=r.get("closing_balance_yuan"),
+        statement_total_yuan=r.get("statement_total_yuan"),
+        parsed_net_yuan=r.get("parsed_net_yuan"),
+        reconcile_diff_yuan=r.get("reconcile_diff_yuan"),
+        rows_total=int(r.get("rows_total") or 0),
+        rows_new=int(r.get("rows_new") or 0),
+        rows_dup=int(r.get("rows_dup") or 0),
+        rows_cross_deduped=int(r.get("rows_cross_deduped") or 0),
+        parser_version=str(r.get("parser_version") or ""),
+        email_subject=str(r.get("email_subject") or ""),
+        error_message=str(r.get("error_message") or ""),
+        imported_at=str(r.get("imported_at") or ""),
+    )
+
+
+@router.get("/bills", response_model=BillCenterOut, summary="统一账单中心：待解锁队列、全渠道账单台账、邮箱同步与勾稽状态")
+def list_bills(
+    led: Ledger = Depends(deps.ledger),
+    s: Settings = Depends(deps.settings),
+    pipeline: BillPipeline = Depends(deps.bill_pipeline),
+):
+    docs = [_doc_out(r) for r in led.list_bill_documents(limit=120)]
+    pending_unlock = [d for d in docs if d.status == "needs_password"]
+    accounts = [AccountOut(**a) for a in led.list_accounts()]
+    states = [
+        MailSyncStateOut(
+            mailbox_key=st["mailbox_key"],
+            last_uid=int(st.get("last_uid") or 0),
+            last_sync_at=st.get("last_sync_at"),
+            last_status=st.get("last_status") or "idle",
+            last_error=st.get("last_error") or "",
+        )
+        for st in led.list_sync_states()
+    ]
+    runs = [
+        MailSyncRunOut(
+            id=rn["id"],
+            started_at=rn["started_at"],
+            finished_at=rn.get("finished_at"),
+            trigger=rn["trigger"],
+            emails_scanned=int(rn.get("emails_scanned") or 0),
+            statements_new=int(rn.get("statements_new") or 0),
+            statements_failed=int(rn.get("statements_failed") or 0),
+            tx_inserted=int(rn.get("tx_inserted") or 0),
+            tx_deduped=int(rn.get("tx_deduped") or 0),
+            status=rn["status"],
+            summary=rn.get("summary") or "",
+        )
+        for rn in led.list_sync_runs(limit=15)
+    ]
+    info = led.imports_info()
+    last = info["last_recon"]
+    last_recon = (
+        ReconOut(
+            ts=last["ts"],
+            ok=last["ok"],
+            findings=[ReconFindingOut(level=x["level"], code=x["code"], message=x["message"]) for x in last["findings"]],
+        )
+        if last
+        else None
+    )
+    files = [
+        ReportFileOut(name=f["name"], size_bytes=f["size_bytes"], kind=f["kind"], demo=bool(f.get("demo")))
+        for f in info["files"]
+    ]
+    return BillCenterOut(
+        mail_configured=bool(pipeline.mail_configured),
+        vision_configured=bool(pipeline.vision_configured),
+        scheduler_enabled=bool(s.statement_sync_scheduler_enabled and not s.demo),
+        sync_hours=s.statement_sync_hours,
+        pending_unlock_count=len(pending_unlock),
+        pending_unlock=pending_unlock,
+        documents=docs,
+        accounts=accounts,
+        sync_states=states,
+        recent_runs=runs,
+        last_recon=last_recon,
+        files=files,
+        capabilities=dict(CAPABILITIES_DEMO if s.demo else CAPABILITIES_REAL),
+    )
+
+
+@router.post("/bills/upload", response_model=BillUploadResultOut, summary="全渠道混合上传账单（支持 PDF/ZIP/XLSX/CSV/EML/HTML + 密码截图一次拖入）")
+async def upload_bills(
+    files: Annotated[list[UploadFile], File()],
+    passwords_json: Annotated[str, Form()] = "{}",
+    password_images: Annotated[list[UploadFile] | None, File()] = None,
+    save_secret: Annotated[bool, Form()] = False,
+    secret_label: Annotated[str, Form()] = "",
+    led: Ledger = Depends(deps.ledger),
+    pipeline: BillPipeline = Depends(deps.bill_pipeline),
+):
+    if len(files) > 25:
+        raise ApiError(413, "too_many_files", f"单次最多上传 25 个文件（当前 {len(files)} 个）")
+    try:
+        pwds_raw = json.loads(passwords_json or "{}")
+        passwords_map = {str(k): str(v) for k, v in pwds_raw.items() if v} if isinstance(pwds_raw, dict) else {}
+    except json.JSONDecodeError:
+        raise ApiError(422, "invalid_passwords_json", "passwords_json 必须为合法 JSON 对象")
+
+    file_tuples: list[tuple[str, str, bytes]] = []
+    for f in files:
+        data = await f.read(50 * 1024 * 1024 + 1)
+        if len(data) > 50 * 1024 * 1024:
+            raise ApiError(413, "file_too_large", f"{f.filename or '文件'} 超过 50MB 上限")
+        file_tuples.append((f.filename or "未命名", f.content_type or "", data))
+
+    img_tuples: list[tuple[str, str, bytes]] = []
+    for img in password_images or []:
+        data = await img.read(10 * 1024 * 1024 + 1)
+        if len(data) > 10 * 1024 * 1024:
+            raise ApiError(413, "image_too_large", f"截图 {img.filename or '图片'} 超过 10MB 上限")
+        if data:
+            img_tuples.append((img.filename or "screenshot.png", img.content_type or "image/png", data))
+
+    try:
+        res = pipeline.ingest_batch_upload(
+            files=file_tuples,
+            passwords_map=passwords_map,
+            password_images=img_tuples,
+            save_secret=bool(save_secret),
+            secret_label=secret_label,
+        )
+    except BillPipelineError as exc:
+        raise ApiError(422, "bill_upload_failed", str(exc))
+    return BillUploadResultOut(
+        imported_count=res["imported_count"],
+        needs_password_count=res["needs_password_count"],
+        duplicate_count=res["duplicate_count"],
+        failed_count=res["failed_count"],
+        extracted_password_count=res["extracted_password_count"],
+        summary=res["summary"],
+        items=[BillUploadItemOut(**x) for x in res["items"]],
+    )
+
+
+@router.post("/bills/{doc_id}/unlock", response_model=BillUploadItemOut, summary="解锁待处理加密账单（手填密码或上传密码截图）")
+async def unlock_bill(
+    doc_id: int,
+    password: Annotated[str | None, Form()] = None,
+    password_image: Annotated[UploadFile | None, File()] = None,
+    save_to_vault: Annotated[bool, Form()] = False,
+    secret_label: Annotated[str, Form()] = "",
+    secret_scope: Annotated[str, Form()] = "account",
+    led: Ledger = Depends(deps.ledger),
+    pipeline: BillPipeline = Depends(deps.bill_pipeline),
+):
+    img_tuple: tuple[str, str, bytes] | None = None
+    if password_image is not None:
+        data = await password_image.read(10 * 1024 * 1024 + 1)
+        if len(data) > 10 * 1024 * 1024:
+            raise ApiError(413, "image_too_large", "密码截图超过 10MB 上限")
+        if data:
+            img_tuple = (password_image.filename or "password.png", password_image.content_type or "image/png", data)
+    try:
+        res = pipeline.unlock_document(
+            doc_id,
+            password=password,
+            password_image=img_tuple,
+            save_to_vault=bool(save_to_vault),
+            secret_label=secret_label,
+            secret_scope=secret_scope,
+        )
+    except BillPipelineError as exc:
+        if "不存在" in str(exc):
+            raise not_found(f"账单 #{doc_id}")
+        raise ApiError(422, "bill_unlock_failed", str(exc))
+    return BillUploadItemOut(**res)
+
+
+@router.post("/bills/{doc_id}/reparse", response_model=BillUploadItemOut, summary="从原件库或信封快照无损重解析某份账单")
+def reparse_bill(
+    doc_id: int,
+    led: Ledger = Depends(deps.ledger),
+    pipeline: BillPipeline = Depends(deps.bill_pipeline),
+):
+    try:
+        res = pipeline.reparse_document(doc_id)
+    except BillPipelineError as exc:
+        if "不存在" in str(exc):
+            raise not_found(f"账单 #{doc_id}")
+        raise ApiError(400, "bill_reparse_failed", str(exc))
+    return BillUploadItemOut(**res)
+
+
+@router.post("/bills/sync-mail", response_model=StatementSyncResultOut, summary="手动触发专用邮箱全渠道对账单增量拉取（支持 HTML 与加密 PDF 附件）")
+def sync_bills_mail(
+    s: Settings = Depends(deps.settings),
+    led: Ledger = Depends(deps.ledger),
+    pipeline: BillPipeline = Depends(deps.bill_pipeline),
+):
+    if s.demo:
+        return StatementSyncResultOut(
+            status="ok",
+            emails_scanned=0,
+            statements_new=0,
+            statements_failed=0,
+            tx_inserted=0,
+            tx_deduped=0,
+            summary="演示模式下不连接真实邮箱，当前展示为编造示例账单",
+        )
+    try:
+        res = pipeline.sync_imap(trigger="manual")
+    except BillPipelineError as exc:
+        raise ApiError(400, "bill_mail_sync_failed", str(exc))
+    return StatementSyncResultOut(
+        status=res["status"],
+        emails_scanned=int(res.get("emails_scanned") or 0),
+        statements_new=int(res.get("statements_new") or 0),
+        statements_failed=int(res.get("statements_failed") or 0),
+        tx_inserted=int(res.get("tx_inserted") or 0),
+        tx_deduped=int(res.get("tx_deduped") or 0),
+        summary=str(res.get("summary") or ""),
+    )
+
+
+@router.get("/accounts", response_model=AccountListOut, summary="资金账户列表（各储蓄卡、信用卡、微信、支付宝）")
+def list_accounts(led: Ledger = Depends(deps.ledger)):
+    return AccountListOut(items=[AccountOut(**a) for a in led.list_accounts()])
+
+
+@router.post("/accounts", response_model=AccountOut, status_code=201, summary="新增或更新资金账户")
+def create_account(body: AccountCreate, led: Ledger = Depends(deps.ledger)):
+    try:
+        acc = led.upsert_account(
+            account_key=body.account_key,
+            institution=body.institution,
+            account_type=body.account_type,
+            display_name=body.display_name,
+            card_last4=body.card_last4,
+            currency=body.currency,
+        )
+    except ValueError as exc:
+        raise ApiError(400, "invalid_account", str(exc))
+    full = next((a for a in led.list_accounts() if int(a["id"]) == int(acc["id"])), None)
+    return AccountOut(**(full or {**acc, "enabled": bool(acc["enabled"])}))
+
+
+@router.patch("/accounts/{account_id}", response_model=AccountOut, summary="更新资金账户名称、尾号或启停状态")
+def patch_account(account_id: int, body: AccountPatch, led: Ledger = Depends(deps.ledger)):
+    updated = led.patch_account(
+        account_id,
+        display_name=body.display_name,
+        card_last4=body.card_last4,
+        enabled=body.enabled,
+    )
+    if updated is None:
+        raise not_found(f"账户 #{account_id}")
+    full = next((a for a in led.list_accounts() if int(a["id"]) == int(account_id)), None)
+    return AccountOut(**(full or {**updated, "enabled": bool(updated["enabled"])}))
+
+
+@router.get("/secrets", response_model=BillSecretListOut, summary="常用账单加密密码簿列表（仅返回脱敏标签，永不返回明文）")
+def list_secrets(led: Ledger = Depends(deps.ledger)):
+    return BillSecretListOut(items=[BillSecretOut(**r) for r in led.list_secrets()])
+
+
+@router.post("/secrets", response_model=BillSecretOut, status_code=201, summary="保存常用账单固定密码至 AES-256-GCM 加密密码簿")
+def create_secret(
+    body: BillSecretCreate,
+    led: Ledger = Depends(deps.ledger),
+    pipeline: BillPipeline = Depends(deps.bill_pipeline),
+):
+    try:
+        rec = pipeline.save_secret_to_vault(
+            led,
+            password=body.password,
+            label=body.label,
+            scope=body.scope,
+            account_id=body.account_id,
+            institution=body.institution,
+            hint=body.hint,
+        )
+    except (BillPipelineError, ValueError) as exc:
+        raise ApiError(400, "invalid_secret", str(exc))
+    return BillSecretOut(**rec)
+
+
+@router.delete("/secrets/{secret_id}", status_code=204, summary="删除密码簿条目")
+def delete_secret(secret_id: int, led: Ledger = Depends(deps.ledger)):
+    if not led.delete_secret(secret_id):
+        raise not_found(f"密码条目 #{secret_id}")

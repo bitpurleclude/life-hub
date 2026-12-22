@@ -26,6 +26,7 @@ class TransactionOut(CamelModel):
     id: int
     platform: str
     platform_label: str
+    account_key: str = ""
     tx_time: str                        # YYYY-MM-DD HH:MM:SS
     date: str
     time: str                           # HH:MM
@@ -208,6 +209,8 @@ class TransactionQuery(CamelModel):
     month: str | None = None            # YYYY-MM
     date: str | None = None             # YYYY-MM-DD
     platform: str | None = None
+    account_key: str | None = None
+    document_id: int | None = None
     category: str | None = None
     direction: Direction | None = None
     status: TxStatus | None = None
@@ -428,3 +431,141 @@ class StatementActionOut(CamelModel):
     rows_deduped: int = 0
     reconcile_diff_yuan: float | None = None
     message: str = ""
+
+
+# ================================================================ 收支：全渠道统一账单中心（v2）
+class AccountOut(CamelModel):
+    id: int
+    account_key: str
+    institution: str
+    account_type: str
+    display_name: str
+    card_last4: str = ""
+    currency: str = "CNY"
+    enabled: bool = True
+    tx_count: int = 0
+    last_tx_date: str | None = None
+    latest_balance_yuan: float | None = None
+    latest_bill_period: str | None = None
+    latest_statement_total_yuan: float | None = None
+    latest_due_date: str | None = None
+
+
+class AccountCreate(CamelModel):
+    account_key: str = Field(min_length=2, max_length=64, description="唯一账户标识，如 debit:cmb:1234")
+    institution: str = Field(default="", max_length=40)
+    account_type: Literal["debit", "credit", "wallet", "credit_line"] = "debit"
+    display_name: str = Field(min_length=1, max_length=60)
+    card_last4: str = Field(default="", max_length=4)
+    currency: str = Field(default="CNY", max_length=8)
+
+
+class AccountPatch(CamelModel):
+    display_name: str | None = Field(default=None, min_length=1, max_length=60)
+    card_last4: str | None = Field(default=None, max_length=4)
+    enabled: bool | None = None
+
+
+class AccountListOut(CamelModel):
+    items: list[AccountOut]
+
+
+class BillSecretOut(CamelModel):
+    """加密密码簿脱敏记录（绝不返回密码明文或密文）。"""
+
+    id: int
+    scope: str
+    account_id: int | None = None
+    account_name: str | None = None
+    institution: str = ""
+    label: str
+    hint: str = ""
+    last_used_at: str | None = None
+    created_at: str
+
+
+class BillSecretCreate(CamelModel):
+    scope: Literal["account", "institution", "global"] = "account"
+    account_id: int | None = None
+    institution: str = Field(default="", max_length=40)
+    label: str = Field(min_length=1, max_length=60)
+    password: str = Field(min_length=1, max_length=64, description="仅服务端加密保存，绝不回显")
+    hint: str = Field(default="", max_length=120)
+
+
+class BillSecretListOut(CamelModel):
+    items: list[BillSecretOut]
+
+
+class BillDocumentOut(CamelModel):
+    id: int
+    source_type: str
+    channel: str
+    channel_label: str
+    account_id: int | None = None
+    account_key: str = ""
+    orig_filename: str
+    file_format: str
+    is_encrypted: bool = False
+    unlock_method: str = "none"
+    status: str
+    bill_period: str = ""
+    date_from: str | None = None
+    date_to: str | None = None
+    due_date: str | None = None
+    currency: str = "CNY"
+    opening_balance_yuan: float | None = None
+    closing_balance_yuan: float | None = None
+    statement_total_yuan: float | None = None
+    parsed_net_yuan: float | None = None
+    reconcile_diff_yuan: float | None = None
+    rows_total: int = 0
+    rows_new: int = 0
+    rows_dup: int = 0
+    rows_cross_deduped: int = 0
+    parser_version: str = ""
+    email_subject: str = ""
+    error_message: str = ""
+    imported_at: str
+
+
+class BillUploadItemOut(CamelModel):
+    status: str
+    document_id: int | None = None
+    filename: str
+    channel: str = "unknown"
+    channel_label: str = "未知渠道"
+    bill_period: str = ""
+    rows_new: int = 0
+    rows_dup: int = 0
+    rows_cross_deduped: int = 0
+    reconcile_diff_yuan: float | None = None
+    is_encrypted: bool = False
+    unlock_method: str = "none"
+    message: str = ""
+
+
+class BillUploadResultOut(CamelModel):
+    imported_count: int = 0
+    needs_password_count: int = 0
+    duplicate_count: int = 0
+    failed_count: int = 0
+    extracted_password_count: int = 0
+    summary: str = ""
+    items: list[BillUploadItemOut] = Field(default_factory=list)
+
+
+class BillCenterOut(CamelModel):
+    mail_configured: bool
+    vision_configured: bool
+    scheduler_enabled: bool
+    sync_hours: str
+    pending_unlock_count: int
+    pending_unlock: list[BillDocumentOut]
+    documents: list[BillDocumentOut]
+    accounts: list[AccountOut]
+    sync_states: list[MailSyncStateOut]
+    recent_runs: list[MailSyncRunOut]
+    last_recon: ReconOut | None = None
+    files: list[ReportFileOut] = Field(default_factory=list)
+    capabilities: dict[str, bool] = Field(default_factory=dict)

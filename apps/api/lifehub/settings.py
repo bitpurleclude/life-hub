@@ -51,6 +51,10 @@ class Settings:
     statement_sync_hours: str = "09:00,21:00"    # 每日巡检时刻（Asia/Shanghai，逗号分隔）
     statement_ai_classify: bool = False          # 可选：未命中规则时是否调用 DeepSeek 生成分类建议
     statement_webhook_url: str | None = None     # 可选：账单提醒专用 Webhook（留空则复用 LIFEHUB_RADAR_WEBHOOK_URL）
+    vault_master_key: str | None = None          # 全渠道账单密码簿主密钥（LIFEHUB_VAULT_MASTER_KEY）
+    vision_api_key: str | None = None            # 账单密码截图识别 VLM 密钥（LIFEHUB_VISION_API_KEY）
+    vision_base_url: str | None = None           # 账单密码截图识别 OpenAI 兼容基址（LIFEHUB_VISION_BASE_URL）
+    vision_model: str | None = None              # 账单密码截图识别视觉模型名（LIFEHUB_VISION_MODEL）
     agent_db: Path | None = None                 # Agent 运行库路径（LIFEHUB_AGENT_DB；demo 为 None=内存库）
     cache_db: Path | None = None                 # 可重建缓存库路径（LIFEHUB_CACHE_DB；绝不进备份）
     vault_dir: Path | None = None                # 轻量文档原件库路径（LIFEHUB_VAULT_DIR；纳入备份）
@@ -103,6 +107,20 @@ class Settings:
     @property
     def mail_configured(self) -> bool:
         return bool(self.mail_imap_host and self.mail_imap_user and self.mail_imap_password)
+
+    @property
+    def effective_vision_api_key(self) -> str | None:
+        return self.vision_api_key or self.agent_api_key or self.deepseek_api_key
+
+    @property
+    def vision_configured(self) -> bool:
+        return bool(self.effective_vision_api_key and self.vision_base_url and self.vision_model)
+
+    @property
+    def effective_vault_key_file(self) -> Path | None:
+        if self.demo:
+            return None
+        return self.default_ledger_db.parent / ".vault.key"
 
     @property
     def effective_agent_db(self) -> Path | None:
@@ -235,6 +253,10 @@ def load_settings(*, demo_override: bool | None = None) -> Settings:
     statement_sync_hours = (os.environ.get("LIFEHUB_STATEMENT_SYNC_HOURS") or "09:00,21:00").strip() or "09:00,21:00"
     statement_ai_classify = _env_bool("LIFEHUB_STATEMENT_AI_CLASSIFY", default=False)
     statement_webhook_url = (os.environ.get("LIFEHUB_STATEMENT_WEBHOOK_URL") or "").strip() or None
+    vault_master_key = (os.environ.get("LIFEHUB_VAULT_MASTER_KEY") or "").strip() or None
+    vision_api_key = (os.environ.get("LIFEHUB_VISION_API_KEY") or "").strip() or None
+    vision_base_url = (os.environ.get("LIFEHUB_VISION_BASE_URL") or "").strip().rstrip("/") or None
+    vision_model = (os.environ.get("LIFEHUB_VISION_MODEL") or "").strip() or None
     adb = (os.environ.get("LIFEHUB_AGENT_DB") or "").strip()
     agent_db = Path(adb) if (adb and not demo) else None
     cdb = (os.environ.get("LIFEHUB_CACHE_DB") or "").strip()
@@ -296,6 +318,10 @@ def load_settings(*, demo_override: bool | None = None) -> Settings:
         statement_sync_hours=statement_sync_hours,
         statement_ai_classify=statement_ai_classify,
         statement_webhook_url=statement_webhook_url,
+        vault_master_key=vault_master_key,
+        vision_api_key=vision_api_key,
+        vision_base_url=vision_base_url,
+        vision_model=vision_model,
         agent_db=agent_db,
         cache_db=cache_db,
         vault_dir=vault_dir,

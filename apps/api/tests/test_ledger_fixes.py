@@ -120,8 +120,9 @@ def test_real_mode_blocks_demo_recon_and_report_endpoints(tmp_path: Path):
     assert caps["review_pack"] is False
 
     r_recon = client.post("/api/v1/ledger/recon")
-    assert r_recon.status_code == 501
-    assert r_recon.json()["error"]["code"] == "not_implemented"
+    assert r_recon.status_code == 200
+    assert isinstance(r_recon.json()["findings"], list)
+    assert any(f["code"] == "cross_dedup" for f in r_recon.json()["findings"])
 
     r_excel = client.post("/api/v1/ledger/reports/excel")
     assert r_excel.status_code == 501

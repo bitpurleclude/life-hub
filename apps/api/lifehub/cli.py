@@ -91,6 +91,13 @@ def cmd_hash_password(from_stdin: bool) -> int:
     return 0
 
 
+def cmd_generate_vault_key() -> int:
+    from lifehub.infra.secret_vault import generate_master_key
+
+    print(generate_master_key())
+    return 0
+
+
 def cmd_backup(keep: int) -> int:
     from lifehub.backup import backup_real_databases
 
@@ -340,6 +347,7 @@ def main(argv: list[str] | None = None) -> int:
     imp.add_argument("--db", default=None)
     hp = sub.add_parser("hash-password", help="生成 scrypt 密码哈希（写入 LIFEHUB_AUTH_PASSWORD_HASH）")
     hp.add_argument("--stdin", action="store_true", help="从标准输入读取密码（适合脚本使用）")
+    sub.add_parser("generate-vault-key", help="生成 32 字节 AES-256-GCM 账单密码簿主密钥（写入 LIFEHUB_VAULT_MASTER_KEY）")
     bk = sub.add_parser("backup", help="执行 SQLite 在线备份并轮转旧备份")
     bk.add_argument("--keep", type=int, default=14, help="每个库保留的最近备份份数（默认 14）")
     rd = sub.add_parser("car-radar", help="执行一次选车情报雷达联网检索（需配置 LIFEHUB_DEEPSEEK_API_KEY）")
@@ -369,6 +377,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_import_ledger(args.xlsx, args.review_zip, args.db)
     if args.cmd == "hash-password":
         return cmd_hash_password(bool(args.stdin))
+    if args.cmd == "generate-vault-key":
+        return cmd_generate_vault_key()
     if args.cmd == "backup":
         return cmd_backup(args.keep)
     if args.cmd == "car-radar":

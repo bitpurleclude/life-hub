@@ -9,6 +9,10 @@ dependencies = [
     "pydantic>=2.7",
     "pyyaml>=6.0",
     "python-multipart>=0.0.9",
+    "pypdf>=5.0",
+    "pdfplumber>=0.11",
+    "pyzipper>=0.3.6",
+    "cryptography>=43.0",
 ]
 
 [project.optional-dependencies]

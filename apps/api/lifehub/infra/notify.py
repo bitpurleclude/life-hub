@@ -2,12 +2,13 @@
 """统一 Webhook 推送：自动适配飞书 / 企微 / 钉钉 / Bark / 通用 JSON。"""
 from __future__ import annotations
 
-import json
 import logging
-import urllib.error
 import urllib.parse
-import urllib.request
 from typing import Any
+
+import httpx
+
+from lifehub.infra.http import get_http_client
 
 logger = logging.getLogger("lifehub.notify")
 
@@ -63,16 +64,14 @@ def send_webhook(
         if event:
             payload["event"] = event
 
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
-            status = getattr(resp, "status", 200)
-            return 200 <= int(status) < 300
-    except (urllib.error.URLError, TimeoutError, OSError, Exception) as exc:  # pragma: no cover - 网络通知降级
+        resp = get_http_client().post(
+            url,
+            json=payload,
+            headers={"Content-Type": "application/json"},
+            timeout=timeout_seconds,
+        )
+        return 200 <= int(resp.status_code) < 300
+    except (httpx.HTTPError, TimeoutError, OSError, Exception) as exc:  # pragma: no cover - 网络通知降级
         logger.warning("Webhook 推送失败（%s）：%s", event or "generic", exc)
         return False

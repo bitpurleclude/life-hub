@@ -83,7 +83,12 @@
       "bytes": 0
     },
     "idempotency_keys": 0,
-    "rebuilt_count": 0
+    "rebuilt_count": 0,
+    "extensions": {
+      "doc_cas_cache": 3,
+      "doc_search_chunks": 3,
+      "edge_snapshot_cache": 0
+    }
   },
   "epochs": [
     {
@@ -95,7 +100,7 @@
     {
       "epochKey": "data_git",
       "version": 2,
-      "fingerprint": "5549f06d3b3833d9",
+      "fingerprint": "3e92768655366d3c",
       "updatedAt": "2026-12-10T00:00:00"
     },
     {
@@ -107,7 +112,13 @@
     {
       "epochKey": "ledger",
       "version": 2,
-      "fingerprint": "tx=835/835:ed=0/:rc=1:im=8:rl=12:dv=1",
+      "fingerprint": "tx=835/835:ed=0//0:rc=1:im=8:rl=12/78:st=2/2:dv=1",
+      "updatedAt": "2026-12-10T00:00:00"
+    },
+    {
+      "epochKey": "proactive",
+      "version": 1,
+      "fingerprint": "",
       "updatedAt": "2026-12-10T00:00:00"
     },
     {

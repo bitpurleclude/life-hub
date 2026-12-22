@@ -2,7 +2,6 @@
 """Phase 4 端云协同底座：本地 P0 节点探活、L7 离线降级快照缓存与幂等 Outbox 断网回放队列。"""
 from __future__ import annotations
 
-import json
 import sqlite3
 import time
 import urllib.error
@@ -14,6 +13,7 @@ from typing import Any
 
 from lifehub.agent.db import AgentStore
 from lifehub.cache.store import CacheStore
+from lifehub.infra.db import json_dumps, json_loads
 from lifehub.settings import Settings
 
 EDGE_AGENT_SCHEMA = """
@@ -89,15 +89,16 @@ class EdgeManager:
             )
 
     def _init_tables(self) -> None:
-        with self.agent_store._lock:
-            self.agent_store.conn.executescript(EDGE_AGENT_SCHEMA)
-            self.agent_store.conn.commit()
+        self.agent_store.ensure_extension_schema("edge", EDGE_AGENT_SCHEMA)
         self._ensure_cache_table()
 
     def _ensure_cache_table(self) -> None:
-        with self.cache_store._lock:
-            self.cache_store.conn.executescript(EDGE_CACHE_SCHEMA)
-            self.cache_store.conn.commit()
+        self.cache_store.register_extension_schema(
+            "edge",
+            EDGE_CACHE_SCHEMA,
+            tables=("edge_snapshot_cache",),
+            expirable_tables=("edge_snapshot_cache",),
+        )
 
     # ---------------------------------------------------------------- Edge Nodes
     def register_node(
@@ -114,9 +115,9 @@ class EdgeManager:
             raise ValueError("node_id 不能为空")
         now = _iso(_utcnow())
         clean_url = str(base_url or "").strip().rstrip("/")
-        meta_json = json.dumps(meta or {}, ensure_ascii=False)
-        with self.agent_store._lock:
-            self.agent_store.conn.execute(
+        meta_json = json_dumps(meta or {})
+        with self.agent_store.transaction() as conn:
+            conn.execute(
                 "INSERT INTO edge_nodes("
                 "node_id, name, role, base_url, status, meta_json, created_at, updated_at"
                 ") VALUES(?,?,?,?,'unknown',?,?,?) "
@@ -125,24 +126,23 @@ class EdgeManager:
                 "meta_json=excluded.meta_json, updated_at=excluded.updated_at",
                 (nid, str(name or nid).strip(), str(role or "edge").strip(), clean_url, meta_json, now, now),
             )
-            self.agent_store.conn.commit()
-            row = self.agent_store.conn.execute(
+            row = conn.execute(
                 "SELECT * FROM edge_nodes WHERE node_id = ?",
                 (nid,),
             ).fetchone()
         return self._decode_node(row)
 
     def get_node(self, node_id: str) -> dict[str, Any] | None:
-        with self.agent_store._lock:
-            row = self.agent_store.conn.execute(
+        with self.agent_store.read() as conn:
+            row = conn.execute(
                 "SELECT * FROM edge_nodes WHERE node_id = ?",
                 (node_id,),
             ).fetchone()
         return self._decode_node(row) if row is not None else None
 
     def list_nodes(self) -> list[dict[str, Any]]:
-        with self.agent_store._lock:
-            rows = self.agent_store.conn.execute(
+        with self.agent_store.read() as conn:
+            rows = conn.execute(
                 "SELECT * FROM edge_nodes ORDER BY node_id ASC"
             ).fetchall()
         return [self._decode_node(r) for r in rows]
@@ -215,14 +215,13 @@ class EdgeManager:
         last_error: str,
         updated_at: str,
     ) -> dict[str, Any]:
-        with self.agent_store._lock:
-            self.agent_store.conn.execute(
+        with self.agent_store.transaction() as conn:
+            conn.execute(
                 "UPDATE edge_nodes SET status = ?, latency_ms = ?, last_seen_at = ?, last_error = ?, updated_at = ? "
                 "WHERE node_id = ?",
                 (status, latency_ms, last_seen_at, last_error, updated_at, node_id),
             )
-            self.agent_store.conn.commit()
-            row = self.agent_store.conn.execute(
+            row = conn.execute(
                 "SELECT * FROM edge_nodes WHERE node_id = ?",
                 (node_id,),
             ).fetchone()
@@ -239,7 +238,7 @@ class EdgeManager:
             "latency_ms": int(row["latency_ms"]) if row["latency_ms"] is not None else None,
             "last_seen_at": row["last_seen_at"],
             "last_error": str(row["last_error"] or ""),
-            "meta": json.loads(row["meta_json"] or "{}"),
+            "meta": json_loads(row["meta_json"], {}),
             "created_at": str(row["created_at"]),
             "updated_at": str(row["updated_at"]),
         }
@@ -261,7 +260,7 @@ class EdgeManager:
         try:
             data = fetcher()
             exp_iso = _iso(now + timedelta(seconds=max(30, int(ttl_seconds))))
-            payload_json = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            payload_json = json_dumps(data, sort_keys=True, compact=True)
             size_bytes = len(payload_json.encode("utf-8"))
             self._put_edge_snapshot(
                 cache_key=cache_key,
@@ -311,29 +310,26 @@ class EdgeManager:
         synced_at: str,
         expires_at: str,
     ) -> None:
-        with self.cache_store._lock:
-            try:
-                self.cache_store.conn.execute(
-                    "INSERT OR REPLACE INTO edge_snapshot_cache("
-                    "cache_key, node_id, resource, payload_json, size_bytes, synced_at, expires_at"
-                    ") VALUES(?,?,?,?,?,?,?)",
-                    (cache_key, node_id, resource, payload_json, size_bytes, synced_at, expires_at),
-                )
-                self.cache_store.conn.commit()
-            except sqlite3.OperationalError:
-                self._ensure_cache_table()
-                self.cache_store.conn.execute(
-                    "INSERT OR REPLACE INTO edge_snapshot_cache("
-                    "cache_key, node_id, resource, payload_json, size_bytes, synced_at, expires_at"
-                    ") VALUES(?,?,?,?,?,?,?)",
-                    (cache_key, node_id, resource, payload_json, size_bytes, synced_at, expires_at),
-                )
-                self.cache_store.conn.commit()
+        def _write(conn: sqlite3.Connection) -> None:
+            conn.execute(
+                "INSERT OR REPLACE INTO edge_snapshot_cache("
+                "cache_key, node_id, resource, payload_json, size_bytes, synced_at, expires_at"
+                ") VALUES(?,?,?,?,?,?,?)",
+                (cache_key, node_id, resource, payload_json, size_bytes, synced_at, expires_at),
+            )
+
+        try:
+            with self.cache_store.transaction() as conn:
+                _write(conn)
+        except sqlite3.OperationalError:
+            self._ensure_cache_table()
+            with self.cache_store.transaction() as conn:
+                _write(conn)
 
     def _get_edge_snapshot(self, cache_key: str, now_iso: str) -> dict[str, Any] | None:
-        with self.cache_store._lock:
+        with self.cache_store.read() as conn:
             try:
-                row = self.cache_store.conn.execute(
+                row = conn.execute(
                     "SELECT * FROM edge_snapshot_cache WHERE cache_key = ? AND expires_at > ?",
                     (cache_key, now_iso),
                 ).fetchone()
@@ -342,11 +338,14 @@ class EdgeManager:
                 return None
             if row is None:
                 return None
+            payload = json_loads(row["payload_json"], None)
+            if payload is None:
+                return None
             return {
                 "cache_key": str(row["cache_key"]),
                 "node_id": str(row["node_id"]),
                 "resource": str(row["resource"]),
-                "payload": json.loads(row["payload_json"]),
+                "payload": payload,
                 "synced_at": str(row["synced_at"]),
                 "expires_at": str(row["expires_at"]),
             }
@@ -368,8 +367,8 @@ class EdgeManager:
             raise ValueError("node_id、action_type、idempotency_key 均不能为空")
 
         now = _iso(_utcnow())
-        with self.agent_store._lock:
-            existing = self.agent_store.conn.execute(
+        with self.agent_store.transaction() as conn:
+            existing = conn.execute(
                 "SELECT * FROM edge_outbox WHERE idempotency_key = ?",
                 (ikey,),
             ).fetchone()
@@ -377,14 +376,13 @@ class EdgeManager:
                 return self._decode_outbox(existing)
 
             oid = f"obx_{uuid.uuid4().hex[:14]}"
-            self.agent_store.conn.execute(
+            conn.execute(
                 "INSERT INTO edge_outbox("
                 "id, node_id, action_type, payload_json, idempotency_key, status, attempts, last_error, created_at, updated_at, dispatched_at"
                 ") VALUES(?,?,?,?,?,'pending',0,'',?,?,NULL)",
-                (oid, nid, atype, json.dumps(payload, ensure_ascii=False), ikey, now, now),
+                (oid, nid, atype, json_dumps(payload), ikey, now, now),
             )
-            self.agent_store.conn.commit()
-            row = self.agent_store.conn.execute(
+            row = conn.execute(
                 "SELECT * FROM edge_outbox WHERE id = ?",
                 (oid,),
             ).fetchone()
@@ -408,8 +406,8 @@ class EdgeManager:
             params.append(node_id)
         where = f"WHERE {' AND '.join(clauses)} " if clauses else ""
         params.append(lim)
-        with self.agent_store._lock:
-            rows = self.agent_store.conn.execute(
+        with self.agent_store.read() as conn:
+            rows = conn.execute(
                 f"SELECT * FROM edge_outbox {where}ORDER BY created_at ASC, rowid ASC LIMIT ?",
                 params,
             ).fetchall()
@@ -438,22 +436,21 @@ class EdgeManager:
                 ok = False
                 err_msg = str(exc)[:300]
 
-            with self.agent_store._lock:
+            with self.agent_store.transaction() as conn:
                 if ok:
-                    self.agent_store.conn.execute(
+                    conn.execute(
                         "UPDATE edge_outbox SET status = 'dispatched', attempts = attempts + 1, "
                         "last_error = '', dispatched_at = ?, updated_at = ? WHERE id = ?",
                         (now, now, item["id"]),
                     )
                     dispatched += 1
                 else:
-                    self.agent_store.conn.execute(
+                    conn.execute(
                         "UPDATE edge_outbox SET attempts = attempts + 1, last_error = ?, updated_at = ? WHERE id = ?",
                         (err_msg, now, item["id"]),
                     )
                     failed += 1
                     errors.append({"id": item["id"], "idempotency_key": item["idempotency_key"], "error": err_msg})
-                self.agent_store.conn.commit()
 
         remaining = len(self.list_outbox(status="pending", node_id=node_id, limit=200))
         return {
@@ -471,7 +468,7 @@ class EdgeManager:
             "id": str(row["id"]),
             "node_id": str(row["node_id"]),
             "action_type": str(row["action_type"]),
-            "payload": json.loads(row["payload_json"] or "{}"),
+            "payload": json_loads(row["payload_json"], {}),
             "idempotency_key": str(row["idempotency_key"]),
             "status": str(row["status"]),
             "attempts": int(row["attempts"]),

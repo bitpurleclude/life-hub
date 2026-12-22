@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
-"""可重建缓存存储层（进程内 Bounded LRU + SQLite WAL cache.db），带损坏自愈与容量 GC。"""
+"""可重建缓存存储层（进程内 Bounded LRU + SQLite WAL cache.db），带损坏自愈、扩展表统一管理与机会式 GC。"""
 from __future__ import annotations
 
-import json
 import logging
 import sqlite3
-import threading
+import time
 import zlib
 from collections import OrderedDict
+from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from lifehub.infra.db import open_sqlite
+from lifehub.infra.db import BaseSQLiteStore, json_dumps, json_loads, open_sqlite
 
 logger = logging.getLogger("lifehub.cache")
 
@@ -20,6 +20,8 @@ CACHE_SCHEMA_VERSION = 1
 DEFAULT_LRU_MAX_ITEMS = 512
 DEFAULT_LRU_MAX_BYTES = 32 * 1024 * 1024
 DEFAULT_DISK_SOFT_LIMIT_BYTES = 256 * 1024 * 1024
+DEFAULT_GC_WRITE_INTERVAL = 64
+DEFAULT_GC_MIN_INTERVAL_SECONDS = 1800.0
 
 CACHE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS snapshot_cache (
@@ -151,8 +153,8 @@ class _BoundedLRU:
         return {"items": len(self._data), "bytes": self._total_bytes, "max_bytes": self.max_bytes}
 
 
-class CacheStore:
-    """管理 cache.db 与进程内 LRU，支持损坏自动重建与优雅降级。"""
+class CacheStore(BaseSQLiteStore):
+    """管理 cache.db 与进程内 LRU，支持损坏自动重建、扩展表重放与优雅降级。"""
 
     def __init__(
         self,
@@ -161,13 +163,20 @@ class CacheStore:
         lru_max_items: int = DEFAULT_LRU_MAX_ITEMS,
         lru_max_bytes: int = DEFAULT_LRU_MAX_BYTES,
         disk_soft_limit_bytes: int = DEFAULT_DISK_SOFT_LIMIT_BYTES,
+        gc_write_interval: int = DEFAULT_GC_WRITE_INTERVAL,
+        gc_min_interval_seconds: float = DEFAULT_GC_MIN_INTERVAL_SECONDS,
     ) -> None:
-        self.path = Path(path) if path is not None else None
+        self.path = Path(path) if (path is not None and str(path) != ":memory:") else None
         self.disk_soft_limit_bytes = max(1024 * 1024, int(disk_soft_limit_bytes))
-        self._lock = threading.RLock()
         self._lru = _BoundedLRU(max_items=lru_max_items, max_bytes=lru_max_bytes)
         self.rebuilt_count = 0
-        self.conn = self._open_with_heal()
+        self._extensions: dict[str, dict[str, Any]] = {}
+        self._gc_write_interval = max(1, int(gc_write_interval))
+        self._gc_min_interval_seconds = max(0.0, float(gc_min_interval_seconds))
+        self._writes_since_gc = 0
+        self._last_gc_mono = time.monotonic()
+        conn = self._open_with_heal()
+        super().__init__(path=self.path, conn=conn)
 
     def _remove_db_files(self) -> None:
         if self.path is None:
@@ -179,12 +188,33 @@ class CacheStore:
             except OSError:
                 pass
 
+    def _apply_extension(self, conn: sqlite3.Connection, ext: dict[str, Any]) -> bool:
+        conn.executescript(ext["sql"])
+        opt_ok = True
+        opt_sql = ext.get("optional_sql")
+        if opt_sql:
+            try:
+                conn.executescript(opt_sql)
+                opt_ok = True
+            except sqlite3.OperationalError:
+                opt_ok = False
+        ext["optional_ready"] = opt_ok
+        conn.commit()
+        for cb in ext.get("callbacks", ()):
+            try:
+                cb(conn, opt_ok)
+            except Exception:
+                logger.warning("cache extension on_init callback failed for %s", ext.get("name"), exc_info=True)
+        return opt_ok
+
     def _init_schema(self, conn: sqlite3.Connection) -> None:
         cur_ver = int(conn.execute("PRAGMA user_version").fetchone()[0])
         conn.executescript(CACHE_SCHEMA)
-        if cur_ver != CACHE_SCHEMA_VERSION:
+        if cur_ver < CACHE_SCHEMA_VERSION:
             conn.execute(f"PRAGMA user_version = {CACHE_SCHEMA_VERSION}")
             conn.commit()
+        for ext in self._extensions.values():
+            self._apply_extension(conn, ext)
 
     def _open_with_heal(self) -> sqlite3.Connection:
         try:
@@ -204,22 +234,76 @@ class CacheStore:
             return conn
 
     def _heal_connection(self) -> None:
-        try:
-            self.conn.close()
-        except Exception:
-            pass
-        self._lru.clear()
-        self._remove_db_files()
-        self.rebuilt_count += 1
-        self.conn = open_sqlite(self.path, check_same_thread=False)
-        self._init_schema(self.conn)
-
-    def close(self) -> None:
         with self._lock:
             try:
                 self.conn.close()
             except Exception:
                 pass
+            self._lru.clear()
+            self._remove_db_files()
+            self.rebuilt_count += 1
+            self.conn = open_sqlite(self.path, check_same_thread=False)
+            self._init_schema(self.conn)
+
+    def register_extension_schema(
+        self,
+        name: str,
+        sql: str,
+        tables: Sequence[str] = (),
+        *,
+        optional_sql: str | None = None,
+        optional_tables: Sequence[str] = (),
+        expirable_tables: Sequence[str] = (),
+        on_init: Callable[[sqlite3.Connection, bool], None] | None = None,
+    ) -> bool:
+        """注册挂载在 cache.db 上的扩展表结构；在坏库自愈时自动重放，并纳入 purge/storage_stats/GC。"""
+        with self._lock:
+            prev = self._extensions.get(name)
+            callbacks: list[Callable[[sqlite3.Connection, bool], None]] = (
+                list(prev.get("callbacks", [])) if prev else []
+            )
+            if on_init is not None and on_init not in callbacks:
+                callbacks.append(on_init)
+
+            eff_opt_sql = optional_sql if optional_sql is not None else (prev.get("optional_sql") if prev else None)
+            eff_opt_tables = (
+                tuple(optional_tables)
+                if optional_tables
+                else (tuple(prev.get("optional_tables", ())) if prev else ())
+            )
+            eff_exp_tables = tuple(
+                dict.fromkeys([*(prev.get("expirable_tables", ()) if prev else ()), *expirable_tables])
+            )
+            eff_tables = tuple(dict.fromkeys([*(prev.get("tables", ()) if prev else ()), *tables]))
+
+            ext: dict[str, Any] = {
+                "name": name,
+                "sql": sql,
+                "tables": eff_tables,
+                "optional_sql": eff_opt_sql,
+                "optional_tables": eff_opt_tables,
+                "expirable_tables": eff_exp_tables,
+                "callbacks": callbacks,
+                "optional_ready": False,
+            }
+            self._extensions[name] = ext
+            return self._apply_extension(self.conn, ext)
+
+    def _maybe_run_gc(self) -> None:
+        """节流触发机会式过期清理与软上限淘汰（每 N 次写入或间隔 >= 30 分钟触发一次）。"""
+        should_gc = False
+        now_mono = time.monotonic()
+        with self._lock:
+            self._writes_since_gc += 1
+            if (
+                self._writes_since_gc >= self._gc_write_interval
+                or (now_mono - self._last_gc_mono) >= self._gc_min_interval_seconds
+            ):
+                self._writes_since_gc = 0
+                self._last_gc_mono = now_mono
+                should_gc = True
+        if should_gc:
+            self.run_gc()
 
     # ---------------------------------------------------------------- Metrics
     def record_metric(
@@ -235,9 +319,9 @@ class CacheStore:
         metric_date: str | None = None,
     ) -> None:
         day = metric_date or _utcnow().date().isoformat()
-        with self._lock:
-            try:
-                self.conn.execute(
+        try:
+            with self.transaction() as conn:
+                conn.execute(
                     "INSERT INTO cache_metrics_daily("
                     "metric_date, layer, hits, misses, stale_hits, evictions, saved_tokens_est, saved_latency_ms"
                     ") VALUES(?,?,?,?,?,?,?,?) "
@@ -259,24 +343,23 @@ class CacheStore:
                         max(0, int(saved_latency_ms)),
                     ),
                 )
-                self.conn.commit()
-            except sqlite3.DatabaseError:
-                self._heal_connection()
+        except sqlite3.DatabaseError:
+            self._heal_connection()
 
     def get_metrics(self, *, days: int = 7, today_iso: str | None = None) -> list[dict[str, Any]]:
         anchor = datetime.fromisoformat(f"{today_iso}T00:00:00").date() if today_iso else _utcnow().date()
         since = (anchor - timedelta(days=max(1, days) - 1)).isoformat()
-        with self._lock:
-            try:
-                rows = self.conn.execute(
+        try:
+            with self.read() as conn:
+                rows = conn.execute(
                     "SELECT metric_date, layer, hits, misses, stale_hits, evictions, saved_tokens_est, saved_latency_ms "
                     "FROM cache_metrics_daily WHERE metric_date >= ? ORDER BY metric_date DESC, layer ASC",
                     (since,),
                 ).fetchall()
                 return [dict(r) for r in rows]
-            except sqlite3.DatabaseError:
-                self._heal_connection()
-                return []
+        except sqlite3.DatabaseError:
+            self._heal_connection()
+            return []
 
     # ---------------------------------------------------------------- L2 Snapshot Cache
     def get_snapshot(self, cache_key: str) -> dict[str, Any] | None:
@@ -286,24 +369,28 @@ class CacheStore:
             if mem is not None:
                 return mem
             try:
-                row = self.conn.execute(
-                    "SELECT * FROM snapshot_cache WHERE cache_key = ? AND expires_at > ?",
-                    (cache_key, now_iso),
-                ).fetchone()
-                if row is None:
-                    return None
-                self.conn.execute(
-                    "UPDATE snapshot_cache SET last_hit_at = ?, hit_count = hit_count + 1 WHERE cache_key = ?",
-                    (now_iso, cache_key),
-                )
-                self.conn.commit()
+                with self.transaction() as conn:
+                    row = conn.execute(
+                        "SELECT * FROM snapshot_cache WHERE cache_key = ? AND expires_at > ?",
+                        (cache_key, now_iso),
+                    ).fetchone()
+                    if row is None:
+                        return None
+                    conn.execute(
+                        "UPDATE snapshot_cache SET last_hit_at = ?, hit_count = hit_count + 1 WHERE cache_key = ?",
+                        (now_iso, cache_key),
+                    )
+                epoch_detail = json_loads(row["epoch_detail_json"], None)
+                payload = json_loads(row["payload_json"], None)
+                if epoch_detail is None or payload is None:
+                    raise ValueError("corrupted snapshot json")
                 rec = {
                     "cache_key": row["cache_key"],
                     "domain": row["domain"],
                     "view_name": row["view_name"],
                     "epoch_digest": row["epoch_digest"],
-                    "epoch_detail": json.loads(row["epoch_detail_json"]),
-                    "payload": json.loads(row["payload_json"]),
+                    "epoch_detail": epoch_detail,
+                    "payload": payload,
                     "payload_md": row["payload_md"],
                     "token_est": int(row["token_est"]),
                     "size_bytes": int(row["size_bytes"]),
@@ -332,8 +419,8 @@ class CacheStore:
         now = _utcnow()
         now_iso = _iso(now)
         exp_iso = _iso(now + timedelta(seconds=max(30, int(ttl_seconds))))
-        payload_json = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        detail_json = json.dumps(epoch_detail, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        payload_json = json_dumps(payload, sort_keys=True, compact=True)
+        detail_json = json_dumps(epoch_detail, sort_keys=True, compact=True)
         size_bytes = len(payload_json.encode("utf-8")) + len(payload_md.encode("utf-8"))
         rec = {
             "cache_key": cache_key,
@@ -348,9 +435,10 @@ class CacheStore:
             "created_at": now_iso,
             "expires_at": exp_iso,
         }
-        with self._lock:
-            try:
-                self.conn.execute(
+        wrote = False
+        try:
+            with self.transaction() as conn:
+                conn.execute(
                     "INSERT OR REPLACE INTO snapshot_cache("
                     "cache_key, domain, view_name, epoch_digest, epoch_detail_json, "
                     "payload_json, payload_md, token_est, size_bytes, created_at, last_hit_at, hit_count, expires_at"
@@ -370,10 +458,12 @@ class CacheStore:
                         exp_iso,
                     ),
                 )
-                self.conn.commit()
                 self._lru.put(cache_key, rec, size_bytes, exp_iso)
-            except sqlite3.DatabaseError:
-                self._heal_connection()
+                wrote = True
+        except sqlite3.DatabaseError:
+            self._heal_connection()
+        if wrote:
+            self._maybe_run_gc()
         return rec
 
     # ---------------------------------------------------------------- L3 Tool Result Cache
@@ -386,17 +476,20 @@ class CacheStore:
                 state = "hit" if mem["stale_at"] > now_iso else "stale"
                 return mem, state
             try:
-                row = self.conn.execute(
-                    "SELECT * FROM tool_result_cache WHERE cache_key = ? AND expires_at > ?",
-                    (cache_key, now_iso),
-                ).fetchone()
-                if row is None:
-                    return None, "miss"
-                self.conn.execute(
-                    "UPDATE tool_result_cache SET last_hit_at = ?, hit_count = hit_count + 1 WHERE cache_key = ?",
-                    (now_iso, cache_key),
-                )
-                self.conn.commit()
+                with self.transaction() as conn:
+                    row = conn.execute(
+                        "SELECT * FROM tool_result_cache WHERE cache_key = ? AND expires_at > ?",
+                        (cache_key, now_iso),
+                    ).fetchone()
+                    if row is None:
+                        return None, "miss"
+                    conn.execute(
+                        "UPDATE tool_result_cache SET last_hit_at = ?, hit_count = hit_count + 1 WHERE cache_key = ?",
+                        (now_iso, cache_key),
+                    )
+                result_obj = json_loads(row["result_json"], None)
+                if result_obj is None:
+                    raise ValueError("corrupted tool result json")
                 rec = {
                     "cache_key": row["cache_key"],
                     "tool_name": row["tool_name"],
@@ -404,7 +497,7 @@ class CacheStore:
                     "policy": row["policy"],
                     "epoch_digest": row["epoch_digest"],
                     "status": row["status"],
-                    "result": json.loads(row["result_json"]),
+                    "result": result_obj,
                     "ref_id": row["ref_id"],
                     "size_bytes": int(row["size_bytes"]),
                     "created_at": row["created_at"],
@@ -437,7 +530,7 @@ class CacheStore:
         swr = ttl if swr_seconds is None else max(1, min(ttl, int(swr_seconds)))
         stale_iso = _iso(now + timedelta(seconds=swr))
         exp_iso = _iso(now + timedelta(seconds=ttl))
-        result_json = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+        result_json = json_dumps(result, compact=True)
         size_bytes = len(result_json.encode("utf-8"))
         rec = {
             "cache_key": cache_key,
@@ -453,9 +546,10 @@ class CacheStore:
             "stale_at": stale_iso,
             "expires_at": exp_iso,
         }
-        with self._lock:
-            try:
-                self.conn.execute(
+        wrote = False
+        try:
+            with self.transaction() as conn:
+                conn.execute(
                     "INSERT OR REPLACE INTO tool_result_cache("
                     "cache_key, tool_name, args_hash, policy, epoch_digest, status, result_json, "
                     "ref_id, size_bytes, created_at, stale_at, expires_at, last_hit_at, hit_count"
@@ -475,35 +569,40 @@ class CacheStore:
                         now_iso,
                     ),
                 )
-                self.conn.commit()
                 self._lru.put(cache_key, rec, size_bytes, exp_iso)
-            except sqlite3.DatabaseError:
-                self._heal_connection()
+                wrote = True
+        except sqlite3.DatabaseError:
+            self._heal_connection()
+        if wrote:
+            self._maybe_run_gc()
         return rec
 
     # ---------------------------------------------------------------- L3 Idempotency Keys
     def get_idempotency(self, idempotency_key: str) -> dict[str, Any] | None:
         now_iso = _iso(_utcnow())
-        with self._lock:
-            try:
-                row = self.conn.execute(
+        try:
+            with self.read() as conn:
+                row = conn.execute(
                     "SELECT * FROM idempotency_keys WHERE idempotency_key = ? AND expires_at > ?",
                     (idempotency_key, now_iso),
                 ).fetchone()
                 if row is None:
                     return None
+                resp_obj = json_loads(row["response_json"], None)
+                if resp_obj is None:
+                    raise ValueError("corrupted idempotency json")
                 return {
                     "idempotency_key": row["idempotency_key"],
                     "tool_name": row["tool_name"],
                     "args_hash": row["args_hash"],
                     "status": row["status"],
-                    "response": json.loads(row["response_json"]),
+                    "response": resp_obj,
                     "created_at": row["created_at"],
                     "expires_at": row["expires_at"],
                 }
-            except (sqlite3.DatabaseError, ValueError):
-                self._heal_connection()
-                return None
+        except (sqlite3.DatabaseError, ValueError):
+            self._heal_connection()
+            return None
 
     def put_idempotency(
         self,
@@ -518,18 +617,17 @@ class CacheStore:
         now = _utcnow()
         now_iso = _iso(now)
         exp_iso = _iso(now + timedelta(seconds=max(60, int(ttl_seconds))))
-        resp_json = json.dumps(response, ensure_ascii=False, separators=(",", ":"))
-        with self._lock:
-            try:
-                self.conn.execute(
+        resp_json = json_dumps(response, compact=True)
+        try:
+            with self.transaction() as conn:
+                conn.execute(
                     "INSERT OR REPLACE INTO idempotency_keys("
                     "idempotency_key, tool_name, args_hash, status, response_json, created_at, expires_at"
                     ") VALUES(?,?,?,?,?,?,?)",
                     (idempotency_key, tool_name, args_hash, status, resp_json, now_iso, exp_iso),
                 )
-                self.conn.commit()
-            except sqlite3.DatabaseError:
-                self._heal_connection()
+        except sqlite3.DatabaseError:
+            self._heal_connection()
 
     # ---------------------------------------------------------------- L3 Spillover Blobs
     def put_spillover(
@@ -545,11 +643,12 @@ class CacheStore:
         now = _utcnow()
         now_iso = _iso(now)
         exp_iso = _iso(now + timedelta(seconds=max(60, int(ttl_seconds))))
-        raw_bytes = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        raw_bytes = json_dumps(rows, compact=True).encode("utf-8")
         compressed = zlib.compress(raw_bytes, level=6)
-        with self._lock:
-            try:
-                self.conn.execute(
+        wrote = False
+        try:
+            with self.transaction() as conn:
+                conn.execute(
                     "INSERT OR REPLACE INTO spillover_blobs("
                     "ref_id, tool_name, total_rows, schema_json, summary_json, payload_blob, "
                     "encoding, raw_bytes, compressed_bytes, created_at, expires_at"
@@ -558,8 +657,8 @@ class CacheStore:
                         ref_id,
                         tool_name,
                         len(rows),
-                        json.dumps(schema, ensure_ascii=False),
-                        json.dumps(summary, ensure_ascii=False),
+                        json_dumps(schema),
+                        json_dumps(summary),
                         sqlite3.Binary(compressed),
                         len(raw_bytes),
                         len(compressed),
@@ -567,9 +666,11 @@ class CacheStore:
                         exp_iso,
                     ),
                 )
-                self.conn.commit()
-            except sqlite3.DatabaseError:
-                self._heal_connection()
+                wrote = True
+        except sqlite3.DatabaseError:
+            self._heal_connection()
+        if wrote:
+            self._maybe_run_gc()
         return {
             "ref_id": ref_id,
             "total_rows": len(rows),
@@ -580,42 +681,55 @@ class CacheStore:
 
     def get_spillover(self, ref_id: str) -> dict[str, Any] | None:
         now_iso = _iso(_utcnow())
-        with self._lock:
-            try:
-                row = self.conn.execute(
+        try:
+            with self.read() as conn:
+                row = conn.execute(
                     "SELECT * FROM spillover_blobs WHERE ref_id = ? AND expires_at > ?",
                     (ref_id, now_iso),
                 ).fetchone()
                 if row is None:
                     return None
                 raw = zlib.decompress(bytes(row["payload_blob"])).decode("utf-8")
+                schema_obj = json_loads(row["schema_json"], None)
+                summary_obj = json_loads(row["summary_json"], None)
+                rows_obj = json_loads(raw, None)
+                if schema_obj is None or summary_obj is None or rows_obj is None:
+                    raise ValueError("corrupted spillover json")
                 return {
                     "ref_id": row["ref_id"],
                     "tool_name": row["tool_name"],
                     "total_rows": int(row["total_rows"]),
-                    "schema": json.loads(row["schema_json"]),
-                    "summary": json.loads(row["summary_json"]),
-                    "rows": json.loads(raw),
+                    "schema": schema_obj,
+                    "summary": summary_obj,
+                    "rows": rows_obj,
                     "created_at": row["created_at"],
                     "expires_at": row["expires_at"],
                 }
-            except (sqlite3.DatabaseError, zlib.error, ValueError):
-                self._heal_connection()
-                return None
+        except (sqlite3.DatabaseError, zlib.error, ValueError):
+            self._heal_connection()
+            return None
 
     # ---------------------------------------------------------------- GC / Purge / Stats
     def run_gc(self) -> dict[str, int]:
         """清理过期条目并在超出软容量上限时按 LRU 淘汰至 75% 水位。"""
         now_iso = _iso(_utcnow())
         removed = 0
-        with self._lock:
-            try:
-                for tbl in ("snapshot_cache", "tool_result_cache", "idempotency_keys", "spillover_blobs"):
-                    cur = self.conn.execute(f"DELETE FROM {tbl} WHERE expires_at <= ?", (now_iso,))
-                    removed += max(0, cur.rowcount)
+        try:
+            with self.transaction() as conn:
+                exp_tables = ["snapshot_cache", "tool_result_cache", "idempotency_keys", "spillover_blobs"]
+                for ext in self._extensions.values():
+                    for tbl in ext.get("expirable_tables", ()):
+                        if tbl not in exp_tables:
+                            exp_tables.append(tbl)
+                for tbl in exp_tables:
+                    try:
+                        cur = conn.execute(f"DELETE FROM {tbl} WHERE expires_at <= ?", (now_iso,))
+                        removed += max(0, cur.rowcount)
+                    except sqlite3.OperationalError:
+                        continue
 
                 total_bytes = int(
-                    self.conn.execute(
+                    conn.execute(
                         "SELECT "
                         "(SELECT COALESCE(SUM(size_bytes), 0) FROM snapshot_cache) + "
                         "(SELECT COALESCE(SUM(size_bytes), 0) FROM tool_result_cache) + "
@@ -627,44 +741,68 @@ class CacheStore:
                     for tbl, col in (("tool_result_cache", "size_bytes"), ("snapshot_cache", "size_bytes")):
                         if total_bytes <= target:
                             break
-                        victims = self.conn.execute(
+                        victims = conn.execute(
                             f"SELECT cache_key, {col} AS sz FROM {tbl} ORDER BY last_hit_at ASC LIMIT 200"
                         ).fetchall()
                         for v in victims:
                             if total_bytes <= target:
                                 break
-                            self.conn.execute(f"DELETE FROM {tbl} WHERE cache_key = ?", (v["cache_key"],))
+                            conn.execute(f"DELETE FROM {tbl} WHERE cache_key = ?", (v["cache_key"],))
                             total_bytes -= int(v["sz"] or 0)
                             removed += 1
-                self.conn.commit()
-            except sqlite3.DatabaseError:
-                self._heal_connection()
+        except sqlite3.DatabaseError:
+            self._heal_connection()
         return {"removed": removed}
 
     def purge(self) -> dict[str, int]:
-        """手动清空全部缓存表（保留每日统计历史），供排障与强刷使用。"""
+        """手动清空全部核心与扩展缓存表（保留每日统计历史），供排障与强刷使用。"""
         cleared: dict[str, int] = {}
-        with self._lock:
-            self._lru.clear()
-            try:
+        try:
+            with self.transaction() as conn:
+                self._lru.clear()
                 for tbl in ("snapshot_cache", "tool_result_cache", "idempotency_keys", "spillover_blobs"):
-                    cur = self.conn.execute(f"DELETE FROM {tbl}")
+                    cur = conn.execute(f"DELETE FROM {tbl}")
                     cleared[tbl] = max(0, cur.rowcount)
-                self.conn.commit()
-            except sqlite3.DatabaseError:
-                self._heal_connection()
+                for ext in self._extensions.values():
+                    for tbl in ext.get("tables", ()):
+                        if tbl in cleared:
+                            continue
+                        try:
+                            cur = conn.execute(f"DELETE FROM {tbl}")
+                            cleared[tbl] = max(0, cur.rowcount)
+                        except sqlite3.OperationalError:
+                            pass
+                    if ext.get("optional_ready"):
+                        for tbl in ext.get("optional_tables", ()):
+                            if tbl in cleared:
+                                continue
+                            try:
+                                cur = conn.execute(f"DELETE FROM {tbl}")
+                                cleared[tbl] = max(0, cur.rowcount)
+                            except sqlite3.OperationalError:
+                                pass
+        except sqlite3.DatabaseError:
+            self._heal_connection()
         return cleared
 
     def storage_stats(self) -> dict[str, Any]:
-        with self._lock:
-            try:
-                snap = self.conn.execute("SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS b FROM snapshot_cache").fetchone()
-                tool = self.conn.execute("SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS b FROM tool_result_cache").fetchone()
-                spill = self.conn.execute(
+        try:
+            with self.read() as conn:
+                snap = conn.execute("SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS b FROM snapshot_cache").fetchone()
+                tool = conn.execute("SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS b FROM tool_result_cache").fetchone()
+                spill = conn.execute(
                     "SELECT COUNT(*) AS n, COALESCE(SUM(compressed_bytes), 0) AS b FROM spillover_blobs"
                 ).fetchone()
-                idemp = self.conn.execute("SELECT COUNT(*) AS n FROM idempotency_keys").fetchone()
-                return {
+                idemp = conn.execute("SELECT COUNT(*) AS n FROM idempotency_keys").fetchone()
+                ext_stats: dict[str, int] = {}
+                for ext in self._extensions.values():
+                    for tbl in ext.get("tables", ()):
+                        try:
+                            row = conn.execute(f"SELECT COUNT(*) AS n FROM {tbl}").fetchone()
+                            ext_stats[tbl] = int(row["n"]) if row else 0
+                        except sqlite3.OperationalError:
+                            ext_stats[tbl] = 0
+                out: dict[str, Any] = {
                     "lru": self._lru.stats(),
                     "snapshots": {"count": int(snap["n"]), "bytes": int(snap["b"])},
                     "tool_results": {"count": int(tool["n"]), "bytes": int(tool["b"])},
@@ -672,6 +810,9 @@ class CacheStore:
                     "idempotency_keys": int(idemp["n"]),
                     "rebuilt_count": self.rebuilt_count,
                 }
-            except sqlite3.DatabaseError:
-                self._heal_connection()
-                return {"lru": self._lru.stats(), "rebuilt_count": self.rebuilt_count}
+                if ext_stats:
+                    out["extensions"] = ext_stats
+                return out
+        except sqlite3.DatabaseError:
+            self._heal_connection()
+            return {"lru": self._lru.stats(), "rebuilt_count": self.rebuilt_count}

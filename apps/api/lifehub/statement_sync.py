@@ -18,7 +18,7 @@ from lifehub.core.statements import (
     parse_html_bytes,
     parse_statement_document,
 )
-from lifehub.infra.llm import DeepSeekClient, extract_json_object
+from lifehub.infra.llm import DeepSeekClient, LLMClientError, ModelTurnResult, extract_json_object
 from lifehub.infra.notify import send_webhook
 from lifehub.infra.scheduler import IntervalScheduler
 from lifehub.infra.time import SHANGHAI_TZ
@@ -43,15 +43,45 @@ def _suggest_categories_via_deepseek(
     settings: Settings,
     unmatched: list[tuple[int, dict[str, Any]]],
     categories: list[str],
+    *,
+    agent_store: Any | None = None,
+    today_iso: str | None = None,
 ) -> dict[int, tuple[str, str]]:
     """可选：调用 DeepSeek 对未命中规则的脱敏商户给出低侵扰分类建议（绝不传卡号与个人身份信息）。"""
     if not settings.statement_ai_classify or not settings.deepseek_api_key or not unmatched or not categories:
         return {}
 
+    usage_day = today_iso or datetime.now(SHANGHAI_TZ).date().isoformat()
+
+    def _check_budget() -> None:
+        if agent_store is None:
+            return
+        summary = agent_store.budget_summary(today_iso=usage_day)
+        day_cost = float(summary["today"]["est_cost_cny"])
+        mon_cost = float(summary["month"]["est_cost_cny"])
+        if settings.agent_daily_budget_cny > 0 and day_cost >= settings.agent_daily_budget_cny:
+            raise LLMClientError("已达每日模型预算上限，跳过账单 AI 分类建议")
+        if settings.agent_monthly_budget_cny > 0 and mon_cost >= settings.agent_monthly_budget_cny:
+            raise LLMClientError("已达每月模型预算上限，跳过账单 AI 分类建议")
+
+    def _record_usage(turn: ModelTurnResult) -> None:
+        if agent_store is not None:
+            agent_store.record_budget_usage(
+                model_id=turn.model or settings.deepseek_model_routine,
+                task_type="statement_classify",
+                input_tokens=turn.input_tokens,
+                cached_input_tokens=turn.cached_input_tokens,
+                output_tokens=turn.output_tokens,
+                est_cost_cny=turn.est_cost_cny,
+                usage_date=usage_day,
+            )
+
     client = DeepSeekClient(
         api_key=settings.deepseek_api_key,
         base_url=settings.deepseek_base_url,
         web_tools=False,
+        usage_recorder=_record_usage if agent_store is not None else None,
+        budget_checker=_check_budget if agent_store is not None else None,
     )
     compact_items = [
         {
@@ -105,10 +135,14 @@ class StatementSyncRunner:
         settings: Settings,
         ledger_provider: Callable[[], Ledger | None],
         fetcher_factory: Callable[[], ImapMailFetcher] | None = None,
+        agent_store: Any | None = None,
+        epoch_bus: Any | None = None,
     ):
         self.settings = settings
         self._ledger_provider = ledger_provider
         self._fetcher_factory = fetcher_factory
+        self.agent_store = agent_store
+        self.epoch_bus = epoch_bus
         self._run_lock = threading.Lock()
 
     @property
@@ -375,7 +409,12 @@ class StatementSyncRunner:
                             },
                         )
                     )
-            ai_suggestions = _suggest_categories_via_deepseek(self.settings, unmatched, cat_names)
+            ai_suggestions = _suggest_categories_via_deepseek(
+                self.settings,
+                unmatched,
+                cat_names,
+                agent_store=self.agent_store,
+            )
 
         saved_path = existing_eml_path or str(
             self._store_raw_eml(
@@ -399,6 +438,10 @@ class StatementSyncRunner:
             existing_statement_id=existing_statement_id,
             ai_suggestions=ai_suggestions,
         )
+        if self.epoch_bus is not None and (
+            res.get("status") == "imported" or int(res.get("rows_inserted") or 0) > 0
+        ):
+            self.epoch_bus.bump("ledger")
         bank_label = PLATFORM_LABELS.get(stmt.bank_code, stmt.bank_code)
         msg = (
             f"已入账 {bank_label} {stmt.bill_period} 账单（{res['rows_inserted']} 笔，"
@@ -509,6 +552,8 @@ class StatementSyncRunner:
                     status=run_status,
                     summary=summary,
                 )
+                if self.epoch_bus is not None and (statements_new > 0 or tx_inserted > 0):
+                    self.epoch_bus.bump("ledger")
             return {
                 "status": run_status,
                 "dry_run": dry_run,

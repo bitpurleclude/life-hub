@@ -102,9 +102,15 @@ def cmd_backup(keep: int) -> int:
     from lifehub.backup import backup_real_databases
 
     s = load_settings(demo_override=False)
-    saved = backup_real_databases(s.state_db, s.ledger_db, s.effective_agent_db, keep=keep)
+    saved = backup_real_databases(
+        s.state_db,
+        s.ledger_db,
+        s.effective_agent_db,
+        vault_dir=s.effective_vault_dir,
+        keep=keep,
+    )
     if not saved:
-        print("未找到可备份的 SQLite 数据库文件（state.db / ledger.db / agent.db）。")
+        print("未找到可备份的 SQLite 数据库或文档库文件（state.db / ledger.db / agent.db / vault）。")
         return 0
     for p in saved:
         print(f"已备份：{p}")

@@ -26,6 +26,7 @@ from lifehub.core.classify import (
     make_content_key,
     parse_content_key,
 )
+from lifehub.infra.db import open_sqlite
 from lifehub.ledger import LEDGER_SCHEMA_VERSION, SCHEMA
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -151,9 +152,7 @@ def _read_existing_state(db_path: Path) -> dict:
     if not db_path.is_file():
         return state
 
-    old = sqlite3.connect(db_path)
-    old.row_factory = sqlite3.Row
-    old.execute("PRAGMA busy_timeout = 5000")
+    old = open_sqlite(db_path, check_same_thread=False)
     try:
         tables = {r[0] for r in old.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
 
@@ -329,11 +328,15 @@ def import_from_archive(db_path: Path, xlsx_path: Path, review_zip_path: Path | 
     preserved_links = prev_state["preserved_links"]
 
     tmp_path = db_path.with_suffix(db_path.suffix + ".tmp")
-    if tmp_path.exists():
-        tmp_path.unlink()
+    for suffix in ("", "-wal", "-shm"):
+        p = Path(f"{tmp_path}{suffix}")
+        if p.exists():
+            try:
+                p.unlink()
+            except OSError:
+                pass
 
-    conn = sqlite3.connect(tmp_path)
-    conn.row_factory = sqlite3.Row
+    conn = open_sqlite(tmp_path, check_same_thread=False)
     try:
         conn.executescript(SCHEMA)
 
@@ -890,6 +893,9 @@ def import_from_archive(db_path: Path, xlsx_path: Path, review_zip_path: Path | 
 
         conn.execute(f"PRAGMA user_version = {LEDGER_SCHEMA_VERSION}")
         conn.commit()
+        # 刷盘并切回 DELETE 模式，确保临时库自包含且不残留孤儿 -wal/-shm sidecar
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        conn.execute("PRAGMA journal_mode = DELETE")
         conn.close()
         os.replace(tmp_path, db_path)
         for suffix in ("-wal", "-shm"):
@@ -904,11 +910,13 @@ def import_from_archive(db_path: Path, xlsx_path: Path, review_zip_path: Path | 
             conn.close()
         except Exception:
             pass
-        if tmp_path.exists():
-            try:
-                tmp_path.unlink()
-            except Exception:
-                pass
+        for suffix in ("", "-wal", "-shm"):
+            p = Path(f"{tmp_path}{suffix}")
+            if p.exists():
+                try:
+                    p.unlink()
+                except Exception:
+                    pass
         raise
 
     return {

@@ -9,15 +9,16 @@ from fastapi import APIRouter, Depends
 from lifehub.api import deps
 from lifehub.api.common import not_found, q
 from lifehub.api.present import task_out
-from lifehub.api.routes.house import build_house_baseline
 from lifehub.api.schemas import (
     CashflowOut, CashflowPointOut, DecisionOut, DeadlineOut, FreshnessOut, LogEntryOut, MatterCardOut, MatterContentOut,
     MetricOut, NoteOut, OverviewOut, TaskListOut, TaskOut, TaskPatch, TaskQuery,
 )
 from lifehub.checks import freshness, run_checks
-from lifehub.core.finance import car_finance, mom_ratio, resolve_cash_savings, round_fen
+from lifehub.core.finance import mom_ratio, resolve_cash_savings, round_fen
 from lifehub.core.house import house_calc, resolve_house_inputs, scenario_inputs
 from lifehub.ledger import Ledger
+from lifehub.services.car_service import pick_main_car_finance
+from lifehub.services.house_service import build_house_baseline
 from lifehub.sources import World
 
 router = APIRouter(tags=["overview", "tasks"])
@@ -145,17 +146,8 @@ def overview(
                        month_net_yuan=None, expense_mom_ratio=None, avg_monthly_savings_yuan=None, recent_months=[])
     if w.profile:
         p = w.profile
-        committed = None
-        if w.car_rules and w.auto_policy:
-            main = next((c for c in w.cars if c.status == "main"), None)
-            if main:
-                dp = w.car_rules.display.default_down_payment
-                fin = car_finance(price_yuan=main.price_yuan, policy=w.auto_policy,
-                                  income_monthly_yuan=p.income.monthly_net_yuan.value,
-                                  upkeep_monthly_yuan=main.upkeep_monthly_yuan, down_payment=dp,
-                                  plan=w.car_rules.purchase_ladder.scenario["plan"], interest_free=main.interest_free,
-                                  months=w.car_rules.display.months)
-                committed = round(fin.monthly_total_yuan, 2)
+        picked = pick_main_car_finance(w, today)
+        committed = round(picked[1].finance.monthly_total_yuan, 2) if picked is not None else None
         free = p.living.cash_save_monthly_yuan.value
         ledger_balance = led.latest_bank_balance() if led is not None else None
         cash_savings = resolve_cash_savings(

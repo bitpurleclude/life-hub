@@ -9,6 +9,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
 from lifehub.agent.db import AgentStore
 from lifehub.agent.runtime import AgentRuntime
@@ -60,6 +61,7 @@ from lifehub.cache.store import CacheStore
 from lifehub.edge import EdgeManager
 from lifehub.evolution import EvalGateError, EvolutionEngine
 from lifehub.proactive import ProactiveEngine, ProactiveScheduler, build_weekly_digest, detect_ledger_anomalies
+from lifehub.services.proposal_service import decide_tier2_proposal
 from lifehub.settings import Settings
 from lifehub.state import StateStore
 from lifehub.tools.registry import ToolContext
@@ -109,13 +111,11 @@ def agent_status(
     s: Settings = Depends(deps.settings),
     runtime: AgentRuntime = Depends(deps.agent_runtime),
     agent_store: AgentStore = Depends(deps.agent_store),
-    vault_mgr: VaultManager = Depends(deps.vault_manager),
-    evo: EvolutionEngine = Depends(deps.evolution_engine),
     today: date = Depends(deps.today),
 ):
     budget = agent_store.budget_summary(today_iso=today.isoformat())
-    pending = len(agent_store.list_proposals(status="pending", limit=200))
-    unread_alerts = len(agent_store.list_proactive_alerts(status="unread", limit=200))
+    pending = agent_store.count_proposals(status="pending")
+    unread_alerts = agent_store.count_proactive_alerts(status="unread")
     return AgentStatusOut(
         configured=runtime.router.is_configured,
         chat_model=s.agent_model_chat,
@@ -131,8 +131,8 @@ def agent_status(
         pending_proposal_count=pending,
         feishu_enabled=s.feishu_configured,
         unread_alert_count=unread_alerts,
-        vault_doc_count=len(vault_mgr.list_documents(limit=200)),
-        active_skill_count=len(evo.list_skills(status="active")),
+        vault_doc_count=agent_store.count_vault_documents(),
+        active_skill_count=agent_store.count_active_skills(),
     )
 
 
@@ -259,31 +259,27 @@ def decide_proposal(
     agent_store: AgentStore = Depends(deps.agent_store),
     epoch_bus: EpochBus = Depends(deps.epoch_bus),
 ):
-    prop = agent_store.get_proposal(proposal_id)
-    if prop is None:
+    result = decide_tier2_proposal(
+        agent_store,
+        epoch_bus,
+        proposal_id,
+        decision=body.decision,
+        note=body.note,
+    )
+    if result.status == "not_found":
         raise not_found(f"提案 {proposal_id}")
-    if prop["status"] != "pending":
-        raise ApiError(409, "proposal_already_decided", f"提案当前状态为 {prop['status']}，不可重复审批")
-
-    if body.decision == "approved":
-        base_epoch = prop.get("base_epoch") or {}
-        _, cur_epoch = epoch_bus.digest(("data_git", "ledger", "car", "house"))
-        if base_epoch.get("data_git") and cur_epoch.get("data_git") != base_epoch.get("data_git"):
-            stale_rec = agent_store.decide_proposal(
-                proposal_id,
-                decision="stale",
-                note="数据仓版本已变更，该提案基于旧版事实，已自动标为过期",
-            )
-            raise ApiError(
-                409,
-                "proposal_stale",
-                "数据仓在提案创建后已发生变更，为防止基于旧事实误改，已将该提案标为 stale，请重新生成",
-                {"proposal": _proposal_out(stale_rec).model_dump(by_alias=True)} if stale_rec else None,
-            )
-
-    updated = agent_store.decide_proposal(proposal_id, decision=body.decision, note=body.note)
-    assert updated is not None
-    return _proposal_out(updated)
+    if result.status == "already_decided":
+        assert result.proposal is not None
+        raise ApiError(409, "proposal_already_decided", f"提案当前状态为 {result.proposal['status']}，不可重复审批")
+    if result.status == "stale":
+        raise ApiError(
+            409,
+            "proposal_stale",
+            "数据仓在提案创建后已发生变更，为防止基于旧事实误改，已将该提案标为 stale，请重新生成",
+            {"proposal": _proposal_out(result.proposal).model_dump(by_alias=True)} if result.proposal else None,
+        )
+    assert result.proposal is not None
+    return _proposal_out(result.proposal)
 
 
 @router.get("/observability", response_model=AgentObservabilityOut, summary="观测面板：L1/L2/L3 缓存命中率、Epoch 版本、费用预算与最近审计")
@@ -456,7 +452,7 @@ def get_proactive_overview(
 ):
     cfg = agent_store.get_proactive_config()
     alerts = [_present_alert(a) for a in agent_store.list_proactive_alerts(status=status, limit=50)]
-    unread_count = len(agent_store.list_proactive_alerts(status="unread", limit=200))
+    unread_count = agent_store.count_proactive_alerts(status="unread")
     runs = [_present_run(r) for r in agent_store.list_proactive_runs(limit=15)]
     live_ledger = detect_ledger_anomalies(
         led,
@@ -519,10 +515,12 @@ def patch_proactive_alert(
     alert_id: str,
     body: ProactiveAlertPatchIn,
     agent_store: AgentStore = Depends(deps.agent_store),
+    epoch_bus: EpochBus = Depends(deps.epoch_bus),
 ):
     updated = agent_store.patch_proactive_alert(alert_id, status=body.status)
     if updated is None:
         raise not_found(f"告警 {alert_id}")
+    epoch_bus.bump("proactive")
     return _present_alert(updated)
 
 
@@ -572,7 +570,8 @@ async def upload_vault_document(
         raise ApiError(413, "file_too_large", "单个文档不能超过 20MB")
     tag_list = [x.strip() for x in tags.split(",") if x.strip()]
     try:
-        doc = vault_mgr.ingest_bytes(
+        doc = await run_in_threadpool(
+            vault_mgr.ingest_bytes,
             domain=domain.strip(),
             filename=file.filename or "document.txt",
             data=data,
@@ -743,10 +742,12 @@ def decide_evolution_proposal(
     try:
         updated = evo.decide_proposal(proposal_id, decision=body.decision, note=body.note)
     except KeyError as exc:
-        raise not_found(str(exc)) from exc
+        raise not_found(f"进化提案 {proposal_id}") from exc
     except EvalGateError as exc:
         raise ApiError(422, "eval_gate_failed", str(exc)) from exc
     except ValueError as exc:
+        if "不存在" in str(exc):
+            raise not_found(f"进化提案 {proposal_id}") from exc
         raise ApiError(409, "invalid_state", str(exc)) from exc
     return _present_evo_proposal(updated)
 
@@ -771,6 +772,6 @@ def probe_edge_node(
 ):
     try:
         res = edge.probe_node(node_id)
-    except KeyError as exc:
-        raise not_found(str(exc)) from exc
+    except (KeyError, ValueError) as exc:
+        raise not_found(f"边缘节点 {node_id}") from exc
     return _present_edge_node(res)

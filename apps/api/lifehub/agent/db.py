@@ -2,14 +2,13 @@
 """Agent 持久化状态库（agent.db，SQLite WAL，纳入每日备份）：会话、消息、提案、审计与预算台账。"""
 from __future__ import annotations
 
-import json
-import threading
+import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from lifehub.infra.db import open_sqlite
+from lifehub.infra.db import BaseSQLiteStore, json_dumps, json_loads
 
 AGENT_SCHEMA_VERSION = 2
 
@@ -155,27 +154,78 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-class AgentStore:
+class AgentStore(BaseSQLiteStore):
     """管理 agent.db 的全部持久化读写，消息严格 Append-Only 以保障 L1 前缀稳定。"""
 
     def __init__(self, path: Path | None) -> None:
-        self.path = Path(path) if path is not None else None
-        self._lock = threading.RLock()
-        self.conn = open_sqlite(self.path, check_same_thread=False)
-        with self._lock:
-            self.conn.execute("PRAGMA foreign_keys = ON")
-            cur_ver = int(self.conn.execute("PRAGMA user_version").fetchone()[0])
-            self.conn.executescript(AGENT_SCHEMA)
-            if cur_ver != AGENT_SCHEMA_VERSION:
-                self.conn.execute(f"PRAGMA user_version = {AGENT_SCHEMA_VERSION}")
-                self.conn.commit()
+        super().__init__(path, check_same_thread=False)
+        self._extension_schemas: dict[str, str] = {}
+        self.run_migrations(AGENT_SCHEMA_VERSION, base_schema=AGENT_SCHEMA)
 
-    def close(self) -> None:
+    def ensure_extension_schema(self, name: str, sql: str) -> None:
+        """注册并幂等初始化挂载在 agent.db 上的扩展子系统表结构（Vault / Evolution / Edge）。"""
         with self._lock:
+            self._extension_schemas[name] = sql
+            self.conn.executescript(sql)
+            self.conn.commit()
+
+    def register_schema(self, sql: str, *, name: str | None = None) -> None:
+        """ensure_extension_schema 的便捷别名。"""
+        key = name or f"ext_{len(self._extension_schemas) + 1}"
+        self.ensure_extension_schema(key, sql)
+
+    # ---------------------------------------------------------------- Fast SQL Counts (for agent_status)
+    def count_proposals(self, *, status: str | None = None) -> int:
+        with self.read() as conn:
+            if status and status != "all":
+                row = conn.execute(
+                    "SELECT COUNT(*) AS n FROM agent_action_proposals WHERE status = ?",
+                    (status,),
+                ).fetchone()
+            else:
+                row = conn.execute("SELECT COUNT(*) AS n FROM agent_action_proposals").fetchone()
+        return int(row["n"]) if row else 0
+
+    def count_proactive_alerts(self, *, status: str | None = None) -> int:
+        with self.read() as conn:
+            if status and status != "all":
+                if status == "active":
+                    row = conn.execute(
+                        "SELECT COUNT(*) AS n FROM proactive_alerts WHERE status IN ('unread', 'read')"
+                    ).fetchone()
+                else:
+                    row = conn.execute(
+                        "SELECT COUNT(*) AS n FROM proactive_alerts WHERE status = ?",
+                        (status,),
+                    ).fetchone()
+            else:
+                row = conn.execute("SELECT COUNT(*) AS n FROM proactive_alerts").fetchone()
+        return int(row["n"]) if row else 0
+
+    def count_vault_documents(self, *, domain: str | None = None) -> int:
+        norm_domain = domain.strip().lower() if domain and domain.strip().lower() != "all" else None
+        with self.read() as conn:
             try:
-                self.conn.close()
-            except Exception:
-                pass
+                if norm_domain:
+                    row = conn.execute(
+                        "SELECT COUNT(*) AS n FROM vault_documents WHERE domain = ?",
+                        (norm_domain,),
+                    ).fetchone()
+                else:
+                    row = conn.execute("SELECT COUNT(*) AS n FROM vault_documents").fetchone()
+                return int(row["n"]) if row else 0
+            except sqlite3.OperationalError:
+                return 0
+
+    def count_active_skills(self) -> int:
+        with self.read() as conn:
+            try:
+                row = conn.execute(
+                    "SELECT COUNT(*) AS n FROM evolution_skills WHERE status = 'active'"
+                ).fetchone()
+                return int(row["n"]) if row else 0
+            except sqlite3.OperationalError:
+                return 0
 
     # ---------------------------------------------------------------- Sessions & Messages
     def create_session(
@@ -188,25 +238,24 @@ class AgentStore:
     ) -> dict[str, Any]:
         sid = f"sess_{uuid.uuid4().hex[:16]}"
         now = _now_iso()
-        with self._lock:
-            self.conn.execute(
+        with self.transaction() as conn:
+            conn.execute(
                 "INSERT INTO agent_sessions("
                 "id, channel, title, active_model, page_context_key, created_at, updated_at"
                 ") VALUES(?,?,?,?,?,?,?)",
                 (sid, channel, title.strip() or "新对话", active_model, page_context_key, now, now),
             )
-            self.conn.commit()
-            row = self.conn.execute("SELECT * FROM agent_sessions WHERE id = ?", (sid,)).fetchone()
+            row = conn.execute("SELECT * FROM agent_sessions WHERE id = ?", (sid,)).fetchone()
         return dict(row)
 
     def get_session(self, session_id: str) -> dict[str, Any] | None:
-        with self._lock:
-            row = self.conn.execute("SELECT * FROM agent_sessions WHERE id = ?", (session_id,)).fetchone()
+        with self.read() as conn:
+            row = conn.execute("SELECT * FROM agent_sessions WHERE id = ?", (session_id,)).fetchone()
         return dict(row) if row is not None else None
 
     def list_sessions(self, *, limit: int = 30) -> list[dict[str, Any]]:
-        with self._lock:
-            rows = self.conn.execute(
+        with self.read() as conn:
+            rows = conn.execute(
                 "SELECT * FROM agent_sessions ORDER BY updated_at DESC LIMIT ?",
                 (max(1, min(100, int(limit))),),
             ).fetchall()
@@ -221,11 +270,11 @@ class AgentStore:
         page_context_key: str | None = None,
     ) -> dict[str, Any] | None:
         now = _now_iso()
-        with self._lock:
-            prev = self.conn.execute("SELECT * FROM agent_sessions WHERE id = ?", (session_id,)).fetchone()
+        with self.transaction() as conn:
+            prev = conn.execute("SELECT * FROM agent_sessions WHERE id = ?", (session_id,)).fetchone()
             if prev is None:
                 return None
-            self.conn.execute(
+            conn.execute(
                 "UPDATE agent_sessions SET title = ?, active_model = ?, page_context_key = ?, updated_at = ? WHERE id = ?",
                 (
                     title.strip() if title else prev["title"],
@@ -235,18 +284,16 @@ class AgentStore:
                     session_id,
                 ),
             )
-            self.conn.commit()
-            row = self.conn.execute("SELECT * FROM agent_sessions WHERE id = ?", (session_id,)).fetchone()
+            row = conn.execute("SELECT * FROM agent_sessions WHERE id = ?", (session_id,)).fetchone()
         return dict(row) if row else None
 
     def update_session_checkpoint(self, session_id: str, *, summary: str, up_to_seq: int) -> None:
         now = _now_iso()
-        with self._lock:
-            self.conn.execute(
+        with self.transaction() as conn:
+            conn.execute(
                 "UPDATE agent_sessions SET checkpoint_summary = ?, checkpoint_up_to_seq = ?, updated_at = ? WHERE id = ?",
                 (summary, int(up_to_seq), now, session_id),
             )
-            self.conn.commit()
 
     def add_session_usage(
         self,
@@ -258,8 +305,8 @@ class AgentStore:
         est_cost_cny: float,
     ) -> None:
         now = _now_iso()
-        with self._lock:
-            self.conn.execute(
+        with self.transaction() as conn:
+            conn.execute(
                 "UPDATE agent_sessions SET "
                 "total_input_tokens = total_input_tokens + ?, "
                 "total_cached_tokens = total_cached_tokens + ?, "
@@ -268,7 +315,6 @@ class AgentStore:
                 "updated_at = ? WHERE id = ?",
                 (int(input_tokens), int(cached_tokens), int(output_tokens), float(est_cost_cny), now, session_id),
             )
-            self.conn.commit()
 
     def append_message(
         self,
@@ -284,13 +330,13 @@ class AgentStore:
     ) -> dict[str, Any]:
         mid = f"msg_{uuid.uuid4().hex[:16]}"
         now = _now_iso()
-        with self._lock:
-            mx = self.conn.execute(
+        with self.transaction() as conn:
+            mx = conn.execute(
                 "SELECT COALESCE(MAX(seq), 0) AS mx FROM agent_messages WHERE session_id = ?",
                 (session_id,),
             ).fetchone()
             seq = int(mx["mx"]) + 1 if mx else 1
-            self.conn.execute(
+            conn.execute(
                 "INSERT INTO agent_messages("
                 "id, session_id, seq, role, content, tool_calls_json, tool_call_id, tool_name, "
                 "token_usage_json, trace_json, created_at"
@@ -301,22 +347,21 @@ class AgentStore:
                     seq,
                     role,
                     content,
-                    json.dumps(tool_calls or [], ensure_ascii=False),
+                    json_dumps(tool_calls or []),
                     tool_call_id,
                     tool_name,
-                    json.dumps(token_usage or {}, ensure_ascii=False),
-                    json.dumps(trace or {}, ensure_ascii=False),
+                    json_dumps(token_usage or {}),
+                    json_dumps(trace or {}),
                     now,
                 ),
             )
-            self.conn.execute("UPDATE agent_sessions SET updated_at = ? WHERE id = ?", (now, session_id))
-            self.conn.commit()
-            row = self.conn.execute("SELECT * FROM agent_messages WHERE id = ?", (mid,)).fetchone()
+            conn.execute("UPDATE agent_sessions SET updated_at = ? WHERE id = ?", (now, session_id))
+            row = conn.execute("SELECT * FROM agent_messages WHERE id = ?", (mid,)).fetchone()
         return self._decode_message(row)
 
     def list_messages(self, session_id: str, *, after_seq: int = 0) -> list[dict[str, Any]]:
-        with self._lock:
-            rows = self.conn.execute(
+        with self.read() as conn:
+            rows = conn.execute(
                 "SELECT * FROM agent_messages WHERE session_id = ? AND seq > ? ORDER BY seq ASC",
                 (session_id, int(after_seq)),
             ).fetchall()
@@ -330,11 +375,11 @@ class AgentStore:
             "seq": int(row["seq"]),
             "role": row["role"],
             "content": row["content"],
-            "tool_calls": json.loads(row["tool_calls_json"] or "[]"),
+            "tool_calls": json_loads(row["tool_calls_json"], []),
             "tool_call_id": row["tool_call_id"],
             "tool_name": row["tool_name"],
-            "token_usage": json.loads(row["token_usage_json"] or "{}"),
-            "trace": json.loads(row["trace_json"] or "{}"),
+            "token_usage": json_loads(row["token_usage_json"], {}),
+            "trace": json_loads(row["trace_json"], {}),
             "created_at": row["created_at"],
         }
 
@@ -353,8 +398,8 @@ class AgentStore:
     ) -> dict[str, Any]:
         pid = f"prop_{uuid.uuid4().hex[:16]}"
         now = _now_iso()
-        with self._lock:
-            self.conn.execute(
+        with self.transaction() as conn:
+            conn.execute(
                 "INSERT INTO agent_action_proposals("
                 "id, session_id, domain, target_path, action_type, title, rationale, diff_json, base_epoch_json, status, created_at"
                 ") VALUES(?,?,?,?,?,?,?,?,?,'pending',?)",
@@ -366,29 +411,28 @@ class AgentStore:
                     action_type,
                     title,
                     rationale,
-                    json.dumps(diff, ensure_ascii=False),
-                    json.dumps(base_epoch, ensure_ascii=False),
+                    json_dumps(diff),
+                    json_dumps(base_epoch),
                     now,
                 ),
             )
-            self.conn.commit()
-            row = self.conn.execute("SELECT * FROM agent_action_proposals WHERE id = ?", (pid,)).fetchone()
+            row = conn.execute("SELECT * FROM agent_action_proposals WHERE id = ?", (pid,)).fetchone()
         return self._decode_proposal(row)
 
     def get_proposal(self, proposal_id: str) -> dict[str, Any] | None:
-        with self._lock:
-            row = self.conn.execute("SELECT * FROM agent_action_proposals WHERE id = ?", (proposal_id,)).fetchone()
+        with self.read() as conn:
+            row = conn.execute("SELECT * FROM agent_action_proposals WHERE id = ?", (proposal_id,)).fetchone()
         return self._decode_proposal(row) if row is not None else None
 
     def list_proposals(self, *, status: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
-        with self._lock:
+        with self.read() as conn:
             if status and status != "all":
-                rows = self.conn.execute(
+                rows = conn.execute(
                     "SELECT * FROM agent_action_proposals WHERE status = ? ORDER BY created_at DESC LIMIT ?",
                     (status, max(1, min(200, int(limit)))),
                 ).fetchall()
             else:
-                rows = self.conn.execute(
+                rows = conn.execute(
                     "SELECT * FROM agent_action_proposals ORDER BY created_at DESC LIMIT ?",
                     (max(1, min(200, int(limit))),),
                 ).fetchall()
@@ -398,16 +442,15 @@ class AgentStore:
         if decision not in {"approved", "rejected", "stale"}:
             raise ValueError(f"非法审批状态：{decision}")
         now = _now_iso()
-        with self._lock:
-            prev = self.conn.execute("SELECT * FROM agent_action_proposals WHERE id = ?", (proposal_id,)).fetchone()
+        with self.transaction() as conn:
+            prev = conn.execute("SELECT * FROM agent_action_proposals WHERE id = ?", (proposal_id,)).fetchone()
             if prev is None:
                 return None
-            self.conn.execute(
+            conn.execute(
                 "UPDATE agent_action_proposals SET status = ?, decision_note = ?, decided_at = ? WHERE id = ?",
                 (decision, note.strip(), now, proposal_id),
             )
-            self.conn.commit()
-            row = self.conn.execute("SELECT * FROM agent_action_proposals WHERE id = ?", (proposal_id,)).fetchone()
+            row = conn.execute("SELECT * FROM agent_action_proposals WHERE id = ?", (proposal_id,)).fetchone()
         return self._decode_proposal(row) if row else None
 
     @staticmethod
@@ -420,8 +463,8 @@ class AgentStore:
             "action_type": row["action_type"],
             "title": row["title"],
             "rationale": row["rationale"],
-            "diff": json.loads(row["diff_json"] or "{}"),
-            "base_epoch": json.loads(row["base_epoch_json"] or "{}"),
+            "diff": json_loads(row["diff_json"], {}),
+            "base_epoch": json_loads(row["base_epoch_json"], {}),
             "status": row["status"],
             "decision_note": row["decision_note"],
             "created_at": row["created_at"],
@@ -448,8 +491,8 @@ class AgentStore:
         error: str = "",
     ) -> None:
         now = _now_iso()
-        with self._lock:
-            self.conn.execute(
+        with self.transaction() as conn:
+            conn.execute(
                 "INSERT INTO agent_audit_log("
                 "session_id, channel, tool_name, tier, privacy_level, args_redacted_json, "
                 "cache_outcome, spilled, dlp_redactions, epoch_digest, latency_ms, status, error, created_at"
@@ -460,7 +503,7 @@ class AgentStore:
                     tool_name,
                     tier,
                     privacy_level,
-                    json.dumps(args_redacted, ensure_ascii=False),
+                    json_dumps(args_redacted),
                     cache_outcome,
                     1 if spilled else 0,
                     int(dlp_redactions),
@@ -471,11 +514,10 @@ class AgentStore:
                     now,
                 ),
             )
-            self.conn.commit()
 
     def list_recent_audit(self, *, limit: int = 30) -> list[dict[str, Any]]:
-        with self._lock:
-            rows = self.conn.execute(
+        with self.read() as conn:
+            rows = conn.execute(
                 "SELECT * FROM agent_audit_log ORDER BY id DESC LIMIT ?",
                 (max(1, min(200, int(limit))),),
             ).fetchall()
@@ -483,7 +525,7 @@ class AgentStore:
         for r in rows:
             d = dict(r)
             d["spilled"] = bool(d["spilled"])
-            d["args_redacted"] = json.loads(d.pop("args_redacted_json") or "{}")
+            d["args_redacted"] = json_loads(d.pop("args_redacted_json"), {})
             out.append(d)
         return out
 
@@ -499,8 +541,8 @@ class AgentStore:
         usage_date: str | None = None,
     ) -> None:
         day = usage_date or datetime.now(timezone.utc).date().isoformat()
-        with self._lock:
-            self.conn.execute(
+        with self.transaction() as conn:
+            conn.execute(
                 "INSERT INTO agent_budget_usage("
                 "usage_date, model_id, task_type, request_count, input_tokens, cached_input_tokens, output_tokens, est_cost_cny"
                 ") VALUES(?,?,?,1,?,?,?,?) "
@@ -520,28 +562,27 @@ class AgentStore:
                     float(est_cost_cny),
                 ),
             )
-            self.conn.commit()
 
     def budget_summary(self, *, today_iso: str | None = None) -> dict[str, Any]:
         today = today_iso or datetime.now(timezone.utc).date().isoformat()
         month_prefix = f"{today[:7]}-%"
         since_7d = (datetime.fromisoformat(f"{today}T00:00:00").date() - timedelta(days=6)).isoformat()
-        with self._lock:
-            day_row = self.conn.execute(
+        with self.read() as conn:
+            day_row = conn.execute(
                 "SELECT COALESCE(SUM(request_count),0) AS reqs, COALESCE(SUM(input_tokens),0) AS inp, "
                 "COALESCE(SUM(cached_input_tokens),0) AS cached, COALESCE(SUM(output_tokens),0) AS outp, "
                 "COALESCE(SUM(est_cost_cny),0.0) AS cost "
                 "FROM agent_budget_usage WHERE usage_date = ?",
                 (today,),
             ).fetchone()
-            mon_row = self.conn.execute(
+            mon_row = conn.execute(
                 "SELECT COALESCE(SUM(request_count),0) AS reqs, COALESCE(SUM(input_tokens),0) AS inp, "
                 "COALESCE(SUM(cached_input_tokens),0) AS cached, COALESCE(SUM(output_tokens),0) AS outp, "
                 "COALESCE(SUM(est_cost_cny),0.0) AS cost "
                 "FROM agent_budget_usage WHERE usage_date LIKE ?",
                 (month_prefix,),
             ).fetchone()
-            daily_rows = self.conn.execute(
+            daily_rows = conn.execute(
                 "SELECT usage_date, model_id, task_type, request_count, input_tokens, cached_input_tokens, output_tokens, est_cost_cny "
                 "FROM agent_budget_usage WHERE usage_date >= ? ORDER BY usage_date DESC, model_id ASC",
                 (since_7d,),
@@ -568,8 +609,8 @@ class AgentStore:
 
     # ---------------------------------------------------------------- Phase 2: 主动巡检与 IM 映射
     def get_proactive_config(self) -> dict[str, Any]:
-        with self._lock:
-            row = self.conn.execute("SELECT * FROM proactive_config WHERE id = 1").fetchone()
+        with self.read() as conn:
+            row = conn.execute("SELECT * FROM proactive_config WHERE id = 1").fetchone()
             if row is not None:
                 d = dict(row)
                 d["enabled"] = bool(d["enabled"])
@@ -604,8 +645,8 @@ class AgentStore:
         updated_at: str | None = None,
     ) -> dict[str, Any]:
         now = updated_at or _now_iso()
-        with self._lock:
-            self.conn.execute(
+        with self.transaction() as conn:
+            conn.execute(
                 "INSERT INTO proactive_config("
                 "id, enabled, daily_scan_time, weekly_digest_enabled, weekly_digest_day, "
                 "weekly_digest_time, anomaly_multiplier, anomaly_min_yuan, deadline_horizon_days, webhook_url, updated_at"
@@ -629,7 +670,6 @@ class AgentStore:
                     now,
                 ),
             )
-            self.conn.commit()
         return self.get_proactive_config()
 
     def record_proactive_run(
@@ -647,8 +687,8 @@ class AgentStore:
         started_at: str,
         finished_at: str,
     ) -> dict[str, Any]:
-        with self._lock:
-            self.conn.execute(
+        with self.transaction() as conn:
+            conn.execute(
                 "INSERT OR REPLACE INTO proactive_runs("
                 "id, mode, trigger, status, alerts_found, alerts_inserted, notified, summary, payload_json, started_at, finished_at"
                 ") VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -661,24 +701,23 @@ class AgentStore:
                     int(alerts_inserted),
                     1 if notified else 0,
                     summary,
-                    json.dumps(payload, ensure_ascii=False),
+                    json_dumps(payload),
                     started_at,
                     finished_at,
                 ),
             )
-            self.conn.commit()
-            row = self.conn.execute("SELECT * FROM proactive_runs WHERE id = ?", (run_id,)).fetchone()
+            row = conn.execute("SELECT * FROM proactive_runs WHERE id = ?", (run_id,)).fetchone()
         return self._decode_proactive_run(row)
 
     def list_proactive_runs(self, *, mode: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
-        with self._lock:
+        with self.read() as conn:
             if mode:
-                rows = self.conn.execute(
+                rows = conn.execute(
                     "SELECT * FROM proactive_runs WHERE mode = ? ORDER BY started_at DESC LIMIT ?",
                     (mode, max(1, min(100, int(limit)))),
                 ).fetchall()
             else:
-                rows = self.conn.execute(
+                rows = conn.execute(
                     "SELECT * FROM proactive_runs ORDER BY started_at DESC LIMIT ?",
                     (max(1, min(100, int(limit))),),
                 ).fetchall()
@@ -695,7 +734,7 @@ class AgentStore:
             "alerts_inserted": int(row["alerts_inserted"]),
             "notified": bool(row["notified"]),
             "summary": str(row["summary"] or ""),
-            "payload": json.loads(row["payload_json"] or "{}"),
+            "payload": json_loads(row["payload_json"], {}),
             "started_at": str(row["started_at"]),
             "finished_at": row["finished_at"],
         }
@@ -710,14 +749,14 @@ class AgentStore:
         """按 fingerprint 去重入库；返回 (新插入数量, 新插入的告警列表)。"""
         ts = now_iso or _now_iso()
         inserted_items: list[dict[str, Any]] = []
-        with self._lock:
+        with self.transaction() as conn:
             for item in alerts:
                 fp = str(item["fingerprint"])
-                exists = self.conn.execute("SELECT 1 FROM proactive_alerts WHERE fingerprint = ?", (fp,)).fetchone()
+                exists = conn.execute("SELECT 1 FROM proactive_alerts WHERE fingerprint = ?", (fp,)).fetchone()
                 if exists is not None:
                     continue
                 aid = f"alt_{uuid.uuid4().hex[:14]}"
-                self.conn.execute(
+                conn.execute(
                     "INSERT INTO proactive_alerts("
                     "id, fingerprint, run_id, kind, severity, domain, title, summary, detail_json, status, created_at, updated_at"
                     ") VALUES(?,?,?,?,?,?,?,?,?,'unread',?,?)",
@@ -730,33 +769,32 @@ class AgentStore:
                         str(item.get("domain") or "general"),
                         str(item["title"]),
                         str(item["summary"]),
-                        json.dumps(item.get("detail") or {}, ensure_ascii=False),
+                        json_dumps(item.get("detail") or {}),
                         ts,
                         ts,
                     ),
                 )
-                row = self.conn.execute("SELECT * FROM proactive_alerts WHERE id = ?", (aid,)).fetchone()
+                row = conn.execute("SELECT * FROM proactive_alerts WHERE id = ?", (aid,)).fetchone()
                 inserted_items.append(self._decode_alert(row))
-            self.conn.commit()
         return len(inserted_items), inserted_items
 
     def list_proactive_alerts(self, *, status: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
-        with self._lock:
+        with self.read() as conn:
             if status and status != "all":
                 if status == "active":
-                    rows = self.conn.execute(
+                    rows = conn.execute(
                         "SELECT * FROM proactive_alerts WHERE status IN ('unread', 'read') "
                         "ORDER BY CASE severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, created_at DESC LIMIT ?",
                         (max(1, min(200, int(limit))),),
                     ).fetchall()
                 else:
-                    rows = self.conn.execute(
+                    rows = conn.execute(
                         "SELECT * FROM proactive_alerts WHERE status = ? "
                         "ORDER BY CASE severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, created_at DESC LIMIT ?",
                         (status, max(1, min(200, int(limit)))),
                     ).fetchall()
             else:
-                rows = self.conn.execute(
+                rows = conn.execute(
                     "SELECT * FROM proactive_alerts ORDER BY created_at DESC LIMIT ?",
                     (max(1, min(200, int(limit))),),
                 ).fetchall()
@@ -766,16 +804,15 @@ class AgentStore:
         if status not in {"unread", "read", "resolved", "dismissed"}:
             raise ValueError(f"非法告警状态：{status}")
         now = _now_iso()
-        with self._lock:
-            prev = self.conn.execute("SELECT 1 FROM proactive_alerts WHERE id = ?", (alert_id,)).fetchone()
+        with self.transaction() as conn:
+            prev = conn.execute("SELECT 1 FROM proactive_alerts WHERE id = ?", (alert_id,)).fetchone()
             if prev is None:
                 return None
-            self.conn.execute(
+            conn.execute(
                 "UPDATE proactive_alerts SET status = ?, updated_at = ? WHERE id = ?",
                 (status, now, alert_id),
             )
-            self.conn.commit()
-            row = self.conn.execute("SELECT * FROM proactive_alerts WHERE id = ?", (alert_id,)).fetchone()
+            row = conn.execute("SELECT * FROM proactive_alerts WHERE id = ?", (alert_id,)).fetchone()
         return self._decode_alert(row) if row else None
 
     @staticmethod
@@ -789,7 +826,7 @@ class AgentStore:
             "domain": str(row["domain"]),
             "title": str(row["title"]),
             "summary": str(row["summary"]),
-            "detail": json.loads(row["detail_json"] or "{}"),
+            "detail": json_loads(row["detail_json"], {}),
             "status": str(row["status"]),
             "created_at": str(row["created_at"]),
             "updated_at": str(row["updated_at"]),
@@ -804,8 +841,8 @@ class AgentStore:
         title_prefix: str = "飞书私信",
     ) -> dict[str, Any]:
         now = _now_iso()
-        with self._lock:
-            row = self.conn.execute(
+        with self.transaction() as conn:
+            row = conn.execute(
                 "SELECT session_id FROM im_user_sessions WHERE channel = ? AND external_user_id = ?",
                 (channel, external_user_id),
             ).fetchone()
@@ -819,11 +856,10 @@ class AgentStore:
                 active_model=active_model,
                 page_context_key=f"im:{channel}",
             )
-            self.conn.execute(
+            conn.execute(
                 "INSERT OR REPLACE INTO im_user_sessions(channel, external_user_id, session_id, updated_at) VALUES(?,?,?,?)",
                 (channel, external_user_id, sess["id"], now),
             )
-            self.conn.commit()
             return sess
 
 
@@ -833,15 +869,15 @@ def seed_demo_agent(store: AgentStore, *, fixed_today: Any = None) -> None:
     if store.get_session(sid) is not None:
         return
     ts = f"{fixed_today.isoformat()}T09:00:00+00:00" if fixed_today is not None else _now_iso()
-    with store._lock:
-        store.conn.execute(
+    with store.transaction() as conn:
+        conn.execute(
             "INSERT OR IGNORE INTO agent_sessions("
             "id, channel, title, active_model, page_context_key, checkpoint_summary, checkpoint_up_to_seq, "
             "total_input_tokens, total_cached_tokens, total_output_tokens, est_cost_cny, created_at, updated_at"
             ") VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (sid, "web_drawer", "演示对话 · 车房与收支速览", "deepseek-chat", "/", "", 0, 1200, 900, 260, 0.0018, ts, ts),
         )
-        store.conn.execute(
+        conn.execute(
             "INSERT OR IGNORE INTO agent_messages("
             "id, session_id, seq, role, content, tool_calls_json, tool_call_id, tool_name, "
             "token_usage_json, trace_json, created_at"
@@ -860,7 +896,7 @@ def seed_demo_agent(store: AgentStore, *, fixed_today: Any = None) -> None:
                 ts,
             ),
         )
-        store.conn.execute(
+        conn.execute(
             "INSERT OR IGNORE INTO agent_messages("
             "id, session_id, seq, role, content, tool_calls_json, tool_call_id, tool_name, "
             "token_usage_json, trace_json, created_at"
@@ -874,19 +910,18 @@ def seed_demo_agent(store: AgentStore, *, fixed_today: Any = None) -> None:
                 "[]",
                 "",
                 "",
-                json.dumps({"input": 1200, "cachedInput": 900, "output": 260, "estCostCny": 0.0018}),
-                json.dumps(
+                json_dumps({"input": 1200, "cachedInput": 900, "output": 260, "estCostCny": 0.0018}),
+                json_dumps(
                     {
                         "model": "deepseek-chat",
                         "prefixHash": "demo000000000000",
                         "tools": [{"tool": "facts.get_brief", "tier": "T0", "cacheOutcome": "l2_hit", "spilled": False, "latencyMs": 2}],
-                    },
-                    ensure_ascii=False,
+                    }
                 ),
                 ts,
             ),
         )
-        store.conn.execute(
+        conn.execute(
             "INSERT OR IGNORE INTO proactive_alerts("
             "id, fingerprint, run_id, kind, severity, domain, title, summary, detail_json, status, created_at, updated_at"
             ") VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -899,13 +934,13 @@ def seed_demo_agent(store: AgentStore, *, fixed_today: Any = None) -> None:
                 "car",
                 "待办即将到期：到店试驾并索取书面报价",
                 "演示主动巡检示例告警：截止日临近，建议提前预约试驾并核对金融政策。",
-                json.dumps({"task_id": "demo-car-test-drive", "days_left": 0}, ensure_ascii=False),
+                json_dumps({"task_id": "demo-car-test-drive", "days_left": 0}),
                 "unread",
                 ts,
                 ts,
             ),
         )
-        store.conn.execute(
+        conn.execute(
             "INSERT OR IGNORE INTO proactive_runs("
             "id, mode, trigger, status, alerts_found, alerts_inserted, notified, summary, payload_json, started_at, finished_at"
             ") VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -918,9 +953,8 @@ def seed_demo_agent(store: AgentStore, *, fixed_today: Any = None) -> None:
                 1,
                 0,
                 "演示巡检完成：发现 1 条待办到期提醒，未发现异常大额扣款。",
-                json.dumps({"subscriptions": [], "spikes": []}, ensure_ascii=False),
+                json_dumps({"subscriptions": [], "spikes": []}),
                 ts,
                 ts,
             ),
         )
-        store.conn.commit()

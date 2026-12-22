@@ -6,6 +6,7 @@ import json
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 from lifehub.api import deps
 from lifehub.im.feishu import FeishuAdapter
@@ -30,7 +31,7 @@ async def feishu_webhook(
         payload = json.loads(raw.decode("utf-8"))
     except Exception:
         return JSONResponse(status_code=400, content={"error": {"code": "invalid_json", "message": "请求体非合法 JSON"}})
-    status_code, body = adapter.handle_webhook(payload)
+    status_code, body = await run_in_threadpool(adapter.handle_webhook, payload)
     return JSONResponse(status_code=status_code, content=body)
 
 
@@ -51,5 +52,5 @@ async def feishu_card_action(
         payload = json.loads(raw.decode("utf-8"))
     except Exception:
         return JSONResponse(status_code=400, content={"error": {"code": "invalid_json", "message": "请求体非合法 JSON"}})
-    status_code, body = adapter.handle_card_action(payload)
+    status_code, body = await run_in_threadpool(adapter.handle_card_action, payload)
     return JSONResponse(status_code=status_code, content=body)

@@ -4,19 +4,21 @@
 职责：
 1. 自动监听运行期上传归档目录（LIFEHUB_REPORTS_DIR）与仓库只读归档目录（收支/报表/）下的最新报表，文件变化时热重导并安全切换连接；
 2. 仅在外部原子替换 ledger.db（inode 变化）或主动重导时重开连接，避免普通 SQLite 写操作触发无意义的频繁重连与全表扫描；
-3. 切库关闭旧连接前获取旧连接的锁，防止并发请求报 Cannot operate on a closed database；
-4. 上传文件先落盘到 .lifehub/inbox/，校验合法且不重名后才移入 upload_dir，绝不污染只读 git 仓库。
+3. 重导替换 db_path 与清理 -wal/-shm 前先加锁安全关闭旧连接（失败则安全重开旧库），杜绝 WAL sidecar unlink 竞态与并发报 Cannot operate on a closed database；
+4. 上传文件先落盘到 .lifehub/inbox/，校验合法且不重名后才移入 upload_dir，绝不污染只读 git 仓库；
+5. 支持将 on_ledger_change 回调透传给 Ledger 及热切换/外部替换路径，自动推进 ledger Epoch。
 """
 from __future__ import annotations
 
 import hashlib
 import logging
 import shutil
-import sqlite3
 import threading
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
+from lifehub.infra.db import open_sqlite
 from lifehub.ledger import Ledger, connect
 
 logger = logging.getLogger(__name__)
@@ -37,10 +39,12 @@ class LedgerManager:
         reports_dir: Path | None = None,
         *,
         upload_dir: Path | None = None,
+        on_ledger_change: Callable[[], None] | None = None,
     ):
         self.db_path = Path(db_path)
         self.reports_dir = Path(reports_dir) if reports_dir is not None else None
         self.upload_dir = Path(upload_dir) if upload_dir is not None else self.reports_dir
+        self._on_ledger_change: Callable[[], None] | None = on_ledger_change
         self._lock = threading.RLock()
         self._ledger: Ledger | None = None
         self._db_id: tuple[int, int] | None = None
@@ -48,6 +52,20 @@ class LedgerManager:
         self._failed_archive_sig: tuple | None = None
         self._last_import_error: str | None = None
         self._inbox: list[dict] = []
+
+    def set_on_ledger_change(self, callback: Callable[[], None] | None) -> None:
+        with self._lock:
+            self._on_ledger_change = callback
+            if self._ledger is not None:
+                self._ledger.set_on_write_callback(callback)
+
+    def _notify_change(self) -> None:
+        cb = self._on_ledger_change
+        if cb is not None:
+            try:
+                cb()
+            except Exception:
+                logger.warning("ledger_manager on_ledger_change callback failed", exc_info=True)
 
     @property
     def last_import_error(self) -> str | None:
@@ -125,28 +143,26 @@ class LedgerManager:
 
     def _close_ledger(self, led: Ledger | None) -> None:
         if led is not None:
-            try:
-                with led.lock:
-                    led.conn.close()
-            except Exception:
-                pass
+            led.close()
 
     def _close_current(self) -> None:
         self._close_ledger(self._ledger)
         self._ledger = None
         self._db_id = None
 
-    def _reopen(self) -> Ledger | None:
+    def _reopen(self, *, notify: bool = False) -> Ledger | None:
         if not self.db_path.is_file():
             self._close_current()
             return None
-        new_led = connect(self.db_path)
+        new_led = connect(self.db_path, on_write=self._on_ledger_change)
         new_led.files = self._list_report_files()
         new_led.inbox = self._inbox
         old_led = self._ledger
         self._ledger = new_led
         self._db_id = self._db_identity(self.db_path)
         self._close_ledger(old_led)
+        if notify:
+            self._notify_change()
         return new_led
 
     def _latest_imported_sha(self) -> str | None:
@@ -160,9 +176,7 @@ class LedgerManager:
                 return row["sha256"] if row else None
             except Exception:
                 return None
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA busy_timeout = 5000")
+        conn = open_sqlite(self.db_path, check_same_thread=False)
         try:
             row = conn.execute(sql).fetchone()
             return row["sha256"] if row else None
@@ -172,8 +186,8 @@ class LedgerManager:
             conn.close()
 
     def sync_from_archive(self, *, force: bool = True) -> dict:
-        """从归档目录（含运行期上传目录与仓库归档目录）热重导并切换数据库连接；新库就绪前绝不关闭旧连接。"""
-        from lifehub.ledger_import import import_from_archive
+        """从归档目录热重导并切换数据库连接：先校验归档，再安全关旧连接后原子替换 db_path，失败时自动恢复旧连接。"""
+        from lifehub.ledger_import import import_from_archive, validate_archive_xlsx
 
         with self._lock:
             xlsx, rzip = self._latest_archive()
@@ -194,8 +208,21 @@ class LedgerManager:
                     "rows_dup": 0,
                     "unclaimed_edits": 0,
                 }
-            info = import_from_archive(self.db_path, xlsx, rzip)
-            self._reopen()
+
+            # 先校验归档可读，坏文件直接抛错，避免无谓关闭现有连接
+            validate_archive_xlsx(xlsx)
+
+            # 在替换 db_path 与 unlink -wal/-shm 之前关闭旧连接，杜绝 WAL sidecar 竞态
+            had_ledger = self._ledger is not None
+            self._close_current()
+            try:
+                info = import_from_archive(self.db_path, xlsx, rzip)
+            except Exception:
+                if had_ledger and self.db_path.is_file():
+                    self._reopen(notify=False)
+                raise
+
+            self._reopen(notify=True)
             self._inbox.clear()
             self._archive_sig = self._current_archive_sig()
             self._failed_archive_sig = None
@@ -292,5 +319,6 @@ class LedgerManager:
                 self._close_current()
                 return None
             if self._ledger is None or self._db_id != cur_id:
-                return self._reopen()
+                replaced = self._db_id is not None and self._db_id != cur_id
+                return self._reopen(notify=replaced)
             return self._ledger

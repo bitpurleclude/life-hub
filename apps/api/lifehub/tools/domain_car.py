@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from lifehub.api.routes.car import _resolve_car_finance
+from lifehub.services.car_service import resolve_car_finance
 from lifehub.core.finance import car_finance, round_fen
 from lifehub.tools.gateway import ToolExecutionError
 from lifehub.tools.registry import ToolContext, ToolRegistry, ToolSpec
@@ -37,7 +37,7 @@ def _car_simulate_finance(ctx: ToolContext, args: dict[str, Any]) -> dict[str, A
         car = next((c for c in w.cars if c.id == car_id), None)
         if car is None:
             raise ToolExecutionError("not_found", f"候选车型 {car_id} 不存在")
-        selected, options, rec_id = _resolve_car_finance(
+        selected, options, rec_id = resolve_car_finance(
             w,
             car,
             w.brand_map(),
@@ -168,7 +168,7 @@ def register_car_tools(registry: ToolRegistry) -> None:
             tier="T0",
             privacy_level="P1",
             cache_policy="DOMAIN_READ",
-            epoch_deps=("data_git", "car", "radar", "workspace"),
+            epoch_deps=("data_git", "car", "radar"),
             input_schema={"type": "object", "properties": {}, "additionalProperties": False},
             handler=_car_get_candidates_summary,
         )

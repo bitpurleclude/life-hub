@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from lifehub.ledger import Ledger
+from lifehub.sources import signature as sources_signature
 from lifehub.state import StateStore
 
 DEFAULT_EPOCH_KEYS = (
@@ -22,70 +23,107 @@ DEFAULT_EPOCH_KEYS = (
     "radar",
     "workspace",
     "vault",
+    "proactive",
     "tool_schema",
     "skill_index",
 )
 
 
-def _compute_data_root_fingerprint(data_root: Path) -> str:
-    """计算数据仓内容指纹：优先读 .git HEAD SHA（干净仓时）；含修改或非 Git 时回退为 YAML/MD 文件元信息指纹。"""
-    entries: list[str] = []
+_DATA_ROOT_FP_LOCK = threading.Lock()
+_DATA_ROOT_FP_CACHE: dict[str, tuple[tuple[str, tuple[tuple[str, int, int], ...]], str]] = {}
+
+
+def _read_git_head_entry(data_root: Path) -> str:
     git_dir = data_root / ".git"
     head_file = git_dir / "HEAD"
-    if head_file.is_file():
-        try:
-            head_raw = head_file.read_text(encoding="utf-8", errors="ignore").strip()
-            if head_raw.startswith("ref: "):
-                ref_path = git_dir / head_raw[5:].strip()
-                if ref_path.is_file():
-                    entries.append(f"head:{ref_path.read_text(encoding='utf-8', errors='ignore').strip()}")
-                else:
-                    entries.append(f"head:{head_raw}")
-            else:
-                entries.append(f"head:{head_raw}")
-        except OSError:
-            pass
+    if not head_file.is_file():
+        return ""
+    try:
+        head_raw = head_file.read_text(encoding="utf-8", errors="ignore").strip()
+        if head_raw.startswith("ref: "):
+            ref_path = git_dir / head_raw[5:].strip()
+            if ref_path.is_file():
+                return f"head:{ref_path.read_text(encoding='utf-8', errors='ignore').strip()}"
+        return f"head:{head_raw}"
+    except OSError:
+        return ""
 
+
+def _compute_data_root_fingerprint(data_root: Path) -> str:
+    """计算数据仓轻量指纹：每次探测仅检查 .git HEAD 与 lifehub.sources.signature() 的 (mtime_ns, size) 元信息；
+    仅在元信息变化或首次冷启动时才读取源文件正文计算跨机器/跨 clone 确定性内容摘要。
+    """
+    head_entry = _read_git_head_entry(data_root)
+    meta_items: list[tuple[str, int, int]] = []
     if data_root.is_dir():
-        for ext in ("*.yaml", "*.yml", "*.md"):
-            for fp in sorted(data_root.rglob(ext)):
-                rel = fp.relative_to(data_root)
-                if any(part.startswith(".") for part in rel.parts):
-                    continue
-                try:
-                    content_hash = hashlib.sha256(fp.read_bytes()).hexdigest()[:16]
-                    entries.append(f"{rel.as_posix()}:{content_hash}")
-                except OSError:
-                    continue
+        for rel, mtime_ns in sources_signature(data_root):
+            try:
+                size = (data_root / rel).stat().st_size
+            except OSError:
+                size = -1
+            meta_items.append((rel, int(mtime_ns), int(size)))
+
+    meta_key = (head_entry, tuple(meta_items))
+    cache_key = str(data_root.resolve()) if data_root.exists() else str(data_root)
+    with _DATA_ROOT_FP_LOCK:
+        cached = _DATA_ROOT_FP_CACHE.get(cache_key)
+        if cached is not None and cached[0] == meta_key:
+            return cached[1]
+
+    entries: list[str] = []
+    if head_entry:
+        entries.append(head_entry)
+    for rel, _, _ in sorted(meta_items, key=lambda x: x[0]):
+        fp = data_root / rel
+        try:
+            content_hash = hashlib.sha256(fp.read_bytes()).hexdigest()[:16]
+            entries.append(f"{Path(rel).as_posix()}:{content_hash}")
+        except OSError:
+            continue
 
     raw = "\n".join(entries).encode("utf-8")
-    return hashlib.sha256(raw).hexdigest()[:16]
+    digest = hashlib.sha256(raw).hexdigest()[:16]
+    with _DATA_ROOT_FP_LOCK:
+        _DATA_ROOT_FP_CACHE[cache_key] = (meta_key, digest)
+    return digest
 
 
 def _compute_ledger_watermark(led: Ledger | None) -> str:
-    """对 ledger.db 执行极轻量复合水印探测，捕捉绕过 Service 的外部 SQL 直写或热切库。"""
+    """对 ledger.db 执行极轻量复合水印探测，捕捉绕过 Service 的外部 SQL 直写、规则启停或热切库。"""
     if led is None:
         return "disconnected"
     try:
-        with led.lock:
-            dv_row = led.conn.execute("PRAGMA data_version").fetchone()
+        with led.read() as conn:
+            dv_row = conn.execute("PRAGMA data_version").fetchone()
             dv = int(dv_row[0]) if dv_row else 0
-            row = led.conn.execute(
+            row = conn.execute(
                 "SELECT "
                 "(SELECT COALESCE(MAX(id), 0) FROM transactions) AS max_tx, "
                 "(SELECT COUNT(*) FROM transactions) AS cnt_tx, "
                 "(SELECT COALESCE(MAX(updated_at), '') FROM manual_edits) AS max_edit, "
                 "(SELECT COUNT(*) FROM manual_edits) AS cnt_edit, "
+                "(SELECT COALESCE(SUM("
+                "  LENGTH(COALESCE(category_user, '')) + "
+                "  LENGTH(COALESCE(note_user, '')) + "
+                "  LENGTH(COALESCE(direction_user, '')) + "
+                "  LENGTH(COALESCE(duplicate_of_key, '')) + "
+                "  COALESCE(confirmed, 0)"
+                "), 0) FROM manual_edits) AS sum_edit_len, "
                 "(SELECT COALESCE(MAX(id), 0) FROM recon_runs) AS max_recon, "
                 "(SELECT COALESCE(MAX(id), 0) FROM imports) AS max_imp, "
-                "(SELECT COUNT(*) FROM rules) AS cnt_rules"
+                "(SELECT COUNT(*) FROM rules) AS cnt_rules, "
+                "(SELECT COALESCE(SUM(CASE WHEN enabled THEN id ELSE 0 END), 0) FROM rules) AS rules_sig, "
+                "(SELECT COUNT(*) FROM bill_statements) AS cnt_stmt, "
+                "(SELECT COALESCE(MAX(id), 0) FROM bill_statements) AS max_stmt"
             ).fetchone()
         if row is None:
             return f"empty:{dv}"
         return (
             f"tx={row['max_tx']}/{row['cnt_tx']}:"
-            f"ed={row['cnt_edit']}/{row['max_edit']}:"
-            f"rc={row['max_recon']}:im={row['max_imp']}:rl={row['cnt_rules']}:dv={dv}"
+            f"ed={row['cnt_edit']}/{row['max_edit']}/{row['sum_edit_len']}:"
+            f"rc={row['max_recon']}:im={row['max_imp']}:"
+            f"rl={row['cnt_rules']}/{row['rules_sig']}:"
+            f"st={row['cnt_stmt']}/{row['max_stmt']}:dv={dv}"
         )
     except Exception:
         return "error"

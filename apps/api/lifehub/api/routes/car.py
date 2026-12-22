@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import date
-import json
 
 from fastapi import APIRouter, Depends
 
@@ -15,19 +14,17 @@ from lifehub.api.schemas import (
     CarPrefsOut, CarPrefsUpdate, CarQuery, CarRulesOut, CarsOut, LadderStepOut, PlanOptionOut, ReadyOut, RedLinesOut,
     StatusDefOut,
 )
-from lifehub.api.routes.house import build_house_baseline, find_house_scenario, parse_cost_items_json
-from lifehub.core.finance import (
-    CarFinanceOption, FinanceMode, MonthlyFlowSample, build_car_finance_options, car_affordability, car_finance,
-    evaluate_car_affordability, round_fen, select_car_finance_option,
-)
+from lifehub.core.finance import MonthlyFlowSample, car_affordability, car_finance, evaluate_car_affordability, round_fen
 from lifehub.core.house import resolve_house_inputs, scenario_inputs
 from lifehub.core.plan import ASSUMPTIONS, car_house_plan, car_policy_warnings, delay_months
-from lifehub.core.tags import resolve_finance_policy
 from lifehub.ledger import Ledger
+from lifehub.services.car_service import parse_finance_overrides, resolve_car_finance
+from lifehub.services.house_service import build_house_baseline, find_house_scenario, parse_cost_items_json
 from lifehub.sources import World
 from lifehub.state import StateStore
 
 router = APIRouter(prefix="/car", tags=["car"])
+_resolve_car_finance = resolve_car_finance
 
 
 def _scenario(w: World, down_payment: float, plan: str) -> dict:
@@ -37,52 +34,6 @@ def _scenario(w: World, down_payment: float, plan: str) -> dict:
         raise ApiError(422, "invalid_plan", f"方案 {plan} 不存在，可选：{', '.join(o.id for o in need.plan_options)}")
     return {"down_payment": down_payment, "plan": plan, "plan_label": label, "months": need.months,
             "fee_rate": w.auto_policy.auto_loan.fee_rate, "income_monthly_yuan": w.profile.income.monthly_net_yuan.value}
-
-
-def parse_finance_overrides(raw: str | None) -> dict[str, str]:
-    """解析查询参数中的单车金融方案覆写 JSON（carId -> optionId），非法格式返回 422。"""
-    if raw is None or raw == "":
-        return {}
-    try:
-        parsed = json.loads(raw)
-    except (TypeError, ValueError) as exc:
-        raise ApiError(422, "validation_failed", f"financeOverridesJson 不是合法的 JSON：{exc}") from exc
-    if not isinstance(parsed, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in parsed.items()):
-        raise ApiError(422, "validation_failed", "financeOverridesJson 必须是字符串键值 JSON 对象")
-    return parsed
-
-
-def _resolve_car_finance(
-    w: World,
-    car,
-    brands_by_id: dict,
-    dp: float,
-    plan: str,
-    finance_mode: FinanceMode,
-    overrides: dict[str, str],
-    today: date,
-) -> tuple[CarFinanceOption, list[CarFinanceOption], str]:
-    brand = brands_by_id.get(car.brand_id) if car.brand_id else None
-    eff_policy, _ = resolve_finance_policy(car, brand)
-    options, rec_id = build_car_finance_options(
-        price_yuan=car.price_yuan,
-        policy=w.auto_policy,
-        income_monthly_yuan=w.profile.income.monthly_net_yuan.value,
-        upkeep_monthly_yuan=car.upkeep_monthly_yuan,
-        down_payment=dp,
-        plan=plan,
-        interest_free=car.interest_free,
-        months=w.car_rules.display.months,
-        finance_policy=eff_policy,
-        today=today,
-    )
-    selected = select_car_finance_option(
-        options,
-        rec_id,
-        finance_mode=finance_mode,
-        override_option_id=overrides.get(car.id),
-    )
-    return selected, options, rec_id
 
 
 @router.get("/cars", response_model=CarsOut, summary="买车候选清单：按首付比例与方案算好首期、月供、加权分及存款流水可负担月供")

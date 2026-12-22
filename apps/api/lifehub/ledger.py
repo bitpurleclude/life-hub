@@ -9,13 +9,13 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
-import threading
+from collections.abc import Callable
 from datetime import date, datetime
 
 from lifehub.core.aa_offset import compute_aa_signed_net, rank_aa_candidates
 from lifehub.core.classify import classify_transaction, content_base_tuple, make_content_key
 from lifehub.core.finance import align_monthly_flow, round_fen
-from lifehub.infra.db import open_sqlite
+from lifehub.infra.db import BaseSQLiteStore, json_dumps, json_loads, open_sqlite
 
 logger = logging.getLogger(__name__)
 LEDGER_SCHEMA_VERSION = 4
@@ -431,28 +431,47 @@ def _finalize_panorama(mode: str, years: list[dict]) -> dict:
     return {"mode": mode, "years": out_years, "totals": totals}
 
 
-class Ledger:
-    """对 SQLite 的一层薄封装。所有访问都过同一把锁（接口跑在线程池里）。"""
+class Ledger(BaseSQLiteStore):
+    """对 SQLite 的一层薄封装。所有访问都过同一把锁（接口跑在线程池里），写操作统一走自动回滚事务并支持写入回调。"""
 
-    def __init__(self, conn: sqlite3.Connection):
-        self.conn = conn
-        self.lock = threading.RLock()
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        on_write: Callable[[], None] | None = None,
+    ):
+        super().__init__(conn=conn)
+        self._on_write: Callable[[], None] | None = on_write
         self.inbox: list[dict] = []
         self.files: list[dict] = []
 
+    def set_on_write_callback(self, callback: Callable[[], None] | None) -> None:
+        self._on_write = callback
+
+    def _notify_write(self) -> None:
+        if self._tx_depth != 0:
+            return
+        cb = self._on_write
+        if cb is not None:
+            try:
+                cb()
+            except Exception:
+                logger.warning("ledger on_write callback failed", exc_info=True)
+
     def q(self, sql: str, params: tuple = ()) -> list[dict]:
-        with self.lock:
-            return [dict(r) for r in self.conn.execute(sql, params).fetchall()]
+        with self.read() as conn:
+            return [dict(r) for r in conn.execute(sql, params).fetchall()]
 
     def q1(self, sql: str, params: tuple = ()) -> dict | None:
         rows = self.q(sql, params)
         return rows[0] if rows else None
 
     def x(self, sql: str, params: tuple = ()) -> int:
-        with self.lock:
-            cur = self.conn.execute(sql, params)
-            self.conn.commit()
-            return cur.lastrowid
+        with self.transaction() as conn:
+            cur = conn.execute(sql, params)
+            last_id = cur.lastrowid
+        self._notify_write()
+        return last_id
 
     def to_api(self, row: dict) -> dict:
         dup_of = row.get("eff_duplicate_of")
@@ -683,13 +702,26 @@ class Ledger:
 
     def patch(self, tx_id: int, *, category: str | None = None, note: str | None = None, confirmed: int | None = None,
               duplicate_of: int | None = None, clear_dup: bool = False) -> dict | None:
-        with self.lock:
-            row = self.conn.execute("SELECT * FROM transactions WHERE id=?", (tx_id,)).fetchone()
+        with self.transaction() as conn:
+            row = conn.execute("SELECT * FROM transactions WHERE id=?", (tx_id,)).fetchone()
             if row is None:
                 return None
+
+            # 先做全部参数与目标存在性校验，再执行任何表写入（且异常时由 transaction 自动回滚）
+            if category is not None:
+                if not conn.execute("SELECT 1 FROM categories WHERE name=?", (category,)).fetchone():
+                    raise ValueError(f"类目 {category} 不存在")
+            target_row = None
+            if duplicate_of is not None:
+                if int(duplicate_of) == int(tx_id):
+                    raise ValueError("不能将交易标记为自身的重复")
+                target_row = conn.execute("SELECT * FROM transactions WHERE id=?", (duplicate_of,)).fetchone()
+                if target_row is None:
+                    raise ValueError(f"交易 #{duplicate_of} 不存在")
+
             ckey = self._ensure_tx_content_key_locked(row)
-            existing_edit = self.conn.execute("SELECT * FROM manual_edits WHERE content_key=?", (ckey,)).fetchone()
-            flags = json.loads(row["flags"] or "{}")
+            existing_edit = conn.execute("SELECT * FROM manual_edits WHERE content_key=?", (ckey,)).fetchone()
+            flags = json_loads(row["flags"], {})
 
             cat_user = existing_edit["category_user"] if existing_edit else row["category_user"]
             note_user = existing_edit["note_user"] if existing_edit else row["note_user"]
@@ -698,8 +730,6 @@ class Ledger:
             dup_key = existing_edit["duplicate_of_key"] if existing_edit else None
 
             if category is not None:
-                if not self.conn.execute("SELECT 1 FROM categories WHERE name=?", (category,)).fetchone():
-                    raise ValueError(f"类目 {category} 不存在")
                 cat_user = category
             if note is not None:
                 note_user = note
@@ -707,16 +737,11 @@ class Ledger:
                 conf_val = 1 if confirmed else 0
                 if conf_val:
                     flags.pop("pending", None)
-            if duplicate_of is not None:
-                if int(duplicate_of) == int(tx_id):
-                    raise ValueError("不能将交易标记为自身的重复")
-                target_row = self.conn.execute("SELECT * FROM transactions WHERE id=?", (duplicate_of,)).fetchone()
-                if target_row is None:
-                    raise ValueError(f"交易 #{duplicate_of} 不存在")
+            if duplicate_of is not None and target_row is not None:
                 dup_key = self._ensure_tx_content_key_locked(target_row)
                 dir_user = "excluded"
                 flags.pop("duplicate_of", None)
-                self.conn.execute(
+                conn.execute(
                     "DELETE FROM tx_links WHERE kind='aa_offset' AND (parent_id=? OR child_id=?)",
                     (tx_id, tx_id),
                 )
@@ -726,7 +751,7 @@ class Ledger:
                 flags.pop("duplicate_of", None)
 
             now_ts = datetime.now().isoformat(timespec="seconds")
-            self.conn.execute(
+            conn.execute(
                 "INSERT INTO manual_edits(content_key, category_user, note_user, direction_user, confirmed, duplicate_of_key, updated_at) "
                 "VALUES(?,?,?,?,?,?,?) "
                 "ON CONFLICT(content_key) DO UPDATE SET "
@@ -738,13 +763,14 @@ class Ledger:
 
             eff_cat = cat_user or row["category_auto"] or ""
             search_text = " ".join([row["summary"] or "", row["counterparty"] or "", row["item"] or "", eff_cat])
-            self.conn.execute(
+            conn.execute(
                 "UPDATE transactions SET direction_user=NULL, category_user=NULL, note_user=NULL, "
                 "confirmed=0, flags=?, search_text=? WHERE id=?",
-                (json.dumps(flags, ensure_ascii=False), search_text, tx_id),
+                (json_dumps(flags), search_text, tx_id),
             )
-            self.conn.commit()
-            return self.get(tx_id)
+            out = self.get(tx_id)
+        self._notify_write()
+        return out
 
     def aa_candidates(self, parent_id: int, *, window_days: int = 7, q: str | None = None) -> dict | None:
         """查询某笔支出主单的 AA 回款智能推荐候选（前后 window_days 天内，支持按关键词扩大检索）。"""
@@ -802,8 +828,8 @@ class Ledger:
 
     def add_aa_offsets(self, parent_id: int, child_ids: list[int], *, note: str = "") -> dict | None:
         """批量绑定多笔收入流水作为某笔支出主单的 AA 回款冲抵（幂等、防重复占用）。"""
-        with self.lock:
-            parent_row = self.conn.execute(
+        with self.transaction() as conn:
+            parent_row = conn.execute(
                 f"SELECT t.*, {EFF} FROM transactions t {TX_JOIN} WHERE t.id=?",
                 (parent_id,),
             ).fetchone()
@@ -830,7 +856,7 @@ class Ledger:
             for cid in unique_ids:
                 if cid == int(parent_id):
                     raise ValueError("不能将交易关联为自身的 AA 回款")
-                child_row = self.conn.execute(
+                child_row = conn.execute(
                     f"SELECT t.*, {EFF} FROM transactions t {TX_JOIN} WHERE t.id=?",
                     (cid,),
                 ).fetchone()
@@ -846,34 +872,36 @@ class Ledger:
                     raise ValueError(f"交易 #{cid} 不是正向收入，无法作为 AA 回款冲抵")
 
                 self._ensure_tx_content_key_locked(child_row)
-                self.conn.execute(
+                conn.execute(
                     "INSERT INTO tx_links(parent_id, child_id, kind, note, source) VALUES(?, ?, 'aa_offset', ?, 'manual') "
                     "ON CONFLICT(parent_id, child_id, kind) DO UPDATE SET note=excluded.note, source='manual'",
                     (parent_id, cid, note_text),
                 )
-            self.conn.commit()
-            return self.get(parent_id, with_links=True)
+            out = self.get(parent_id, with_links=True)
+        self._notify_write()
+        return out
 
     def remove_aa_offset(self, parent_id: int, child_id: int) -> dict | None:
         """解除支出主单与单笔 AA 回款的冲抵关系，子单自动恢复为收入统计。"""
-        with self.lock:
-            parent_row = self.conn.execute("SELECT id FROM transactions WHERE id=?", (parent_id,)).fetchone()
+        with self.transaction() as conn:
+            parent_row = conn.execute("SELECT id FROM transactions WHERE id=?", (parent_id,)).fetchone()
             if parent_row is None:
                 return None
-            self.conn.execute(
+            conn.execute(
                 "DELETE FROM tx_links WHERE parent_id=? AND child_id=? AND kind='aa_offset'",
                 (parent_id, child_id),
             )
-            self.conn.commit()
-            return self.get(parent_id, with_links=True)
+            out = self.get(parent_id, with_links=True)
+        self._notify_write()
+        return out
 
     def reclassify_auto(self) -> int:
         """按当前启用规则重算未人工改类目、未人工确认交易的自动分类，不动人工修订。"""
-        with self.lock:
-            active_rules = [dict(r) for r in self.conn.execute(
+        with self.transaction() as conn:
+            active_rules = [dict(r) for r in conn.execute(
                 "SELECT * FROM rules WHERE enabled=1 ORDER BY priority, id"
             ).fetchall()]
-            rows = self.conn.execute(
+            rows = conn.execute(
                 f"SELECT t.id, t.platform, t.tx_time, t.amount, t.summary, t.counterparty, t.item, t.pay_method, "
                 f"t.category_auto, t.classify_by, t.raw, "
                 f"{EFF_CATEGORY_USER} AS eff_cat_user, {EFF_CONFIRMED} AS eff_conf "
@@ -883,12 +911,7 @@ class Ledger:
             for r in rows:
                 if r["eff_cat_user"] is not None or int(r["eff_conf"] or 0) == 1:
                     continue
-                try:
-                    raw = json.loads(r["raw"] or "{}")
-                    if not isinstance(raw, dict):
-                        raw = {}
-                except Exception:
-                    raw = {}
+                raw = json_loads(r["raw"], {})
                 raw_dirty = False
                 if "orig_category_auto" not in raw:
                     raw["orig_category_auto"] = r["category_auto"]
@@ -913,14 +936,15 @@ class Ledger:
 
                 if new_cat != r["category_auto"] or new_by != (r["classify_by"] or "") or raw_dirty:
                     search_text = " ".join([r["summary"] or "", r["counterparty"] or "", r["item"] or "", new_cat or ""])
-                    self.conn.execute(
+                    conn.execute(
                         "UPDATE transactions SET category_auto=?, classify_by=?, raw=?, search_text=? WHERE id=?",
-                        (new_cat, new_by, json.dumps(raw, ensure_ascii=False), search_text, r["id"]),
+                        (new_cat, new_by, json_dumps(raw), search_text, r["id"]),
                     )
                     if new_cat != r["category_auto"]:
                         changed += 1
-            self.conn.commit()
-            return changed
+        if changed > 0:
+            self._notify_write()
+        return changed
 
     # ---- 规则与类目
     def rules(self) -> list[dict]:
@@ -934,39 +958,41 @@ class Ledger:
             raise ValueError(f"范围 {scope} 不认识")
         if not pattern.strip():
             raise ValueError("关键词不能为空")
-        with self.lock:
-            if not self.conn.execute("SELECT 1 FROM categories WHERE name=?", (category,)).fetchone():
+        with self.transaction() as conn:
+            if not conn.execute("SELECT 1 FROM categories WHERE name=?", (category,)).fetchone():
                 raise ValueError(f"类目 {category} 不存在")
-            cur = self.conn.execute(
+            cur = conn.execute(
                 "INSERT INTO rules(platform, scope, pattern, category, note, amount, date, priority) VALUES(?,?,?,?,?,?,?,?)",
                 (platform, scope, pattern.strip(), category, note, amount, date, priority),
             )
             rid = cur.lastrowid
-            self.conn.commit()
             self.reclassify_auto()
-            return dict(self.conn.execute("SELECT * FROM rules WHERE id=?", (rid,)).fetchone())
+            out = dict(conn.execute("SELECT * FROM rules WHERE id=?", (rid,)).fetchone())
+        self._notify_write()
+        return out
 
     def set_rule(self, rule_id: int, *, enabled: bool | None = None) -> dict | None:
-        with self.lock:
-            row = self.conn.execute("SELECT * FROM rules WHERE id=?", (rule_id,)).fetchone()
+        with self.transaction() as conn:
+            row = conn.execute("SELECT * FROM rules WHERE id=?", (rule_id,)).fetchone()
             if row is None:
                 return None
             if enabled is None:
                 return dict(row)
-            self.conn.execute("UPDATE rules SET enabled=? WHERE id=?", (1 if enabled else 0, rule_id))
-            self.conn.commit()
+            conn.execute("UPDATE rules SET enabled=? WHERE id=?", (1 if enabled else 0, rule_id))
             self.reclassify_auto()
-            return dict(self.conn.execute("SELECT * FROM rules WHERE id=?", (rule_id,)).fetchone())
+            out = dict(conn.execute("SELECT * FROM rules WHERE id=?", (rule_id,)).fetchone())
+        self._notify_write()
+        return out
 
     def delete_rule(self, rule_id: int) -> bool:
-        with self.lock:
-            row = self.conn.execute("SELECT builtin FROM rules WHERE id=?", (rule_id,)).fetchone()
+        with self.transaction() as conn:
+            row = conn.execute("SELECT builtin FROM rules WHERE id=?", (rule_id,)).fetchone()
             if row is None or row["builtin"]:
                 return False
-            self.conn.execute("DELETE FROM rules WHERE id=?", (rule_id,))
-            self.conn.commit()
+            conn.execute("DELETE FROM rules WHERE id=?", (rule_id,))
             self.reclassify_auto()
-            return True
+        self._notify_write()
+        return True
 
     def categories(self) -> list[dict]:
         return self.q("SELECT * FROM categories ORDER BY display_order, name")
@@ -1021,8 +1047,8 @@ class Ledger:
         last_status: str,
         last_error: str = "",
     ) -> dict:
-        with self.lock:
-            self.conn.execute(
+        with self.transaction() as conn:
+            conn.execute(
                 "INSERT INTO mail_sync_state(mailbox_key, uidvalidity, last_uid, last_sync_at, last_status, last_error) "
                 "VALUES(?,?,?,?,?,?) "
                 "ON CONFLICT(mailbox_key) DO UPDATE SET "
@@ -1030,8 +1056,9 @@ class Ledger:
                 "last_sync_at=excluded.last_sync_at, last_status=excluded.last_status, last_error=excluded.last_error",
                 (mailbox_key, uidvalidity, int(last_uid), last_sync_at, last_status, last_error or ""),
             )
-            self.conn.commit()
-            return dict(self.conn.execute("SELECT * FROM mail_sync_state WHERE mailbox_key=?", (mailbox_key,)).fetchone())
+            out = dict(conn.execute("SELECT * FROM mail_sync_state WHERE mailbox_key=?", (mailbox_key,)).fetchone())
+        self._notify_write()
+        return out
 
     def list_sync_runs(self, *, limit: int = 20) -> list[dict]:
         return self.q("SELECT * FROM mail_sync_runs ORDER BY id DESC LIMIT ?", (max(1, int(limit)),))
@@ -1096,14 +1123,14 @@ class Ledger:
     ) -> dict:
         """保存解析失败或金额核平失败的账单记录（绝不写入残缺脏流水）。"""
         now_ts = datetime.now().isoformat(timespec="seconds")
-        with self.lock:
+        with self.transaction() as conn:
             target_id = existing_statement_id
             if target_id is None:
-                hit = self.conn.execute("SELECT id FROM bill_statements WHERE eml_sha256=?", (eml_sha256,)).fetchone()
+                hit = conn.execute("SELECT id FROM bill_statements WHERE eml_sha256=?", (eml_sha256,)).fetchone()
                 if hit is not None:
                     target_id = int(hit["id"])
             if target_id is not None:
-                self.conn.execute(
+                conn.execute(
                     "UPDATE bill_statements SET bank_code=?, bill_period=?, cycle_start=?, cycle_end=?, due_date=?, "
                     "currency=?, prev_balance_yuan=?, new_charges_yuan=?, payments_credits_yuan=?, statement_total_yuan=?, "
                     "parsed_net_yuan=?, reconcile_diff_yuan=?, tx_count=?, status=?, parser_version=?, "
@@ -1119,7 +1146,7 @@ class Ledger:
                 )
                 sid = target_id
             else:
-                cur = self.conn.execute(
+                cur = conn.execute(
                     "INSERT INTO bill_statements(bank_code, bill_period, cycle_start, cycle_end, due_date, currency, "
                     "prev_balance_yuan, new_charges_yuan, payments_credits_yuan, statement_total_yuan, parsed_net_yuan, "
                     "reconcile_diff_yuan, tx_count, status, parser_version, email_message_id, email_subject, email_from, "
@@ -1134,8 +1161,9 @@ class Ledger:
                     ),
                 )
                 sid = int(cur.lastrowid)
-            self.conn.commit()
-            return dict(self.conn.execute("SELECT * FROM bill_statements WHERE id=?", (sid,)).fetchone())
+            out = dict(conn.execute("SELECT * FROM bill_statements WHERE id=?", (sid,)).fetchone())
+        self._notify_write()
+        return out
 
     def ingest_parsed_statement(
         self,
@@ -1164,7 +1192,7 @@ class Ledger:
         ai_suggestions = ai_suggestions or {}
         bank_label = PLATFORM_LABELS.get(stmt.bank_code, stmt.bank_code)
 
-        with self.lock:
+        with self.transaction():
             # 1. 幂等检查（非重解析模式下，同一份已成功入账的原件直接跳过）
             existing_by_sha = self.conn.execute(
                 "SELECT id, status FROM bill_statements WHERE eml_sha256=?",
@@ -1493,8 +1521,7 @@ class Ledger:
                     (len(inserted_rows) - rows_deduped, rows_deduped, import_id),
                 )
 
-            self.conn.commit()
-            return {
+            result = {
                 "statement_id": statement_id,
                 "status": "imported",
                 "rows_inserted": len(inserted_rows),
@@ -1502,6 +1529,8 @@ class Ledger:
                 "links_created": links_created,
                 "pending_count": pending_count,
             }
+        self._notify_write()
+        return result
 
     # ---- 全渠道账单中心：账户、加密密码簿、统一账单文档与全渠道勾稽
     def list_accounts(self) -> list[dict]:
@@ -1557,24 +1586,25 @@ class Ledger:
         if not key:
             raise ValueError("account_key 不能为空")
         now_ts = datetime.now().isoformat(timespec="seconds")
-        with self.lock:
-            existing = self.conn.execute("SELECT * FROM accounts WHERE account_key=?", (key,)).fetchone()
+        with self.transaction() as conn:
+            existing = conn.execute("SELECT * FROM accounts WHERE account_key=?", (key,)).fetchone()
             if existing is not None:
                 new_last4 = card_last4 or existing["card_last4"] or ""
                 new_inst = institution or existing["institution"] or ""
-                self.conn.execute(
+                conn.execute(
                     "UPDATE accounts SET institution=?, card_last4=?, updated_at=? WHERE id=?",
                     (new_inst, new_last4, now_ts, existing["id"]),
                 )
-                self.conn.commit()
-                return dict(self.conn.execute("SELECT * FROM accounts WHERE id=?", (existing["id"],)).fetchone())
-            cur = self.conn.execute(
-                "INSERT INTO accounts(account_key, institution, account_type, display_name, card_last4, currency, enabled, created_at, updated_at) "
-                "VALUES(?,?,?,?,?,?,1,?,?)",
-                (key, institution or "", account_type or "debit", display_name or key, card_last4 or "", currency or "CNY", now_ts, now_ts),
-            )
-            self.conn.commit()
-            return dict(self.conn.execute("SELECT * FROM accounts WHERE id=?", (cur.lastrowid,)).fetchone())
+                out = dict(conn.execute("SELECT * FROM accounts WHERE id=?", (existing["id"],)).fetchone())
+            else:
+                cur = conn.execute(
+                    "INSERT INTO accounts(account_key, institution, account_type, display_name, card_last4, currency, enabled, created_at, updated_at) "
+                    "VALUES(?,?,?,?,?,?,1,?,?)",
+                    (key, institution or "", account_type or "debit", display_name or key, card_last4 or "", currency or "CNY", now_ts, now_ts),
+                )
+                out = dict(conn.execute("SELECT * FROM accounts WHERE id=?", (cur.lastrowid,)).fetchone())
+        self._notify_write()
+        return out
 
     def patch_account(
         self,
@@ -1585,19 +1615,20 @@ class Ledger:
         enabled: bool | None = None,
     ) -> dict | None:
         now_ts = datetime.now().isoformat(timespec="seconds")
-        with self.lock:
-            row = self.conn.execute("SELECT * FROM accounts WHERE id=?", (int(account_id),)).fetchone()
+        with self.transaction() as conn:
+            row = conn.execute("SELECT * FROM accounts WHERE id=?", (int(account_id),)).fetchone()
             if row is None:
                 return None
             new_name = display_name.strip() if (display_name is not None and display_name.strip()) else row["display_name"]
             new_last4 = card_last4.strip() if card_last4 is not None else (row["card_last4"] or "")
             new_enabled = (1 if enabled else 0) if enabled is not None else int(row["enabled"])
-            self.conn.execute(
+            conn.execute(
                 "UPDATE accounts SET display_name=?, card_last4=?, enabled=?, updated_at=? WHERE id=?",
                 (new_name, new_last4, new_enabled, now_ts, int(account_id)),
             )
-            self.conn.commit()
-            return dict(self.conn.execute("SELECT * FROM accounts WHERE id=?", (int(account_id),)).fetchone())
+            out = dict(conn.execute("SELECT * FROM accounts WHERE id=?", (int(account_id),)).fetchone())
+        self._notify_write()
+        return out
 
     def list_secrets(self) -> list[dict]:
         """返回密码簿脱敏元数据（绝不返回明文或密文）。"""
@@ -1624,31 +1655,34 @@ class Ledger:
         if scope not in {"account", "institution", "global"}:
             raise ValueError(f"不支持的密码作用域：{scope}")
         now_ts = datetime.now().isoformat(timespec="seconds")
-        with self.lock:
-            cur = self.conn.execute(
+        with self.transaction() as conn:
+            cur = conn.execute(
                 "INSERT INTO account_secrets(scope, account_id, institution, label, ciphertext_b64, hint, created_at) "
                 "VALUES(?,?,?,?,?,?,?)",
                 (scope, account_id, (institution or "").strip(), label.strip(), ciphertext_b64, (hint or "").strip(), now_ts),
             )
             sid = int(cur.lastrowid)
-            self.conn.commit()
-            row = self.conn.execute(
+            row = conn.execute(
                 "SELECT s.id, s.scope, s.account_id, a.display_name AS account_name, s.institution, "
                 "s.label, s.hint, s.last_used_at, s.created_at "
                 "FROM account_secrets s LEFT JOIN accounts a ON a.id = s.account_id WHERE s.id=?",
                 (sid,),
             ).fetchone()
-            return dict(row)
+            out = dict(row)
+        self._notify_write()
+        return out
 
     def touch_secret_used(self, secret_id: int) -> None:
         now_ts = datetime.now().isoformat(timespec="seconds")
         self.x("UPDATE account_secrets SET last_used_at=? WHERE id=?", (now_ts, int(secret_id)))
 
     def delete_secret(self, secret_id: int) -> bool:
-        with self.lock:
-            cur = self.conn.execute("DELETE FROM account_secrets WHERE id=?", (int(secret_id),))
-            self.conn.commit()
-            return cur.rowcount > 0
+        with self.transaction() as conn:
+            cur = conn.execute("DELETE FROM account_secrets WHERE id=?", (int(secret_id),))
+            deleted = cur.rowcount > 0
+        if deleted:
+            self._notify_write()
+        return deleted
 
     def list_bill_documents(
         self,
@@ -1703,14 +1737,14 @@ class Ledger:
         """保存待解锁、解析失败或未核平拦截的账单文档记录（绝不写入脏流水）。"""
         now_ts = datetime.now().isoformat(timespec="seconds")
         em = email_meta or {}
-        with self.lock:
+        with self.transaction() as conn:
             target_id = existing_doc_id
             if target_id is None:
-                hit = self.conn.execute("SELECT id FROM bill_documents WHERE file_sha256=?", (file_sha256,)).fetchone()
+                hit = conn.execute("SELECT id FROM bill_documents WHERE file_sha256=?", (file_sha256,)).fetchone()
                 if hit is not None:
                     target_id = int(hit["id"])
             if target_id is not None:
-                self.conn.execute(
+                conn.execute(
                     "UPDATE bill_documents SET source_type=?, channel=?, account_id=COALESCE(?, account_id), "
                     "account_key=CASE WHEN ?!='' THEN ? ELSE account_key END, orig_filename=?, file_format=?, "
                     "stored_path=?, is_encrypted=?, unlock_method=?, status=?, bill_period=?, opening_balance_yuan=?, "
@@ -1731,7 +1765,7 @@ class Ledger:
                 )
                 doc_id = target_id
             else:
-                cur = self.conn.execute(
+                cur = conn.execute(
                     "INSERT INTO bill_documents(source_type, channel, account_id, account_key, orig_filename, file_format, "
                     "file_sha256, stored_path, is_encrypted, unlock_method, status, bill_period, opening_balance_yuan, "
                     "closing_balance_yuan, statement_total_yuan, parsed_net_yuan, reconcile_diff_yuan, rows_total, "
@@ -1747,8 +1781,9 @@ class Ledger:
                     ),
                 )
                 doc_id = int(cur.lastrowid)
-            self.conn.commit()
-            return dict(self.conn.execute("SELECT * FROM bill_documents WHERE id=?", (doc_id,)).fetchone())
+            out = dict(conn.execute("SELECT * FROM bill_documents WHERE id=?", (doc_id,)).fetchone())
+        self._notify_write()
+        return out
 
     def ingest_parsed_batch(
         self,
@@ -1775,17 +1810,17 @@ class Ledger:
         ai_suggestions = ai_suggestions or {}
         tx_source = "mail_statement" if source_type == "mail_imap" else "import_file"
 
-        acc = self.upsert_account(
-            account_key=batch.account_key,
-            institution=batch.institution,
-            account_type=batch.account_type,
-            display_name=batch.account_display_name,
-            card_last4=batch.card_last4,
-            currency=batch.currency,
-        )
-        account_id = int(acc["id"])
+        with self.transaction():
+            acc = self.upsert_account(
+                account_key=batch.account_key,
+                institution=batch.institution,
+                account_type=batch.account_type,
+                display_name=batch.account_display_name,
+                card_last4=batch.card_last4,
+                currency=batch.currency,
+            )
+            account_id = int(acc["id"])
 
-        with self.lock:
             existing_by_sha = self.conn.execute(
                 "SELECT id, status FROM bill_documents WHERE file_sha256=?",
                 (file_sha256,),
@@ -2046,12 +2081,9 @@ class Ledger:
                         (rows_new, round_fen(recon.parsed_net_yuan), round_fen(recon.diff_yuan), now_ts, st_hit["id"]),
                     )
 
-            self.conn.commit()
+            # 触发全渠道方案 A 双向消重与勾稽（同一事务内原子执行）
+            recon_out = self.run_full_reconcile()
 
-        # 触发全渠道方案 A 双向消重与勾稽
-        recon_out = self.run_full_reconcile()
-
-        with self.lock:
             cross_cnt = 0
             if inserted_ids:
                 ph = ",".join("?" for _ in inserted_ids)
@@ -2069,19 +2101,19 @@ class Ledger:
                 "UPDATE imports SET rows_new=?, rows_dup=? WHERE id=?",
                 (rows_new, rows_dup + cross_cnt, import_id),
             )
-            self.conn.commit()
-
-        return {
-            "document_id": doc_id,
-            "account_id": account_id,
-            "status": "imported",
-            "rows_total": len(batch.transactions),
-            "rows_new": rows_new,
-            "rows_dup": rows_dup,
-            "rows_cross_deduped": cross_cnt,
-            "pending_count": self.pending_count(),
-            "recon_ok": recon_out["ok"],
-        }
+            result = {
+                "document_id": doc_id,
+                "account_id": account_id,
+                "status": "imported",
+                "rows_total": len(batch.transactions),
+                "rows_new": rows_new,
+                "rows_dup": rows_dup,
+                "rows_cross_deduped": cross_cnt,
+                "pending_count": self.pending_count(),
+                "recon_ok": recon_out["ok"],
+            }
+        self._notify_write()
+        return result
 
     def run_full_reconcile(self) -> dict:
         """全渠道重新勾稽（方案 A 详情优先双向消重 + 还款/互转/退款闭环 + 分账户余额链校验）。"""
@@ -2094,7 +2126,7 @@ class Ledger:
         )
 
         now_ts = datetime.now().isoformat(timespec="seconds")
-        with self.lock:
+        with self.transaction():
             # 1. 清理此前由 bill_recon 自动生成的关联与自动排除标记（绝不动 manual_edits）
             self.conn.execute("DELETE FROM tx_links WHERE source='bill_recon'")
             auto_rows = self.conn.execute("SELECT id, flags, raw FROM transactions WHERE flags LIKE '%\"auto_dedup\"%'").fetchall()
@@ -2286,8 +2318,9 @@ class Ledger:
                     "INSERT INTO recon_findings(run_id, level, code, message, detail) VALUES(?,?,?,?,?)",
                     (run_id, f["level"], f["code"], f["message"], ""),
                 )
-            self.conn.commit()
-            return {"ts": now_ts, "ok": bool(ok_flag), "findings": findings}
+            out = {"ts": now_ts, "ok": bool(ok_flag), "findings": findings}
+        self._notify_write()
+        return out
 
     # ---- 导入、勾稽、报表（演示动作仅在演示模式暴露）
     def imports_info(self) -> dict:
@@ -2320,11 +2353,14 @@ class Ledger:
 
     def demo_recon(self, ts: str | None = None) -> dict:
         run_ts = ts or f"{date.today()} 12:05:00"
-        rid = self.x("INSERT INTO recon_runs(ts, ok, summary) VALUES(?,?,?)", (run_ts, 1, "{}"))
-        for level, code, msg in (("ok", "balance", "银行期初 + 流水 = 期末，差额 0.00"),
-                                 ("warn", "pending", "有 8 笔待确认归类"),
-                                 ("warn", "dup_suspect", "有 1 组疑似重复，待复核")):
-            self.x("INSERT INTO recon_findings(run_id, level, code, message) VALUES(?,?,?,?)", (rid, level, code, msg))
+        with self.transaction() as conn:
+            cur = conn.execute("INSERT INTO recon_runs(ts, ok, summary) VALUES(?,?,?)", (run_ts, 1, "{}"))
+            rid = int(cur.lastrowid)
+            for level, code, msg in (("ok", "balance", "银行期初 + 流水 = 期末，差额 0.00"),
+                                     ("warn", "pending", "有 8 笔待确认归类"),
+                                     ("warn", "dup_suspect", "有 1 组疑似重复，待复核")):
+                conn.execute("INSERT INTO recon_findings(run_id, level, code, message) VALUES(?,?,?,?)", (rid, level, code, msg))
+        self._notify_write()
         return self.imports_info()["last_recon"]
 
     def demo_report(self, kind: str) -> dict:
@@ -2497,10 +2533,10 @@ def migrate_ledger_schema(conn: sqlite3.Connection) -> dict:
     }
 
 
-def connect(db_path=None) -> Ledger:
+def connect(db_path=None, *, on_write: Callable[[], None] | None = None) -> Ledger:
     conn = open_sqlite(db_path, check_same_thread=False)
     migrate_ledger_schema(conn)
-    return Ledger(conn)
+    return Ledger(conn, on_write=on_write)
 
 
 def __getattr__(name: str):

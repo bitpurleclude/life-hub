@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from lifehub.api.routes.car import _resolve_car_finance
-from lifehub.api.routes.house import build_house_baseline, record_to_scenario
+from lifehub.services.car_service import resolve_car_finance
+from lifehub.services.house_service import build_house_baseline, record_to_scenario
 from lifehub.cache.epoch import EpochBus
 from lifehub.cache.singleflight import Singleflight
 from lifehub.cache.store import CacheStore
@@ -45,12 +45,12 @@ SNAPSHOT_SPECS: dict[str, SnapshotSpec] = {
     "car_decision_matrix": SnapshotSpec(
         view_name="car_decision_matrix",
         domain="car",
-        epoch_deps=("data_git", "car", "radar", "workspace"),
+        epoch_deps=("data_git", "car", "radar"),
     ),
     "house_decision_baseline": SnapshotSpec(
         view_name="house_decision_baseline",
         domain="house",
-        epoch_deps=("data_git", "ledger", "house", "workspace"),
+        epoch_deps=("data_git", "ledger", "house"),
     ),
     "car_house_linkage_summary": SnapshotSpec(
         view_name="car_house_linkage_summary",
@@ -258,7 +258,7 @@ def _build_car_decision_matrix(w: World, store: StateStore, today: date) -> tupl
     order = {s.key: s.order for s in rules.status_definitions}
     items = []
     for c in w.cars:
-        selected, _, rec_id = _resolve_car_finance(w, c, brands_by_id, dp, plan, "best", {}, today)
+        selected, _, rec_id = resolve_car_finance(w, c, brands_by_id, dp, plan, "best", {}, today)
         fin = selected.finance
         wscore = weighted_score(c.scores, rules.axes)
         red_pay = fin.monthly_payment_yuan > rules.red_lines.monthly_payment_yuan
@@ -380,7 +380,7 @@ def _build_car_house_linkage_summary(w: World, store: StateStore, led: Ledger | 
     base = resolve_house_inputs(sc, base_raw, w.housing_policy, auto_cost_items=True)
     brands_by_id = w.brand_map()
     pairs = [
-        (c, _resolve_car_finance(w, c, brands_by_id, dp, plan, "best", {}, today)[0].finance)
+        (c, resolve_car_finance(w, c, brands_by_id, dp, plan, "best", {}, today)[0].finance)
         for c in w.cars
     ]
     base_res, rows = car_house_plan(pairs, base)

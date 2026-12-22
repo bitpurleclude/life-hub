@@ -13,10 +13,11 @@ dependencies = [
     "pdfplumber>=0.11",
     "pyzipper>=0.3.6",
     "cryptography>=43.0",
+    "httpx>=0.27",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "httpx>=0.27", "jsonschema>=4.23", "referencing>=0.35"]
+dev = ["pytest>=8", "jsonschema>=4.23", "referencing>=0.35"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

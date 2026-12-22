@@ -2,9 +2,9 @@
 """Unified Tool Gateway：权限门禁 -> 幂等 -> L2/L3 缓存 + Singleflight + SWR -> DLP 脱敏 -> 审计日志。"""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
-import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -57,6 +57,11 @@ class ToolGateway:
     def __init__(self, registry: ToolRegistry, *, singleflight: Singleflight | None = None) -> None:
         self.registry = registry
         self.sf = singleflight or Singleflight()
+        self._swr_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="lifehub-swr")
+
+    def shutdown(self, *, wait: bool = False) -> None:
+        """优雅关闭后台 SWR 刷新线程池。"""
+        self._swr_executor.shutdown(wait=wait, cancel_futures=True)
 
     def execute(
         self,
@@ -274,8 +279,10 @@ class ToolGateway:
             except Exception:
                 pass
 
-        t = threading.Thread(target=_bg, daemon=True, name=f"swr-{spec.name}")
-        t.start()
+        try:
+            self._swr_executor.submit(_bg)
+        except RuntimeError:
+            pass
 
     @staticmethod
     def _audit(

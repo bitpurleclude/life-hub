@@ -9,6 +9,7 @@ from typing import TextIO
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
+from starlette.concurrency import run_in_threadpool
 
 from lifehub.mcp.server import MCPServer
 from lifehub.settings import Settings
@@ -84,14 +85,14 @@ def create_mcp_http_router() -> APIRouter:
         if isinstance(body, list):
             responses = []
             for item in body:
-                r = mcp_server.handle_message(item, channel="mcp_http")
+                r = await run_in_threadpool(mcp_server.handle_message, item, channel="mcp_http")
                 if r is not None:
                     responses.append(r)
             if not responses:
                 return Response(status_code=202)
             return JSONResponse(status_code=200, content=responses)
 
-        resp = mcp_server.handle_message(body, channel="mcp_http")
+        resp = await run_in_threadpool(mcp_server.handle_message, body, channel="mcp_http")
         if resp is None:
             return Response(status_code=202)
         return JSONResponse(status_code=200, content=resp)

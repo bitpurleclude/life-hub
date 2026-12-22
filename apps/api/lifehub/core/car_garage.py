@@ -7,6 +7,7 @@ from datetime import date
 from typing import Any, Literal
 
 from lifehub.core.finance import round_fen
+from lifehub.core.workspace_common import summarize_pitfalls_and_stages
 
 GarageMode = Literal["planning", "owned"]
 PowerKind = Literal["bev", "phev", "ice"]
@@ -216,15 +217,6 @@ def summarize_car_garage(
     acc_count = 0
     acc_bought_count = 0
 
-    pitfall_total = 0
-    pitfall_redline_count = 0
-    pitfall_checked_count = 0
-
-    stage_total = 0
-    stage_done_count = 0
-    checklist_total = 0
-    checklist_checked_count = 0
-
     schedule_total = 0
     upcoming_schedule_count = 0
 
@@ -251,26 +243,6 @@ def summarize_car_garage(
             if payload.get("status") in ("bought", "installed"):
                 acc_bought_count += 1
 
-        elif kind == "pitfall":
-            pitfall_total += 1
-            if payload.get("severity") == "redline":
-                pitfall_redline_count += 1
-            if bool(payload.get("checked")):
-                pitfall_checked_count += 1
-
-        elif kind == "checklist":
-            stage_total += 1
-            if payload.get("status") == "done":
-                stage_done_count += 1
-            items = payload.get("checklist")
-            if isinstance(items, list):
-                for item in items:
-                    if not isinstance(item, dict):
-                        continue
-                    checklist_total += 1
-                    if bool(item.get("checked")):
-                        checklist_checked_count += 1
-
         elif kind == "schedule":
             schedule_total += 1
             status = payload.get("status")
@@ -282,6 +254,8 @@ def summarize_car_garage(
                 due = _parse_iso_date(payload.get("next_due_date"))
                 if due is not None and (due - ref_date).days <= 60:
                     upcoming_schedule_count += 1
+
+    progress = summarize_pitfalls_and_stages(entries, stage_kind="checklist")
 
     return {
         "annual_energy_yuan": annual_energy_yuan,
@@ -301,13 +275,7 @@ def summarize_car_garage(
         "accessories_total_yuan": round_fen(acc_total),
         "accessories_count": acc_count,
         "accessories_bought_count": acc_bought_count,
-        "pitfall_total": pitfall_total,
-        "pitfall_redline_count": pitfall_redline_count,
-        "pitfall_checked_count": pitfall_checked_count,
-        "stage_total": stage_total,
-        "stage_done_count": stage_done_count,
-        "checklist_total": checklist_total,
-        "checklist_checked_count": checklist_checked_count,
+        **progress,
         "schedule_total": schedule_total,
         "upcoming_schedule_count": upcoming_schedule_count,
     }

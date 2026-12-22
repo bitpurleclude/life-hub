@@ -1,25 +1,30 @@
 # -*- coding: utf-8 -*-
-"""Agent 会话运行时：多步 Tool Calling、SSE 事件流、溯源胶囊、L1 缓存统计与 L5 增量压缩。"""
+"""Agent 会话运行时：多步 Tool Calling、真 SSE 流式、溯源胶囊、L1 缓存统计与异步 L5 增量压缩。"""
 from __future__ import annotations
 
 import json
+import logging
+import threading
 import uuid
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from lifehub.agent.db import AgentStore
 from lifehub.agent.prefix_builder import PromptPrefixBuilder
-from lifehub.agent.router import BudgetExceededError, ModelRouter
+from lifehub.agent.router import BudgetExceededError, ModelRouter, ModelTurnResult
 from lifehub.infra.llm import LLMClientError
 from lifehub.tools.gateway import ToolExecutionError, ToolGateway
 from lifehub.tools.registry import ToolContext
+
+logger = logging.getLogger("lifehub.agent.runtime")
 
 COMPACTION_MSG_THRESHOLD = 24
 COMPACTION_CHARS_THRESHOLD = 24000
 
 
 class AgentRuntime:
-    """编排单轮对话：拉取 L2 facts_brief -> 组装 L1 前缀 -> 多步工具执行 -> 持久化与 L5 压缩。"""
+    """编排单轮对话：拉取 L2 facts_brief -> 组装 L1 前缀 -> 多步工具执行 -> 持久化与异步 L5 压缩。"""
 
     def __init__(
         self,
@@ -28,12 +33,21 @@ class AgentRuntime:
         agent_store: AgentStore,
         router: ModelRouter,
         compaction_msg_threshold: int = COMPACTION_MSG_THRESHOLD,
+        sync_compaction: bool = False,
     ) -> None:
         self.gateway = gateway
         self.agent_store = agent_store
         self.router = router
         self.prefix_builder = PromptPrefixBuilder(gateway.registry)
         self.compaction_msg_threshold = max(6, int(compaction_msg_threshold))
+        self.sync_compaction = bool(sync_compaction)
+        self._compact_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="lifehub-compact")
+        self._compact_lock = threading.Lock()
+        self._compacting_sessions: set[str] = set()
+
+    def shutdown(self, *, wait: bool = False) -> None:
+        """优雅关闭后台会话压缩线程池。"""
+        self._compact_executor.shutdown(wait=wait, cancel_futures=not wait)
 
     def run_turn(
         self,
@@ -56,7 +70,7 @@ class AgentRuntime:
         today = ctx.today()
         today_iso = today.isoformat()
 
-        # 若为首条消息且标题仍为默认，自动用前 20 字作标题
+        # 若为首条消息且标题仍为默认，自动用前 24 字作标题
         existing_msgs = self.agent_store.list_messages(session_id)
         if not existing_msgs and session.get("title") in {"", "新对话"}:
             self.agent_store.update_session_meta(
@@ -130,7 +144,7 @@ class AgentRuntime:
             yield {"type": "done", "messageId": saved["id"]}
             return
 
-        # 4. 多步 Tool Calling 循环（Max Steps + 同参数死循环保护）
+        # 4. 多步 Tool Calling 循环（Max Steps + 同参数死循环保护 + 真 SSE 流式透传）
         messages = list(built.messages)
         max_steps = max(1, int(ctx.settings.agent_max_steps))
         seen_calls: set[str] = set()
@@ -142,16 +156,37 @@ class AgentRuntime:
         total_cost = 0.0
         final_text = ""
         used_model = ""
+        streamed_final_text = False
 
         ctx.session_id = session_id
         for _step in range(max_steps):
+            step_streamed = False
+            turn_res: ModelTurnResult | None = None
             try:
                 provider, model_id = self.router.resolve(task_type="chat", privacy_level="P1")
-                turn_res = provider.chat(
-                    messages=messages,
-                    tools=built.tools,
-                    model=model_id,
-                )
+                stream_fn = getattr(provider, "chat_stream", None)
+                if callable(stream_fn):
+                    for ev in stream_fn(
+                        messages=messages,
+                        tools=built.tools,
+                        model=model_id,
+                    ):
+                        ev_type = ev.get("type")
+                        if ev_type == "delta":
+                            chunk = str(ev.get("content") or "")
+                            if chunk:
+                                step_streamed = True
+                                yield {"type": "text_delta", "delta": chunk}
+                        elif ev_type == "result":
+                            turn_res = ev.get("result")
+                    if turn_res is None:
+                        raise LLMClientError("流式模型接口未返回完整结果")
+                else:
+                    turn_res = provider.chat(
+                        messages=messages,
+                        tools=built.tools,
+                        model=model_id,
+                    )
             except (LLMClientError, BudgetExceededError) as exc:
                 yield {"type": "error", "code": "llm_error", "message": str(exc)}
                 return
@@ -183,6 +218,7 @@ class AgentRuntime:
 
             if not turn_res.tool_calls:
                 final_text = turn_res.content
+                streamed_final_text = step_streamed
                 break
 
             # 记录中间 assistant tool_calls 消息
@@ -281,12 +317,14 @@ class AgentRuntime:
 
             if loop_broken and _step == max_steps - 1:
                 final_text = "本轮工具调用已达步数保护上限，请根据以上信息继续追问。"
+                streamed_final_text = False
         else:
             if not final_text:
                 final_text = "已达到单轮工具调用步数上限，请缩小问题范围后重试。"
+                streamed_final_text = False
 
-        # 5. 流式输出最终文本与溯源胶囊
-        if final_text:
+        # 5. 非流式 Provider 或兜底文案补发 text_delta（真流式已完成时不再重复输出）
+        if final_text and not streamed_final_text:
             chunk_size = 120
             for i in range(0, len(final_text), chunk_size):
                 yield {"type": "text_delta", "delta": final_text[i : i + chunk_size]}
@@ -326,8 +364,11 @@ class AgentRuntime:
         if used_model:
             self.agent_store.update_session_meta(session_id, active_model=used_model)
 
-        # 6. L5 会话增量压缩检查点
-        self._maybe_compact_session(session_id, today_iso=today_iso)
+        # 6. L5 会话增量压缩检查点（默认异步后台执行，不阻塞 trace_summary 与 done 事件）
+        if self.sync_compaction:
+            self._maybe_compact_session(session_id, today_iso=today_iso)
+        else:
+            self._schedule_compaction(session_id, today_iso=today_iso)
 
         yield {
             "type": "trace_summary",
@@ -337,6 +378,38 @@ class AgentRuntime:
             "tools": tool_traces,
         }
         yield {"type": "done", "messageId": saved_msg["id"]}
+
+    def _needs_compaction(self, session_id: str) -> bool:
+        session = self.agent_store.get_session(session_id)
+        if session is None:
+            return False
+        cur_seq = int(session.get("checkpoint_up_to_seq") or 0)
+        uncompacted = self.agent_store.list_messages(session_id, after_seq=cur_seq)
+        total_chars = sum(len(m.get("content") or "") for m in uncompacted)
+        return len(uncompacted) >= self.compaction_msg_threshold or total_chars >= COMPACTION_CHARS_THRESHOLD
+
+    def _schedule_compaction(self, session_id: str, *, today_iso: str) -> None:
+        if not self._needs_compaction(session_id):
+            return
+        with self._compact_lock:
+            if session_id in self._compacting_sessions:
+                return
+            self._compacting_sessions.add(session_id)
+
+        def _worker() -> None:
+            try:
+                self._maybe_compact_session(session_id, today_iso=today_iso)
+            except Exception as exc:  # pragma: no cover - 后台线程兜底
+                logger.warning("后台 L5 会话压缩异常 [session_id=%s]: %s", session_id, exc)
+            finally:
+                with self._compact_lock:
+                    self._compacting_sessions.discard(session_id)
+
+        try:
+            self._compact_executor.submit(_worker)
+        except RuntimeError:
+            with self._compact_lock:
+                self._compacting_sessions.discard(session_id)
 
     def _maybe_compact_session(self, session_id: str, *, today_iso: str) -> None:
         session = self.agent_store.get_session(session_id)

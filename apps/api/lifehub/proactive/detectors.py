@@ -8,7 +8,7 @@ import statistics
 from datetime import date, timedelta
 from typing import Any
 
-from lifehub.api.routes.house import build_house_baseline
+from lifehub.services.house_service import build_house_baseline
 from lifehub.core.finance import round_fen, savings_rate
 from lifehub.core.house import house_calc, resolve_house_inputs, scenario_inputs
 from lifehub.ledger import EFF_DIRECTION, Ledger

@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from typing import Any, Literal
 
 from lifehub.core.finance import round_yuan
+from lifehub.core.workspace_common import summarize_pitfalls_and_stages
 
 RenovationTier = Literal["minimal", "standard", "full"]
 RenovationMode = Literal["planning", "active"]
@@ -158,14 +159,6 @@ def summarize_renovation(
     room_totals: dict[str, float] = {}
     room_counts: dict[str, int] = {}
 
-    pitfall_total = 0
-    pitfall_redline_count = 0
-    pitfall_checked_count = 0
-
-    stage_total = 0
-    stage_done_count = 0
-    checklist_total = 0
-    checklist_checked_count = 0
     total_est_days = 0
 
     wishlist_count = 0
@@ -204,26 +197,13 @@ def summarize_renovation(
                 room_totals[room] = room_totals.get(room, 0.0) + budget
                 room_counts[room] = room_counts.get(room, 0) + 1
 
-        elif kind == "pitfall":
-            pitfall_total += 1
-            if payload.get("severity") == "redline":
-                pitfall_redline_count += 1
-            if bool(payload.get("checked")):
-                pitfall_checked_count += 1
-
         elif kind == "stage":
-            stage_total += 1
-            if payload.get("status") == "done":
-                stage_done_count += 1
             total_est_days += max(0, int(payload.get("est_days") or 0))
-            checklist = payload.get("checklist") or []
-            for check_item in checklist:
-                checklist_total += 1
-                if bool(check_item.get("checked")):
-                    checklist_checked_count += 1
 
         elif kind == "note":
             note_count += 1
+
+    progress = summarize_pitfalls_and_stages(entries, stage_kind="stage")
 
     minimal_total_yuan = float(round_yuan(minimal_raw))
     standard_total_yuan = float(round_yuan(standard_raw))
@@ -310,13 +290,7 @@ def summarize_renovation(
         "house_ref": house_ref,
         "by_category": by_category,
         "by_room": by_room,
-        "pitfall_total": pitfall_total,
-        "pitfall_redline_count": pitfall_redline_count,
-        "pitfall_checked_count": pitfall_checked_count,
-        "stage_total": stage_total,
-        "stage_done_count": stage_done_count,
-        "checklist_total": checklist_total,
-        "checklist_checked_count": checklist_checked_count,
+        **progress,
         "total_est_days": total_est_days,
         "wishlist_count": wishlist_count,
         "note_count": note_count,

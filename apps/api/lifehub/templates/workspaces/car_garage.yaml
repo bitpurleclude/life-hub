@@ -1,0 +1,597 @@
+# 用车手账默认档案与筹备规划模板（15 万级纯电家用五座车参考）。
+# 私有数据仓可通过 买车/数据/用车模板.yaml 覆写 profile 或 entries。
+
+profile:
+  mode: planning
+  vehicle_name: 拟购纯电五座 SUV/轿车（规划中）
+  power_kind: bev
+  purchase_price_yuan: 150000.0
+  purchase_date: ''
+  plate_region: 本地新能源绿牌
+  odometer_km: 0
+  annual_km: 12000
+  energy_per_100km: 14.5
+  home_charge_ratio: 0.75
+  home_elec_price_yuan: 0.55
+  public_elec_price_yuan: 1.35
+  fuel_price_yuan: 7.8
+  phev_ev_ratio: 0.7
+  phev_fuel_per_100km: 5.0
+  annual_insurance_yuan: 4500.0
+  monthly_parking_yuan: 250.0
+  annual_maintenance_yuan: 600.0
+  annual_toll_wash_yuan: 1200.0
+  decision_upkeep_baseline_yuan: 700.0
+  warranty_notes: 重点核对首任车主三电终身质保条款（是否限里程、是否必须全程4S保养、过户/营运限制）。
+  usage_notes: 以日常通勤 + 周末周边出游为主；提车前先向物业确认固定车位与家充桩报装条件。
+entries:
+- id: pitfall_delivery_date
+  kind: pitfall
+  sort_order: 10
+  payload:
+    category: delivery
+    title: 提车只看外观不核出厂日期与铭牌、玻璃、轮胎日期
+    pitfall: 仅绕车看一眼就签字提车，容易接到超期库存车、运损补漆车或更换过玻璃/轮胎的展车。
+    strategy: 室外自然光验车：核对副驾B柱铭牌出厂日期（国产车一般不超过3个月）、车架号与合格证一致，确认全车玻璃与四条轮胎生产日期均早于整车出厂日期，并检查漆面色差与缝隙均匀度。
+    severity: redline
+    checked: false
+    tags:
+    - 验车
+    - 库存车
+    - 外观漆面
+    note: ''
+- id: pitfall_delivery_pay_first
+  kind: pitfall
+  sort_order: 20
+  payload:
+    category: delivery
+    title: 未见实车验车先付尾款开票、口头赠品不落合同
+    pitfall: 先付全款或开具机动车发票后再验车，一旦发现瑕疵只能按售后维修处理，退换车极其被动；销售口头承诺的积分、电卡、保养常在提车后缩水。
+    strategy: 坚持先见实车通电验车并核对车架号无误，再付尾款与开票；所有赠品、金融返点、置换补贴与家充桩权益一律写进正式购车补充协议。
+    severity: redline
+    checked: false
+    tags:
+    - 付款顺序
+    - 补充协议
+    - 维权
+    note: ''
+- id: pitfall_delivery_tint_gift
+  kind: pitfall
+  sort_order: 30
+  payload:
+    category: delivery
+    title: 轻信 4S 店赠送免费贴膜，遭遇以次充好或现场加价升级
+    pitfall: 赠品膜多为低端染色膜，隔热差、易起泡发紫、夜间反光重，甚至含有金属层影响 ETC 和车机信号；到店后常被话术引导花三四千元升级高价套餐。
+    strategy: 优先要求将赠送贴膜折现或换为原厂脚垫/保养券；如需贴膜，自行选择正规品牌陶瓷隔热膜授权店施工，并核对电子质保卡与隔热测试参数。
+    severity: important
+    checked: false
+    tags:
+    - 贴膜
+    - 赠品避坑
+    note: ''
+- id: pitfall_insurance_bundle
+  kind: pitfall
+  sort_order: 40
+  payload:
+    category: insurance
+    title: 首年车险被门店捆绑高价套餐或强制加买非车险
+    pitfall: 部分门店借提车或厂家金融名义要求店内高价投保，保费显著高于大保司直报，或夹带驾意险、盗抢统筹、玻璃单独保障等高返点附加项目。
+    strategy: 提车前索要完整报价明细，同步找人保、平安、太保官方渠道比价；明确拒绝非正规保险公司的统筹单，不买捆绑的高价驾意险与无用附加包。
+    severity: redline
+    checked: false
+    tags:
+    - 车险比价
+    - 捆绑销售
+    - 统筹单
+    note: ''
+- id: pitfall_insurance_coverage
+  kind: pitfall
+  sort_order: 50
+  payload:
+    category: insurance
+    title: 车险险种搭配失衡：漏配医保外用药或盲买低性价比附加险
+    pitfall: 只看总价压低三者险保额或漏勾医保外医疗费用责任险，一旦发生人伤事故，自费药部分需车主全额自掏；同时重复购买高价座位险或不必要的划痕险。
+    strategy: 核心组合固定为「交强险 + 新能源车损险 + 三者险 300 万 + 医保外医疗费用责任险（共享或独立保额）」；新能源车损险已含常规涉水与自燃，座位险可用个人意外险替代，划痕险按停车环境决定。
+    severity: redline
+    checked: false
+    tags:
+    - 三者300万
+    - 医保外用药
+    - 险种配置
+    note: ''
+- id: pitfall_charging_meter
+  kind: pitfall
+  sort_order: 60
+  payload:
+    category: charging
+    title: 家充桩未单独申请新能源峰谷电表与超米线缆收费坑
+    pitfall: 直接从家用电表拉线不仅触及阶梯高价电费，还可能因功率不足跳闸；厂家赠桩通常只包 30 米内线缆，车位距配电室较远时超米费每米 40-60 元，账单瞬间多出数千元。
+    strategy: 提车前先向物业确认固定车位与施工许可，通过国网/南网 App 免费申请独立新能源电表并开通峰谷分时电价；安装前先让师傅现场勘测最短走线路径并书面确认超米单价。
+    severity: redline
+    checked: false
+    tags:
+    - 家充桩
+    - 峰谷电表
+    - 超米线费
+    note: ''
+- id: pitfall_charging_battery_care
+  kind: pitfall
+  sort_order: 70
+  payload:
+    category: charging
+    title: 磷酸铁锂与三元锂充电策略混用导致表显不准或加速衰减
+    pitfall: 磷酸铁锂长期只充到 80% 容易导致 BMS 电压平台估算漂移、低电量突然掉电；而三元锂日常天天充满 100% 且满电长期静置则会加速电芯日历老化。
+    strategy: 看清所购车型电芯类型：磷酸铁锂（LFP）建议每周至少慢充至 100% 校准一次；三元锂（NCM）日常通勤设 80%-90% 充电上限浅充浅放，跑长途前再充满；均避免低于 10% 长期停放。
+    severity: important
+    checked: false
+    tags:
+    - 磷酸铁锂
+    - 三元锂
+    - 电池养护
+    note: ''
+- id: pitfall_charging_winter_highway
+  kind: pitfall
+  sort_order: 80
+  payload:
+    category: charging
+    title: 低估冬季低温与高速巡航电耗，长途规划不留冗余
+    pitfall: 冬季开暖风叠加 110-120 km/h 高速巡航，纯电车实际续航通常为 CLTC 标称值的 60%-70%，按标称续航卡点进站极易在节假日遇桩坏或排队而趴窝。
+    strategy: 高速长途按剩余电量 20%-25% 提前规划下一补能点，出发前用导航查看服务区充电桩空闲与功率；快充优先利用 20%-80% 高功率段，避免在 80%-100% 涓流段长时间占位。
+    severity: important
+    checked: false
+    tags:
+    - 冬季续航
+    - 高速补能
+    - 快充策略
+    note: ''
+- id: pitfall_maintenance_upsell
+  kind: pitfall
+  sort_order: 90
+  payload:
+    category: maintenance
+    title: 纯电车保养被推销空调深度清洗、电路养护等智商税项目
+    pitfall: 纯电车没有机油机滤和变速箱复杂结构，部分售后会以保护电池或新车养护为由推销电路清洗剂、三电养护包、底盘镀膜、发动机舱类护理等高溢价项目。
+    strategy: 严格对照《保养手册》按项勾选：常规小保养核心是三电电脑检测、底盘紧固、轮胎检查与空调滤芯更换，减速器油/刹车油/电池冷却液按规定年限里程更换，拒绝一切手册外推销。
+    severity: important
+    checked: false
+    tags:
+    - 纯电保养
+    - 拒绝推销
+    - 保养手册
+    note: ''
+- id: pitfall_maintenance_warranty
+  kind: pitfall
+  sort_order: 100
+  payload:
+    category: maintenance
+    title: 未吃透首任车主三电终身质保免责红线导致权益失效
+    pitfall: 很多品牌的三电终身质保附带严格前提：例如超期未在授权店保养、年行驶超 3 万公里、出险在外面修理厂修车、注册网约车或家庭内部过户，触发任一条即自动转为普通质保。
+    strategy: 提车签约时向门店索取完整版三电质保协议并留存电子档，重点标注里程上限、保养周期容差、保险定损返厂要求及改装限制（严禁私改高压线路）。
+    severity: redline
+    checked: false
+    tags:
+    - 三电质保
+    - 免责条款
+    - 首任权益
+    note: ''
+- id: pitfall_adas_boundary
+  kind: pitfall
+  sort_order: 110
+  payload:
+    category: adas
+    title: 把高阶智驾当自动驾驶使用，忽视静止障碍物与极端天气边界
+    pitfall: 当前量产高速/城区 NOA 仍属 L2 辅助驾驶，对静止异形障碍物（施工锥桶、水马、侧翻车辆）、暴雨逆光标线模糊、鬼探头及极端加塞存在识别盲区，脱手走神极易引发严重事故。
+    strategy: 始终保持双手轻扶方向盘、视线注视前方路况；进入施工路段、大车并行、雨雪雾天及复杂无保护路口时提前人工接管，绝不玩手机或开启智驾神器欺骗方向盘检测。
+    severity: redline
+    checked: false
+    tags:
+    - 智驾安全
+    - 接管边界
+    - NOA
+    note: ''
+- id: pitfall_adas_aeb_misuse
+  kind: pitfall
+  sort_order: 120
+  payload:
+    category: adas
+    title: 未适应强动能回收脚感与哨兵模式持续耗电特性
+    pitfall: 刚从油车切换纯电时，若直接开启强动能回收或单踏板模式，紧急情况下易出现脚感错乱；长期全天候开启哨兵模式每晚可能掉电 3%-8%，导致停放几天电量告急。
+    strategy: 提车前两周先用标准/弱回收模式熟悉加速与刹车线性脚感，养成不踩电门即备刹车的习惯；在安全地库或家充位关闭哨兵模式，仅在陌生露天车位开启。
+    severity: tip
+    checked: false
+    tags:
+    - 动能回收
+    - 哨兵模式
+    - 驾驶习惯
+    note: ''
+- id: pitfall_daily_temp_plate
+  kind: pitfall
+  sort_order: 130
+  payload:
+    category: daily
+    title: 忽视临时号牌有效期、辖区范围与规范粘贴要求
+    pitfall: 临牌通常仅 15 天有效且区分辖区内（天蓝底）与跨行政辖区（棕黄底）；过期上路或未按规定前后风挡内侧粘贴，按未悬挂号牌处罚，且过期期间商业险可能拒赔。
+    strategy: 提车当天核对临牌起止日期与行驶范围，用静电贴规范张贴于前风挡左下/右下及后风挡左下角（不遮挡视线），并在有效期内尽早完成正式绿牌安装；临牌期间同样严守交规。
+    severity: important
+    checked: false
+    tags:
+    - 临牌
+    - 上牌
+    - 交规
+    note: ''
+- id: pitfall_daily_tires_glass
+  kind: pitfall
+  sort_order: 140
+  payload:
+    category: daily
+    title: 忽视纯电车高胎压要求与底盘电池包托底风险
+    pitfall: 纯电车因电池包自重较大，标准胎压常高于同级油车，若按老经验打到 2.2 bar 易造成胎肩偏磨与电耗升高；底盘电池包如被高马路牙子或碎石重击，维修与换包成本极高。
+    strategy: 严格按主驾 B 柱铭牌标准维护冷车胎压（常见 2.5-2.9 bar），入冬/入夏换季检查一次；通过非铺装路面或高路沿时低速斜向通过，若发生明显磕底及时举升检查护板与电芯壳体。
+    severity: tip
+    checked: false
+    tags:
+    - 胎压
+    - 电池护板
+    - 日常维护
+    note: ''
+- id: acc_tpe_mats
+  kind: accessory
+  sort_order: 10
+  payload:
+    name: TPE 全包围环保脚垫 + 后备箱垫
+    category: protection
+    priority: essential
+    brand_model: 3W / 原厂环保 TPE（无异味专车开模）
+    budget_yuan: 450.0
+    actual_yuan: null
+    status: planning
+    buying_tips: 优先选单层注塑 TPE 材质，确认带原车卡扣固定且绝不卡滞电门/刹车踏板；提车前下单可直接铺装。
+    reference_url: ''
+- id: acc_home_charger_box
+  kind: accessory
+  sort_order: 20
+  payload:
+    name: 家用充电桩保护箱及超米线缆预留
+    category: charging
+    priority: essential
+    brand_model: 适配 7kW 交流桩防雨防盗保护箱（含预留线缆预算）
+    budget_yuan: 1200.0
+    actual_yuan: null
+    status: planning
+    buying_tips: 先确认购车是否赠送原厂桩及含线米数（常见 30 米）；露天或公共地库车位建议加装带散热孔与刷卡/密码锁的保护箱。
+    reference_url: ''
+- id: acc_dashcam_ssd
+  kind: accessory
+  sort_order: 30
+  payload:
+    name: 行车记录仪 / 哨兵模式耐高温高速存储盘
+    category: electronics
+    priority: essential
+    brand_model: 三星 PRO Endurance / 闪迪高耐久 256GB TF卡或固态U盘
+    budget_yuan: 180.0
+    actual_yuan: null
+    status: planning
+    buying_tips: 先确认车型是否自带行车记录仪与接口规格（USB-A/Type-C/TF）；车内夏季高温，务必选耐高温高耐久型号，避免普通 U 盘掉盘丢录像。
+    reference_url: ''
+- id: acc_etc_obu
+  kind: accessory
+  sort_order: 40
+  payload:
+    name: 官方渠道 ETC 车载电子标签
+    category: electronics
+    priority: essential
+    brand_model: 银行信用卡 / 高速官方小程序无年费 ETC
+    budget_yuan: 100.0
+    actual_yuan: null
+    status: planning
+    buying_tips: 等正式绿牌与行驶证到手后再办理，避开带高额注销违约金或捆绑会员的第三方渠道；优先选隐藏式小体积 OBU。
+    reference_url: ''
+- id: acc_tire_inflator
+  kind: accessory
+  sort_order: 50
+  payload:
+    name: 无线便携充气泵 + 应急补胎液
+    category: safety
+    priority: essential
+    brand_model: 米家充气宝 2 / 70迈便携数显充气泵
+    budget_yuan: 200.0
+    actual_yuan: null
+    status: planning
+    buying_tips: 先核对随车是否已自带补胎液与有线充气泵；数显预设胎压自动停机的无线款更便于换季日常补气。
+    reference_url: ''
+- id: acc_safety_hammer
+  kind: accessory
+  sort_order: 60
+  payload:
+    name: 钨钢破窗安全锤 + 车载水基灭火器
+    category: safety
+    priority: essential
+    brand_model: 按压式钨钢破窗器（带割带刀）+ 500ml 车载水基灭火器
+    budget_yuan: 150.0
+    actual_yuan: null
+    status: planning
+    buying_tips: 破窗器固定在中控扶手箱或主驾门板顺手位置（不要放后备箱），新能源车若为双层夹胶玻璃需注意破窗针对钢化侧窗生效。
+    reference_url: ''
+- id: acc_window_tint
+  kind: accessory
+  sort_order: 70
+  payload:
+    name: 全车高隔热陶瓷玻璃膜
+    category: protection
+    priority: recommended
+    brand_model: 龙膜畅悦 / 3M 恒色 / 国产一线高隔热陶瓷膜
+    budget_yuan: 1800.0
+    actual_yuan: null
+    status: planning
+    buying_tips: 前挡务必选透光率 ≥ 70% 的非金属陶瓷膜（不影响 ETC 与车机信号）；若原厂后排已带隐私玻璃，只需选高透隔热膜即可，避免夜间看不清后视镜。
+    reference_url: ''
+- id: acc_v2l_portable
+  kind: accessory
+  sort_order: 80
+  payload:
+    name: 外放电枪（V2L）与国标便携随车充
+    category: charging
+    priority: recommended
+    brand_model: 公牛 / 普诺得 3.5kW 随车充 + 适配车型外放电插排
+    budget_yuan: 450.0
+    actual_yuan: null
+    status: planning
+    buying_tips: 先看购车是否已赠送外放电枪；回老家或露营时，支持免接地保护且可调电流（8A/10A/16A）的国标随车充非常实用。
+    reference_url: ''
+- id: acc_sunroof_shade
+  kind: accessory
+  sort_order: 90
+  payload:
+    name: 全景天幕专车专用隔热遮阳帘
+    category: comfort
+    priority: recommended
+    brand_model: 冰甲双层可折叠遮阳帘（卡扣固定不塌陷）
+    budget_yuan: 220.0
+    actual_yuan: null
+    status: planning
+    buying_tips: 若所选车型无电动物理遮阳帘，夏季暴晒前强烈建议加装，可显著降低座舱烤头感与空调电耗。
+    reference_url: ''
+- id: acc_screen_protector
+  kind: accessory
+  sort_order: 100
+  payload:
+    name: 中控屏与仪表防反光钢化膜
+    category: protection
+    priority: optional
+    brand_model: AR 增透防指纹钢化膜（专车尺寸）
+    budget_yuan: 60.0
+    actual_yuan: null
+    status: planning
+    buying_tips: 优先选带 AR 防反光涂层的款式，避免阳光直射下屏幕反光严重；贴膜前用无尘定位框对准。
+    reference_url: ''
+- id: acc_headrest_lumbar
+  kind: accessory
+  sort_order: 110
+  payload:
+    name: 记忆棉车载头枕与护腰靠垫（主副驾）
+    category: comfort
+    priority: optional
+    brand_model: 透气亲肤记忆棉护颈头枕 + 轻薄护腰垫
+    budget_yuan: 200.0
+    actual_yuan: null
+    status: planning
+    buying_tips: 先试开一周感受原车座椅人体工学，如颈部悬空再添置偏薄柔软的头枕，避免过厚把头部向前顶出安全坐姿。
+    reference_url: ''
+- id: acc_trunk_organizer
+  kind: accessory
+  sort_order: 120
+  payload:
+    name: 可折叠后备箱收纳箱 + 中控扶手箱分隔盒
+    category: storage
+    priority: optional
+    brand_model: 带魔术贴防滑底折叠收纳箱 + 植绒中控储物盒
+    budget_yuan: 140.0
+    actual_yuan: null
+    status: planning
+    buying_tips: 收纳随车充、擦车巾、雨伞与玻璃水，避免急刹或过弯时杂物在后备箱滚动作响。
+    reference_url: ''
+- id: stage_delivery_inspect
+  kind: checklist
+  sort_order: 10
+  payload:
+    stage_key: delivery_inspect
+    title: 提车现场验车清单
+    est_days: 1
+    summary: 付尾款与开票前在室外自然光下完成实车核验，确认无运损补漆、无超期库存及功能故障。
+    status: pending
+    checklist:
+    - id: del_vin_date
+      text: 核对前风挡/B柱铭牌车架号（VIN）、出厂日期（国产车一般 ≤ 3 个月）与合格证一致
+      critical: true
+      checked: false
+      note: ''
+    - id: del_paint_gap
+      text: 室外自然光环车检查外观漆面、前后杠色差、机盖/车门/尾门接缝均匀度与车漆划痕
+      critical: true
+      checked: false
+      note: ''
+    - id: del_glass_tire
+      text: 核对全车四窗/前后风挡玻璃与四条轮胎生产日期均早于整车出厂日期，检查轮毂有无磕碰
+      critical: true
+      checked: false
+      note: ''
+    - id: del_interior_seat
+      text: 检查内饰异味、座椅面料/电动调节/加热通风、空调制冷制热与全车车窗天窗开关
+      critical: false
+      checked: false
+      note: ''
+    - id: del_infotainment_adas
+      text: 通电测试车机流畅度、360 全景影像、雷达、灯光、雨刮及表显里程（一般 ≤ 50 km）无故障码
+      critical: true
+      checked: false
+      note: ''
+    - id: del_tools
+      text: 清点随车工具（三角警示牌、反光背心、拖车钩、充气泵/补胎液、充电转接头）齐全
+      critical: false
+      checked: false
+      note: ''
+- id: stage_paperwork
+  kind: checklist
+  sort_order: 20
+  payload:
+    stage_key: paperwork
+    title: 单据票证与付款核对
+    est_days: 1
+    summary: 核齐法定票证、保险生效状态与质保权益，确认钥匙与手机 App 车控完成移交。
+    status: pending
+    checklist:
+    - id: pap_invoice
+      text: 核对机动车销售统一发票四联齐全，姓名、证件号、车架号与开票金额完全准确
+      critical: true
+      checked: false
+      note: ''
+    - id: pap_certificate
+      text: 查验车辆合格证、一致性证书与环保清单（贷款押证需留清晰拍照并确认绿本解押流程）
+      critical: true
+      checked: false
+      note: ''
+    - id: pap_warranty
+      text: 核对三包凭证、保养手册与首任车主三电终身质保权益电子登记状态
+      critical: true
+      checked: false
+      note: ''
+    - id: pap_insurance
+      text: 核对交强险与商业险电子保单已生效，确认三者险保额、医保外用药及车架号无误
+      critical: true
+      checked: false
+      note: ''
+    - id: pap_keys_app
+      text: 领取两把钥匙/NFC 卡片钥匙，现场完成品牌官方 App 实名绑定、蓝牙钥匙与车机账号登录
+      critical: false
+      checked: false
+      note: ''
+- id: stage_registration_charge
+  kind: checklist
+  sort_order: 30
+  payload:
+    stage_key: registration_charge
+    title: 上牌、ETC 与家充桩办理
+    est_days: 7
+    summary: 在临牌有效期内办结新能源正式绿牌、独立峰谷电表、家充桩安装与高速 ETC。
+    status: pending
+    checklist:
+    - id: reg_plate
+      text: 完成交管 12123 网上选号与车管所验车上牌，领取行驶证、绿本并安装正式新能源绿牌
+      critical: true
+      checked: false
+      note: ''
+    - id: reg_meter
+      text: 备齐物业车位证明与购车材料，通过国网/南网 App 免费报装独立新能源电表并开通峰谷电价
+      critical: true
+      checked: false
+      note: ''
+    - id: reg_charger
+      text: 预约安装家充桩，现场核验空开漏保、接地检测、刷卡/蓝牙启停及实测充放电功率正常
+      critical: true
+      checked: false
+      note: ''
+    - id: reg_etc
+      text: 正式上牌后通过银行或高速官方小程序办理无年费 ETC，安装激活并确认不遮挡视线
+      critical: false
+      checked: false
+      note: ''
+- id: stage_first_month
+  kind: checklist
+  sort_order: 40
+  payload:
+    stage_key: first_month
+    title: 新车磨合与首月设置
+    est_days: 30
+    summary: 提车首月建立安全驾驶习惯与补能节奏，将关键养护节点录入长期周期提醒。
+    status: pending
+    checklist:
+    - id: fm_adas_setup
+      text: 完成车机智驾安全学习，设定动能回收强度、自动驻车、限速提醒与哨兵模式开关策略
+      critical: true
+      checked: false
+      note: ''
+    - id: fm_charge_apps
+      text: 注册 2-3 个常用公共充电平台，实地踩点家与公司周边快充站位置、功率与谷段电价
+      critical: false
+      checked: false
+      note: ''
+    - id: fm_tire_pressure
+      text: 冷车状态下核对四轮胎压与 B 柱铭牌建议值一致，确认胎压监测与行车记录仪循环录制正常
+      critical: false
+      checked: false
+      note: ''
+    - id: fm_calendar
+      text: 将首保时间/里程、下年车险续保比价日与免检领标日期写入周期提醒表
+      critical: false
+      checked: false
+      note: ''
+- id: sched_first_service
+  kind: schedule
+  sort_order: 10
+  payload:
+    category: maintenance
+    title: 新车首保检查
+    interval_months: 6
+    interval_km: 5000
+    last_date: ''
+    last_km: null
+    next_due_date: ''
+    est_yuan: 0.0
+    status: planned
+    note: 提车后 3-6 个月或 5,000 km（以先到为准）到官方授权售后免费首保，重点查三电系统、软件升级与底盘紧固。
+- id: sched_annual_insurance
+  kind: schedule
+  sort_order: 20
+  payload:
+    category: insurance
+    title: 年度车险续保比价
+    interval_months: 12
+    interval_km: null
+    last_date: ''
+    last_km: null
+    next_due_date: ''
+    est_yuan: 4500.0
+    status: planned
+    note: 保单到期前 30 天开始向人保/平安/太保等大保司多渠道比价，核心保留交强 + 车损 + 三者 300 万 + 医保外用药。
+- id: sched_annual_maintenance
+  kind: schedule
+  sort_order: 30
+  payload:
+    category: maintenance
+    title: 年度常规保养与空调滤芯更换
+    interval_months: 12
+    interval_km: 15000
+    last_date: ''
+    last_km: null
+    next_due_date: ''
+    est_yuan: 600.0
+    status: planned
+    note: 每 12 个月或 1-2 万公里检查三电、底盘、制动片并更换空调滤芯；刹车油/冷却液严格按手册周期更换。
+- id: sched_tire_rotation
+  kind: schedule
+  sort_order: 40
+  payload:
+    category: tire
+    title: 轮胎换位与四轮动平衡检查
+    interval_months: 18
+    interval_km: 20000
+    last_date: ''
+    last_km: null
+    next_due_date: ''
+    est_yuan: 200.0
+    status: planned
+    note: 每 2 万公里进行一次轮胎前后换位与动平衡检查，平衡驱动轮磨损并检查花纹深度与胎壁鼓包。
+- id: sched_inspection
+  kind: schedule
+  sort_order: 50
+  payload:
+    category: inspection
+    title: 非营运新车免检申领检验标志
+    interval_months: 24
+    interval_km: null
+    last_date: ''
+    last_km: null
+    next_due_date: ''
+    est_yuan: 0.0
+    status: planned
+    note: 第 2/4/8 年在交管 12123 App 线上申领电子免检标志（可提前 3 个月办理）；第 6 年与第 10 年需上线检测。

@@ -2,7 +2,6 @@
 """受控自进化引擎（Phase 4）：纠偏轨迹采集 -> 技能补丁蒸馏 -> 确定性安全评估闸门 -> 人工审批上线 -> 一键回滚。"""
 from __future__ import annotations
 
-import json
 import re
 import uuid
 from collections import defaultdict
@@ -11,6 +10,7 @@ from typing import Any, Literal
 
 from lifehub.agent.db import AgentStore
 from lifehub.cache.epoch import EpochBus
+from lifehub.infra.db import json_dumps, json_loads
 
 VALID_TRACE_KINDS: frozenset[str] = frozenset(
     {
@@ -241,9 +241,7 @@ class EvolutionEngine:
         self._init_tables()
 
     def _init_tables(self) -> None:
-        with self.agent_store._lock:
-            self.agent_store.conn.executescript(EVOLUTION_SCHEMA)
-            self.agent_store.conn.commit()
+        self.agent_store.ensure_extension_schema("evolution", EVOLUTION_SCHEMA)
 
     # ---------------------------------------------------------------- Traces
     def record_trace(
@@ -268,8 +266,8 @@ class EvolutionEngine:
 
         tid = f"trc_{uuid.uuid4().hex[:14]}"
         now = _now_iso()
-        with self.agent_store._lock:
-            self.agent_store.conn.execute(
+        with self.agent_store.transaction() as conn:
+            conn.execute(
                 "INSERT INTO evolution_traces("
                 "id, session_id, domain, kind, original_output, user_correction, context_json, distilled, created_at"
                 ") VALUES(?,?,?,?,?,?,?,0,?)",
@@ -280,24 +278,23 @@ class EvolutionEngine:
                     clean_kind,
                     str(original_output or "").strip(),
                     clean_corr,
-                    json.dumps(context or {}, ensure_ascii=False),
+                    json_dumps(context or {}),
                     now,
                 ),
             )
-            self.agent_store.conn.commit()
-            row = self.agent_store.conn.execute("SELECT * FROM evolution_traces WHERE id = ?", (tid,)).fetchone()
+            row = conn.execute("SELECT * FROM evolution_traces WHERE id = ?", (tid,)).fetchone()
         return self._decode_trace(row)
 
     def list_traces(self, *, distilled: bool | None = None, limit: int = 50) -> list[dict[str, Any]]:
         lim = max(1, min(200, int(limit)))
-        with self.agent_store._lock:
+        with self.agent_store.read() as conn:
             if distilled is None:
-                rows = self.agent_store.conn.execute(
+                rows = conn.execute(
                     "SELECT * FROM evolution_traces ORDER BY created_at DESC, rowid DESC LIMIT ?",
                     (lim,),
                 ).fetchall()
             else:
-                rows = self.agent_store.conn.execute(
+                rows = conn.execute(
                     "SELECT * FROM evolution_traces WHERE distilled = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
                     (1 if distilled else 0, lim),
                 ).fetchall()
@@ -312,7 +309,7 @@ class EvolutionEngine:
             "kind": str(row["kind"]),
             "original_output": str(row["original_output"] or ""),
             "user_correction": str(row["user_correction"]),
-            "context": json.loads(row["context_json"] or "{}"),
+            "context": json_loads(row["context_json"], {}),
             "distilled": bool(row["distilled"]),
             "created_at": str(row["created_at"]),
         }
@@ -417,8 +414,8 @@ class EvolutionEngine:
     def distill_proposals(self, *, min_traces: int = 1) -> list[dict[str, Any]]:
         """将未蒸馏轨迹按 (domain, kind) 聚合蒸馏为结构化技能补丁提案，并自动执行 Eval Gate。"""
         threshold = max(1, int(min_traces))
-        with self.agent_store._lock:
-            rows = self.agent_store.conn.execute(
+        with self.agent_store.read() as conn:
+            rows = conn.execute(
                 "SELECT * FROM evolution_traces WHERE distilled = 0 ORDER BY created_at ASC, rowid ASC"
             ).fetchall()
         traces = [self._decode_trace(r) for r in rows]
@@ -489,8 +486,8 @@ class EvolutionEngine:
             rationale = f"基于 {len(items)} 条 {domain}/{kind} 纠偏轨迹自动蒸馏生成"
             pid = f"evp_{uuid.uuid4().hex[:14]}"
 
-            with self.agent_store._lock:
-                self.agent_store.conn.execute(
+            with self.agent_store.transaction() as conn:
+                conn.execute(
                     "INSERT INTO evolution_proposals("
                     "id, skill_key, domain, proposal_kind, title, rationale, current_md, proposed_md, "
                     "trace_ids_json, eval_report_json, status, decision_note, created_at, decided_at"
@@ -504,8 +501,8 @@ class EvolutionEngine:
                         rationale,
                         current_md,
                         proposed_md,
-                        json.dumps(trace_ids, ensure_ascii=False),
-                        json.dumps(eval_report, ensure_ascii=False),
+                        json_dumps(trace_ids),
+                        json_dumps(eval_report),
                         status,
                         decision_note,
                         now,
@@ -513,12 +510,11 @@ class EvolutionEngine:
                     ),
                 )
                 placeholders = ",".join("?" for _ in trace_ids)
-                self.agent_store.conn.execute(
+                conn.execute(
                     f"UPDATE evolution_traces SET distilled = 1 WHERE id IN ({placeholders})",
                     trace_ids,
                 )
-                self.agent_store.conn.commit()
-                row = self.agent_store.conn.execute(
+                row = conn.execute(
                     "SELECT * FROM evolution_proposals WHERE id = ?",
                     (pid,),
                 ).fetchone()
@@ -528,8 +524,8 @@ class EvolutionEngine:
 
     # ---------------------------------------------------------------- Proposals
     def get_proposal(self, proposal_id: str) -> dict[str, Any] | None:
-        with self.agent_store._lock:
-            row = self.agent_store.conn.execute(
+        with self.agent_store.read() as conn:
+            row = conn.execute(
                 "SELECT * FROM evolution_proposals WHERE id = ?",
                 (proposal_id,),
             ).fetchone()
@@ -537,14 +533,14 @@ class EvolutionEngine:
 
     def list_proposals(self, *, status: str | None = "pending", limit: int = 50) -> list[dict[str, Any]]:
         lim = max(1, min(200, int(limit)))
-        with self.agent_store._lock:
+        with self.agent_store.read() as conn:
             if status and status != "all":
-                rows = self.agent_store.conn.execute(
+                rows = conn.execute(
                     "SELECT * FROM evolution_proposals WHERE status = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
                     (status, lim),
                 ).fetchall()
             else:
-                rows = self.agent_store.conn.execute(
+                rows = conn.execute(
                     "SELECT * FROM evolution_proposals ORDER BY created_at DESC, rowid DESC LIMIT ?",
                     (lim,),
                 ).fetchall()
@@ -561,8 +557,8 @@ class EvolutionEngine:
             raise ValueError(f"非法进化提案审批结果：{decision}")
         now = _now_iso()
 
-        with self.agent_store._lock:
-            prev_row = self.agent_store.conn.execute(
+        with self.agent_store.read() as conn:
+            prev_row = conn.execute(
                 "SELECT * FROM evolution_proposals WHERE id = ?",
                 (proposal_id,),
             ).fetchone()
@@ -573,13 +569,12 @@ class EvolutionEngine:
         if decision == "rejected":
             if prev["status"] != "pending":
                 raise ValueError(f"提案 {proposal_id} 当前状态为 {prev['status']}，不可重复审批")
-            with self.agent_store._lock:
-                self.agent_store.conn.execute(
+            with self.agent_store.transaction() as conn:
+                conn.execute(
                     "UPDATE evolution_proposals SET status = 'rejected', decision_note = ?, decided_at = ? WHERE id = ?",
                     (note.strip(), now, proposal_id),
                 )
-                self.agent_store.conn.commit()
-                row = self.agent_store.conn.execute(
+                row = conn.execute(
                     "SELECT * FROM evolution_proposals WHERE id = ?",
                     (proposal_id,),
                 ).fetchone()
@@ -592,12 +587,11 @@ class EvolutionEngine:
         )
         if not eval_report["passed"]:
             err_msg = "安全评估闸门未通过，拒绝上线：" + "；".join(eval_report["errors"])
-            with self.agent_store._lock:
-                self.agent_store.conn.execute(
+            with self.agent_store.transaction() as conn:
+                conn.execute(
                     "UPDATE evolution_proposals SET status = 'rejected', eval_report_json = ?, decision_note = ?, decided_at = ? WHERE id = ?",
-                    (json.dumps(eval_report, ensure_ascii=False), err_msg, now, proposal_id),
+                    (json_dumps(eval_report), err_msg, now, proposal_id),
                 )
-                self.agent_store.conn.commit()
             raise EvalGateError(err_msg, eval_report)
 
         if prev["status"] != "pending":
@@ -607,12 +601,12 @@ class EvolutionEngine:
         domain = prev["domain"]
         proposed_md = prev["proposed_md"]
 
-        with self.agent_store._lock:
-            active_row = self.agent_store.conn.execute(
+        with self.agent_store.transaction() as conn:
+            active_row = conn.execute(
                 "SELECT * FROM evolution_skills WHERE skill_key = ? AND status = 'active' ORDER BY version DESC LIMIT 1",
                 (skill_key,),
             ).fetchone()
-            mx_row = self.agent_store.conn.execute(
+            mx_row = conn.execute(
                 "SELECT COALESCE(MAX(version), 0) AS mx FROM evolution_skills WHERE skill_key = ?",
                 (skill_key,),
             ).fetchone()
@@ -623,12 +617,12 @@ class EvolutionEngine:
             title = _extract_title(proposed_md, fallback_title)
             trigger_hint = _extract_trigger_hint(proposed_md, fallback_trigger)
 
-            self.agent_store.conn.execute(
+            conn.execute(
                 "UPDATE evolution_skills SET status = 'archived', updated_at = ? WHERE skill_key = ? AND status = 'active'",
                 (now, skill_key),
             )
             sid = f"skl_{uuid.uuid4().hex[:14]}"
-            self.agent_store.conn.execute(
+            conn.execute(
                 "INSERT INTO evolution_skills("
                 "id, skill_key, version, domain, title, trigger_hint, content_md, status, "
                 "parent_version, proposal_id, created_at, updated_at"
@@ -647,16 +641,15 @@ class EvolutionEngine:
                     now,
                 ),
             )
-            self.agent_store.conn.execute(
+            conn.execute(
                 "UPDATE evolution_proposals SET status = 'approved', eval_report_json = ?, decision_note = ?, decided_at = ? WHERE id = ?",
-                (json.dumps(eval_report, ensure_ascii=False), note.strip(), now, proposal_id),
+                (json_dumps(eval_report), note.strip(), now, proposal_id),
             )
-            self.agent_store.conn.commit()
-            prop_row = self.agent_store.conn.execute(
+            prop_row = conn.execute(
                 "SELECT * FROM evolution_proposals WHERE id = ?",
                 (proposal_id,),
             ).fetchone()
-            skill_row = self.agent_store.conn.execute(
+            skill_row = conn.execute(
                 "SELECT * FROM evolution_skills WHERE id = ?",
                 (sid,),
             ).fetchone()
@@ -677,8 +670,8 @@ class EvolutionEngine:
             "rationale": str(row["rationale"] or ""),
             "current_md": str(row["current_md"] or ""),
             "proposed_md": str(row["proposed_md"]),
-            "trace_ids": json.loads(row["trace_ids_json"] or "[]"),
-            "eval_report": json.loads(row["eval_report_json"] or "{}"),
+            "trace_ids": json_loads(row["trace_ids_json"], []),
+            "eval_report": json_loads(row["eval_report_json"], {}),
             "status": str(row["status"]),
             "decision_note": str(row["decision_note"] or ""),
             "created_at": str(row["created_at"]),
@@ -687,29 +680,29 @@ class EvolutionEngine:
 
     # ---------------------------------------------------------------- Skills & Rollback
     def list_skills(self, *, status: str | None = "active") -> list[dict[str, Any]]:
-        with self.agent_store._lock:
+        with self.agent_store.read() as conn:
             if status and status != "all":
-                rows = self.agent_store.conn.execute(
+                rows = conn.execute(
                     "SELECT * FROM evolution_skills WHERE status = ? ORDER BY skill_key ASC, version DESC",
                     (status,),
                 ).fetchall()
             else:
-                rows = self.agent_store.conn.execute(
+                rows = conn.execute(
                     "SELECT * FROM evolution_skills ORDER BY skill_key ASC, version DESC"
                 ).fetchall()
         return [self._decode_skill(r) for r in rows]
 
     def get_active_skill(self, skill_key: str) -> dict[str, Any] | None:
-        with self.agent_store._lock:
-            row = self.agent_store.conn.execute(
+        with self.agent_store.read() as conn:
+            row = conn.execute(
                 "SELECT * FROM evolution_skills WHERE skill_key = ? AND status = 'active' ORDER BY version DESC LIMIT 1",
                 (skill_key,),
             ).fetchone()
         return self._decode_skill(row) if row is not None else None
 
     def list_skill_versions(self, skill_key: str) -> list[dict[str, Any]]:
-        with self.agent_store._lock:
-            rows = self.agent_store.conn.execute(
+        with self.agent_store.read() as conn:
+            rows = conn.execute(
                 "SELECT * FROM evolution_skills WHERE skill_key = ? ORDER BY version DESC",
                 (skill_key,),
             ).fetchall()
@@ -718,8 +711,8 @@ class EvolutionEngine:
     def rollback_skill(self, skill_key: str, *, target_version: int | None = None) -> dict[str, Any]:
         """将技能回滚至指定历史版本（默认回退至上一版本），保留全部历史审计记录并推进 skill_index Epoch。"""
         now = _now_iso()
-        with self.agent_store._lock:
-            rows = self.agent_store.conn.execute(
+        with self.agent_store.transaction() as conn:
+            rows = conn.execute(
                 "SELECT * FROM evolution_skills WHERE skill_key = ? ORDER BY version DESC",
                 (skill_key,),
             ).fetchall()
@@ -750,16 +743,15 @@ class EvolutionEngine:
                             raise ValueError(f"技能 {skill_key} 没有可回滚的历史版本")
                         target = older[0]
 
-            self.agent_store.conn.execute(
+            conn.execute(
                 "UPDATE evolution_skills SET status = 'archived', updated_at = ? WHERE skill_key = ? AND status = 'active'",
                 (now, skill_key),
             )
-            self.agent_store.conn.execute(
+            conn.execute(
                 "UPDATE evolution_skills SET status = 'active', updated_at = ? WHERE id = ?",
                 (now, target["id"]),
             )
-            self.agent_store.conn.commit()
-            restored_row = self.agent_store.conn.execute(
+            restored_row = conn.execute(
                 "SELECT * FROM evolution_skills WHERE id = ?",
                 (target["id"],),
             ).fetchone()
@@ -823,12 +815,12 @@ class EvolutionEngine:
             "- 明确标注是否影响购房目标落地月，避免只看单车价格忽略联动现金流。\n"
         )
 
-        with self.agent_store._lock:
-            has_skill = self.agent_store.conn.execute(
+        with self.agent_store.transaction() as conn:
+            has_skill = conn.execute(
                 "SELECT 1 FROM evolution_skills WHERE skill_key = 'ledger.review_style' LIMIT 1"
             ).fetchone()
             if has_skill is None:
-                self.agent_store.conn.execute(
+                conn.execute(
                     "INSERT INTO evolution_skills("
                     "id, skill_key, version, domain, title, trigger_hint, content_md, status, "
                     "parent_version, proposal_id, created_at, updated_at"
@@ -847,15 +839,15 @@ class EvolutionEngine:
                 )
                 seeded_skill = True
 
-            has_prop = self.agent_store.conn.execute(
+            has_prop = conn.execute(
                 "SELECT 1 FROM evolution_proposals WHERE id = 'evp_demo_car_compare' LIMIT 1"
             ).fetchone()
             if has_prop is None:
-                has_trace = self.agent_store.conn.execute(
+                has_trace = conn.execute(
                     "SELECT 1 FROM evolution_traces WHERE id = 'trc_demo_car_style_1' LIMIT 1"
                 ).fetchone()
                 if has_trace is None:
-                    self.agent_store.conn.execute(
+                    conn.execute(
                         "INSERT INTO evolution_traces("
                         "id, session_id, domain, kind, original_output, user_correction, context_json, distilled, created_at"
                         ") VALUES(?,?,?,?,?,?,?,1,?)",
@@ -866,7 +858,7 @@ class EvolutionEngine:
                             "style_preference",
                             "文字分段罗列各候选方案参数",
                             "以后对比候选车型时直接用简洁表格列出落地价、首期、月供与对购房落地月的影响",
-                            json.dumps({"source": "demo_seed"}, ensure_ascii=False),
+                            json_dumps({"source": "demo_seed"}),
                             ts,
                         ),
                     )
@@ -875,7 +867,7 @@ class EvolutionEngine:
                     skill_key="car.style_preference",
                     trigger_hint="对比两款及以上意向车型的首期投入、月供与综合评分时加载",
                 )
-                self.agent_store.conn.execute(
+                conn.execute(
                     "INSERT INTO evolution_proposals("
                     "id, skill_key, domain, proposal_kind, title, rationale, current_md, proposed_md, "
                     "trace_ids_json, eval_report_json, status, decision_note, created_at, decided_at"
@@ -889,13 +881,12 @@ class EvolutionEngine:
                         "基于演示纠偏轨迹蒸馏，已通过安全红线与字符预算检查，等待人工审批上线。",
                         "",
                         demo_proposal_md,
-                        json.dumps(["trc_demo_car_style_1"], ensure_ascii=False),
-                        json.dumps(eval_report, ensure_ascii=False),
+                        json_dumps(["trc_demo_car_style_1"]),
+                        json_dumps(eval_report),
                         ts,
                     ),
                 )
                 seeded_proposal = True
-            self.agent_store.conn.commit()
 
         if seeded_skill:
             self.epoch_bus.bump("skill_index")

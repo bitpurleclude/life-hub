@@ -7,6 +7,7 @@ import logging
 import re
 import threading
 import uuid
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Literal
 
@@ -19,7 +20,14 @@ from lifehub.core.radar import (
     compute_fingerprint,
     compute_next_run,
 )
-from lifehub.infra.llm import DeepSeekClient, LLMCallResult, LLMClientError, extract_json_object
+from lifehub.infra.llm import (
+    DeepSeekClient,
+    LLMCallResult,
+    LLMClientError,
+    ModelTurnResult,
+    estimate_cost_cny,
+    extract_json_object,
+)
 from lifehub.infra.notify import sanitize_http_url, send_webhook
 from lifehub.infra.scheduler import IntervalScheduler
 from lifehub.infra.time import SHANGHAI_TZ
@@ -368,13 +376,38 @@ class CarRadarRunner:
         settings: Settings,
         store: StateStore,
         client_factory: Callable[[Settings], DeepSeekRadarClient] | None = None,
+        agent_store: Any | None = None,
     ):
         self.settings = settings
         self.store = store
+        self.agent_store = agent_store
+        self._custom_client_factory = client_factory
         self._client_factory = client_factory or self._default_client
         self._run_lock = threading.Lock()
+        self._submit_lock = threading.Lock()
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="car-radar")
+        self._active_future: Future[None] | None = None
         self._active_run_id: str | None = None
         self._active_mode: RadarMode | None = None
+
+    def shutdown(self, *, wait: bool = False) -> None:
+        """优雅关闭后台雷达执行线程池。"""
+        self._executor.shutdown(wait=wait, cancel_futures=not wait)
+
+    def _check_budget(self, today_iso: str) -> None:
+        if self.agent_store is None:
+            return
+        summary = self.agent_store.budget_summary(today_iso=today_iso)
+        day_cost = float(summary["today"]["est_cost_cny"])
+        mon_cost = float(summary["month"]["est_cost_cny"])
+        if self.settings.agent_daily_budget_cny > 0 and day_cost >= self.settings.agent_daily_budget_cny:
+            raise RadarError(
+                f"已触发每日预算熔断（当日估算 {day_cost:.4f} 元 >= 上限 {self.settings.agent_daily_budget_cny:.2f} 元）"
+            )
+        if self.settings.agent_monthly_budget_cny > 0 and mon_cost >= self.settings.agent_monthly_budget_cny:
+            raise RadarError(
+                f"已触发每月预算熔断（当月估算 {mon_cost:.4f} 元 >= 上限 {self.settings.agent_monthly_budget_cny:.2f} 元）"
+            )
 
     @staticmethod
     def _default_client(s: Settings) -> DeepSeekRadarClient:
@@ -442,14 +475,20 @@ class CarRadarRunner:
         thinking = mode == "monthly"
         model_label = f"{model} (thinking)" if thinking else model
         now_dt = datetime.now(SHANGHAI_TZ)
+        today_iso = now_dt.date().isoformat()
         started_iso = now_dt.isoformat(timespec="seconds")
 
-        # 单日调用熔断保护（CLI dry_run 不计）
+        # 单日调用熔断与统一预算检查（CLI dry_run 不计）
         if not dry_run:
             day_start = now_dt.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
             if self.store.count_radar_runs_since(day_start) >= MAX_DAILY_RUNS:
                 self._run_lock.release()
                 raise RadarError(f"今日在线检索已达安全上限（{MAX_DAILY_RUNS} 次），请明日再试")
+            try:
+                self._check_budget(today_iso)
+            except RadarError:
+                self._run_lock.release()
+                raise
 
         self._active_run_id = run_id
         self._active_mode = mode
@@ -463,7 +502,33 @@ class CarRadarRunner:
             )
 
         try:
-            client = self._client_factory(self.settings)
+            recorded_by_client = False
+            if self._custom_client_factory is not None:
+                client = self._custom_client_factory(self.settings)
+            else:
+                if not self.settings.deepseek_api_key:
+                    raise RadarError("服务端尚未配置 LIFEHUB_DEEPSEEK_API_KEY，无法在线发起 DeepSeek 联网检索")
+
+                def _record_usage(turn: ModelTurnResult) -> None:
+                    if self.agent_store is not None:
+                        self.agent_store.record_budget_usage(
+                            model_id=turn.model or model,
+                            task_type="car_radar",
+                            input_tokens=turn.input_tokens,
+                            cached_input_tokens=turn.cached_input_tokens,
+                            output_tokens=turn.output_tokens,
+                            est_cost_cny=turn.est_cost_cny,
+                            usage_date=today_iso,
+                        )
+
+                client = DeepSeekRadarClient(
+                    api_key=self.settings.deepseek_api_key,
+                    base_url=self.settings.deepseek_base_url,
+                    web_tools=self.settings.deepseek_web_tools,
+                    usage_recorder=_record_usage if self.agent_store is not None else None,
+                    budget_checker=(lambda: self._check_budget(today_iso)) if self.agent_store is not None else None,
+                )
+                recorded_by_client = self.agent_store is not None
             cfg = self.effective_config(world)
             defaults = world.car_radar_config or CarRadarDefaults()
             lookback = defaults.lookback_days_monthly if mode == "monthly" else defaults.lookback_days_routine
@@ -490,6 +555,25 @@ class CarRadarRunner:
                     thinking=thinking,
                     timeout_seconds=240 if thinking else 120,
                 )
+                if self.agent_store is not None and not recorded_by_client:
+                    cached_tok = int(getattr(res, "cached_tokens", 0) or 0)
+                    est_cost = float(getattr(res, "est_cost_cny", 0.0) or 0.0)
+                    if est_cost == 0.0 and (res.prompt_tokens or res.completion_tokens):
+                        est_cost = estimate_cost_cny(
+                            input_tokens=res.prompt_tokens,
+                            cached_input_tokens=cached_tok,
+                            output_tokens=res.completion_tokens,
+                            is_local=False,
+                        )
+                    self.agent_store.record_budget_usage(
+                        model_id=res.model or model,
+                        task_type="car_radar",
+                        input_tokens=res.prompt_tokens,
+                        cached_input_tokens=cached_tok,
+                        output_tokens=res.completion_tokens,
+                        est_cost_cny=est_cost,
+                        usage_date=today_iso,
+                    )
                 total_prompt_tokens += res.prompt_tokens
                 total_completion_tokens += res.completion_tokens
                 parsed = extract_json_object(res.content)
@@ -583,41 +667,42 @@ class CarRadarRunner:
         trigger: RadarTrigger = "manual",
     ) -> dict[str, Any]:
         """异步触发巡检（用于网页端点击“立即检索”），立即返回运行记录。"""
-        if self.is_running:
-            raise RadarError(f"当前已有巡检任务（{self._active_run_id}）正在运行，请稍候")
-        if not self.api_configured:
-            raise RadarError("服务端尚未配置 LIFEHUB_DEEPSEEK_API_KEY，请先在环境变量中配置后再触发在线检索")
+        with self._submit_lock:
+            if self.is_running or (self._active_future is not None and not self._active_future.done()):
+                raise RadarError(f"当前已有巡检任务（{self._active_run_id or 'queued'}）正在运行，请稍候")
+            if not self.api_configured:
+                raise RadarError("服务端尚未配置 LIFEHUB_DEEPSEEK_API_KEY，请先在环境变量中配置后再触发在线检索")
 
-        now_dt = datetime.now(SHANGHAI_TZ)
-        day_start = now_dt.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
-        if self.store.count_radar_runs_since(day_start) >= MAX_DAILY_RUNS:
-            raise RadarError(f"今日在线检索已达安全上限（{MAX_DAILY_RUNS} 次），请明日再试")
+            now_dt = datetime.now(SHANGHAI_TZ)
+            day_start = now_dt.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
+            if self.store.count_radar_runs_since(day_start) >= MAX_DAILY_RUNS:
+                raise RadarError(f"今日在线检索已达安全上限（{MAX_DAILY_RUNS} 次），请明日再试")
+            self._check_budget(now_dt.date().isoformat())
 
-        run_id = f"run-{now_dt.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
-        model = (
-            self.settings.deepseek_model_monthly
-            if mode == "monthly"
-            else self.settings.deepseek_model_routine
-        )
-        model_label = f"{model} (thinking)" if mode == "monthly" else model
-        rec = self.store.create_radar_run(
-            run_id=run_id,
-            mode=mode,
-            trigger=trigger,
-            model=model_label,
-            started_at=now_dt.isoformat(timespec="seconds"),
-        )
+            run_id = f"run-{now_dt.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
+            model = (
+                self.settings.deepseek_model_monthly
+                if mode == "monthly"
+                else self.settings.deepseek_model_routine
+            )
+            model_label = f"{model} (thinking)" if mode == "monthly" else model
+            rec = self.store.create_radar_run(
+                run_id=run_id,
+                mode=mode,
+                trigger=trigger,
+                model=model_label,
+                started_at=now_dt.isoformat(timespec="seconds"),
+            )
 
-        def _worker() -> None:
-            try:
-                self.run_sync(world, mode=mode, trigger=trigger, existing_run_id=run_id)
-            except Exception:
-                # 失败状态已由 run_sync 写入数据库
-                pass
+            def _worker() -> None:
+                try:
+                    self.run_sync(world, mode=mode, trigger=trigger, existing_run_id=run_id)
+                except Exception:
+                    # 失败状态已由 run_sync 写入数据库
+                    pass
 
-        t = threading.Thread(target=_worker, name=f"car-radar-{run_id}", daemon=True)
-        t.start()
-        return rec
+            self._active_future = self._executor.submit(_worker)
+            return rec
 
 
 class CarRadarScheduler(IntervalScheduler):

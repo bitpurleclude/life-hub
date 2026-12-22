@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from lifehub.api.routes.car import _resolve_car_finance
-from lifehub.api.routes.house import build_house_baseline, find_house_scenario
+from lifehub.services.car_service import resolve_car_finance
+from lifehub.services.house_service import build_house_baseline, find_house_scenario
 from lifehub.core.finance import round_fen
 from lifehub.core.house import house_calc, resolve_house_inputs, scenario_inputs
 from lifehub.core.plan import car_house_plan, delay_months
@@ -63,13 +63,16 @@ def _house_simulate_plan(ctx: ToolContext, args: dict[str, Any]) -> dict[str, An
         fund_monthly_yuan=args.get("fund_monthly_yuan"),
     )
     r = house_calc(inp)
+    fund_used_yuan = round_fen(max(0.0, inp.down_yuan - r.down_cash_yuan)) if inp.fund_direct else 0.0
     return {
         "scenario_id": sc.id,
         "scenario_name": sc.name,
         "custom": is_custom,
         "basis": baseline.basis,
         "cash_needed_yuan": round_fen(r.cash_needed_yuan),
-        "fund_used_yuan": round_fen(r.fund_used_yuan),
+        "down_cash_yuan": round_fen(r.down_cash_yuan),
+        "fund_used_yuan": fund_used_yuan,
+        "fund_balance_at_ready_yuan": round_fen(r.fund_balance_at_ready_yuan),
         "monthly_payment_yuan": round_fen(r.monthly_payment_yuan),
         "total_interest_yuan": round_fen(r.total_interest_yuan),
         "months_to_ready": r.months_to_ready,
@@ -124,7 +127,7 @@ def _linkage_simulate_car_house(ctx: ToolContext, args: dict[str, Any]) -> dict[
         raise ToolExecutionError("not_found", f"候选车型 {car_id_filter} 不存在")
     brands_by_id = w.brand_map()
     pairs = [
-        (c, _resolve_car_finance(w, c, brands_by_id, dp, plan, "best", {}, ctx.today())[0].finance)
+        (c, resolve_car_finance(w, c, brands_by_id, dp, plan, "best", {}, ctx.today())[0].finance)
         for c in target_cars
     ]
     base_res, rows = car_house_plan(pairs, base)
@@ -160,7 +163,7 @@ def register_house_tools(registry: ToolRegistry) -> None:
             tier="T0",
             privacy_level="P1",
             cache_policy="DOMAIN_READ",
-            epoch_deps=("data_git", "ledger", "house", "workspace"),
+            epoch_deps=("data_git", "ledger", "house"),
             input_schema={"type": "object", "properties": {}, "additionalProperties": False},
             handler=_house_get_scenarios,
         )

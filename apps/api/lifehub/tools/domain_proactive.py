@@ -39,7 +39,7 @@ def register_proactive_tools(registry: ToolRegistry) -> None:
             tier="T0",
             privacy_level="P1",
             cache_policy="DOMAIN_READ",
-            epoch_deps=("ledger", "tasks", "radar"),
+            epoch_deps=("proactive", "ledger", "tasks", "radar"),
             input_schema={
                 "type": "object",
                 "properties": {

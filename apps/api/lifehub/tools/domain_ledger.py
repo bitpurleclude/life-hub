@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from lifehub.core.finance import round_fen
-from lifehub.ledger import PENDING_SQL
+from lifehub.ledger import EFF_CATEGORY, EFF_DIRECTION, PENDING_SQL, TX_JOIN
 from lifehub.tools.gateway import ToolExecutionError
 from lifehub.tools.privacy import PrivacyProjector
 from lifehub.tools.registry import ToolContext, ToolRegistry, ToolSpec
@@ -163,8 +163,8 @@ def _ledger_run_recon(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     # 真实模式执行轻量账本勾稽巡检：统计待确认、未分类支出与缺内容键记录，并写入 recon_runs
     pending_cnt = led.pending_count()
     uncat = led.q1(
-        "SELECT COUNT(*) AS n FROM transactions WHERE COALESCE(category_user, category_auto, '') = '' "
-        "AND COALESCE(direction_user, direction, '') = 'expense'"
+        f"SELECT COUNT(*) AS n FROM transactions t {TX_JOIN} "
+        f"WHERE COALESCE({EFF_CATEGORY}, '') = '' AND {EFF_DIRECTION} = 'expense'"
     )
     uncat_cnt = int(uncat["n"]) if uncat else 0
     findings: list[dict[str, str]] = []

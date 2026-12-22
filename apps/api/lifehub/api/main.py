@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from lifehub import __version__
@@ -30,6 +31,7 @@ from lifehub.cache import CacheStore, EpochBus, Singleflight, SnapshotManager, S
 from lifehub.edge import EdgeManager
 from lifehub.evolution import EvolutionEngine
 from lifehub.im import FeishuAdapter
+from lifehub.infra.http import close_http_client
 from lifehub.ledger import connect
 from lifehub.ledger_demo import seed_demo
 from lifehub.mcp import MCPServer, create_mcp_http_router
@@ -88,12 +90,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
-            if pro_sched is not None:
-                pro_sched.stop()
-            if stmt_sched is not None:
-                stmt_sched.stop()
-            if sched is not None:
-                sched.stop()
+            for name, obj, method in (
+                ("proactive_scheduler", pro_sched, "stop"),
+                ("statement_scheduler", stmt_sched, "stop"),
+                ("radar_scheduler", sched, "stop"),
+                ("agent_runtime", getattr(app_inst.state, "agent_runtime", None), "shutdown"),
+                ("radar_runner", getattr(app_inst.state, "radar_runner", None), "shutdown"),
+                ("feishu_adapter", getattr(app_inst.state, "feishu_adapter", None), "shutdown"),
+                ("tool_gateway", getattr(app_inst.state, "tool_gateway", None), "shutdown"),
+            ):
+                if obj is not None:
+                    try:
+                        getattr(obj, method)()
+                    except Exception:
+                        logger.warning("关闭组件 %s 失败", name, exc_info=True)
+            try:
+                close_http_client()
+            except Exception:
+                logger.warning("关闭共享 HTTP 客户端失败", exc_info=True)
+            for name, obj in (
+                ("ledger", getattr(app_inst.state, "ledger", None)),
+                ("cache_store", getattr(app_inst.state, "cache_store", None)),
+                ("agent_store", getattr(app_inst.state, "agent_store", None)),
+                ("state", getattr(app_inst.state, "state", None)),
+            ):
+                if obj is not None:
+                    try:
+                        obj.close()
+                    except Exception:
+                        logger.warning("关闭存储 %s 失败", name, exc_info=True)
 
     app = FastAPI(
         title="life-hub API",
@@ -107,17 +132,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.login_limiter = LoginRateLimiter()
     if not settings.demo:
-        backup_real_databases(settings.state_db, settings.ledger_db, settings.effective_agent_db)
+        backup_real_databases(
+            settings.state_db,
+            settings.ledger_db,
+            settings.effective_agent_db,
+            vault_dir=settings.effective_vault_dir,
+        )
     fixed_now = f"{settings.fixed_today.isoformat()}T00:00:00" if settings.fixed_today is not None else None
     app.state.state = StateStore(settings.state_db, fixed_now=fixed_now)
     if settings.demo:
         seed_demo_radar(app.state.state, fixed_today=settings.fixed_today)
-    app.state.radar_runner = CarRadarRunner(settings=settings, store=app.state.state)
-    app.state.radar_scheduler = CarRadarScheduler(
-        settings=settings,
-        store=app.state.state,
-        runner=app.state.radar_runner,
-    )
     app.state.ledger_manager = None
     if settings.demo:
         app.state.ledger = seed_demo(connect())
@@ -141,17 +165,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return led_local
         return app.state.ledger
 
-    app.state.bill_pipeline = BillPipeline(
-        settings=settings,
-        ledger_provider=_current_ledger,
-        ledger_manager_provider=lambda: app.state.ledger_manager,
-    )
-    app.state.statement_runner = StatementSyncRunner(settings=settings, ledger_provider=_current_ledger)
-    app.state.statement_scheduler = StatementSyncScheduler(
-        settings=settings,
-        runner=app.state.bill_pipeline,
-    )
-
     # M1/M2/M3：缓存总线、统一工具网关、MCP Server 与 Agent 运行时
     app.state.cache_store = CacheStore(settings.effective_cache_db)
     app.state.epoch_bus = EpochBus(
@@ -159,6 +172,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         data_root=settings.data_root,
         ledger_provider=_current_ledger,
     )
+
+    def _bump_ledger_epoch() -> None:
+        app.state.epoch_bus.bump("ledger")
+
+    if app.state.ledger_manager is not None:
+        app.state.ledger_manager.set_on_ledger_change(_bump_ledger_epoch)
+    elif app.state.ledger is not None:
+        app.state.ledger.set_on_write_callback(_bump_ledger_epoch)
+
     sf = Singleflight()
     app.state.snapshots = SnapshotManager(
         cache=app.state.cache_store,
@@ -167,6 +189,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.spillover = SpilloverManager(app.state.cache_store)
     app.state.agent_store = AgentStore(settings.effective_agent_db)
+    app.state.radar_runner = CarRadarRunner(
+        settings=settings,
+        store=app.state.state,
+        agent_store=app.state.agent_store,
+    )
+    app.state.radar_scheduler = CarRadarScheduler(
+        settings=settings,
+        store=app.state.state,
+        runner=app.state.radar_runner,
+    )
+    app.state.bill_pipeline = BillPipeline(
+        settings=settings,
+        ledger_provider=_current_ledger,
+        ledger_manager_provider=lambda: app.state.ledger_manager,
+    )
+    app.state.statement_runner = StatementSyncRunner(
+        settings=settings,
+        ledger_provider=_current_ledger,
+        agent_store=app.state.agent_store,
+        epoch_bus=app.state.epoch_bus,
+    )
+    app.state.statement_scheduler = StatementSyncScheduler(
+        settings=settings,
+        runner=app.state.bill_pipeline,
+    )
     app.state.vault_manager = VaultManager(
         vault_dir=settings.effective_vault_dir,
         agent_store=app.state.agent_store,
@@ -196,7 +243,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         router=app.state.model_router,
     )
 
-    def _mcp_ctx_factory(channel: str) -> ToolContext:
+    def make_tool_context(channel: str, *, readonly_mode: bool = False) -> ToolContext:
         return ToolContext(
             world_provider=lambda: get_world(settings.data_root, settings.demo),
             state=app.state.state,
@@ -211,12 +258,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             vault_manager=app.state.vault_manager,
             evolution_engine=app.state.evolution_engine,
             channel=channel,
-            readonly_mode=settings.mcp_readonly,
+            readonly_mode=readonly_mode,
         )
+
+    app.state.tool_context_factory = make_tool_context
 
     app.state.mcp_server = MCPServer(
         gateway=app.state.tool_gateway,
-        context_factory=_mcp_ctx_factory,
+        context_factory=lambda channel: make_tool_context(channel, readonly_mode=settings.mcp_readonly),
     )
     app.state.proactive_engine = ProactiveEngine(
         settings=settings,
@@ -225,37 +274,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         world_provider=lambda: get_world(settings.data_root, settings.demo),
         ledger_provider=_current_ledger,
         today_provider=lambda: settings.fixed_today or date.today(),
+        epoch_bus=app.state.epoch_bus,
     )
     app.state.proactive_scheduler = ProactiveScheduler(
         settings=settings,
         engine=app.state.proactive_engine,
     )
-
-    def _im_ctx_factory(channel: str) -> ToolContext:
-        return ToolContext(
-            world_provider=lambda: get_world(settings.data_root, settings.demo),
-            state=app.state.state,
-            ledger_provider=_current_ledger,
-            settings=settings,
-            today_provider=lambda: settings.fixed_today or date.today(),
-            epoch_bus=app.state.epoch_bus,
-            cache=app.state.cache_store,
-            snapshots=app.state.snapshots,
-            spillover=app.state.spillover,
-            agent_store=app.state.agent_store,
-            vault_manager=app.state.vault_manager,
-            evolution_engine=app.state.evolution_engine,
-            channel=channel,
-            readonly_mode=False,
-        )
-
     app.state.feishu_adapter = FeishuAdapter(
         settings=settings,
         agent_store=app.state.agent_store,
         cache_store=app.state.cache_store,
         epoch_bus=app.state.epoch_bus,
         runtime=app.state.agent_runtime,
-        context_factory=_im_ctx_factory,
+        context_factory=lambda channel: make_tool_context(channel, readonly_mode=False),
     )
 
     @app.middleware("http")
@@ -280,7 +311,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "服务端未配置鉴权凭据（请配置 LIFEHUB_AUTH_PASSWORD_HASH 或 LIFEHUB_API_TOKEN）",
                     request,
                 )
-            user = authenticate_request(request, settings, app.state.state)
+            user = await run_in_threadpool(authenticate_request, request, settings, app.state.state)
             if user is None:
                 return _error(401, "unauthorized", "请先登录或提供有效的 API 令牌", request)
 

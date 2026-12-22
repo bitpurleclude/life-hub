@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""飞书机器人适配层：事件验签、24h 幂等去重、私信对话路由与 Tier 2 交互审批卡片。"""
+"""飞书机器人适配层：事件验签、24h 幂等去重、有界线程池、单会话串行锁与 Tier 2 交互审批卡片。"""
 from __future__ import annotations
 
 import hashlib
@@ -9,15 +9,16 @@ import logging
 import re
 import threading
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from lifehub.agent.db import AgentStore
 from lifehub.agent.runtime import AgentRuntime
 from lifehub.cache.epoch import EpochBus
 from lifehub.cache.store import CacheStore
+from lifehub.infra.http import get_http_client
+from lifehub.services.proposal_service import decide_tier2_proposal
 from lifehub.settings import Settings
 from lifehub.tools.registry import ToolContext
 
@@ -86,7 +87,7 @@ def build_proposal_card(
 
 
 class FeishuClient:
-    """轻量飞书 Open API 客户端（带 tenant_access_token 内存缓存）。"""
+    """轻量飞书 Open API 客户端（复用共享 httpx 连接池 + tenant_access_token 内存缓存）。"""
 
     BASE_URL = "https://open.feishu.cn/open-apis"
 
@@ -102,10 +103,14 @@ class FeishuClient:
             if self._token and time.monotonic() < self._token_expires_at - 120:
                 return self._token
             url = f"{self.BASE_URL}/auth/v3/tenant_access_token/internal"
-            body = json.dumps({"app_id": self.app_id, "app_secret": self.app_secret}).encode("utf-8")
-            req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            resp = get_http_client().post(
+                url,
+                json={"app_id": self.app_id, "app_secret": self.app_secret},
+                headers={"Content-Type": "application/json"},
+                timeout=10,
+            )
+            resp.raise_for_status()
+            data = resp.json()
             if int(data.get("code", -1)) != 0 or not data.get("tenant_access_token"):
                 raise RuntimeError(f"获取飞书 tenant_access_token 失败：{data.get('msg')}")
             self._token = str(data["tenant_access_token"])
@@ -122,17 +127,16 @@ class FeishuClient:
                 "msg_type": msg_type,
                 "content": json.dumps(content, ensure_ascii=False),
             }
-            req = urllib.request.Request(
+            resp = get_http_client().post(
                 url,
-                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                json=payload,
                 headers={
                     "Content-Type": "application/json",
                     "Authorization": f"Bearer {token}",
                 },
-                method="POST",
+                timeout=15,
             )
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                return 200 <= int(getattr(resp, "status", 200)) < 300
+            return 200 <= int(resp.status_code) < 300
         except Exception as exc:  # pragma: no cover - 外网降级
             logger.warning("飞书消息回复失败：%s", exc)
             return False
@@ -160,6 +164,9 @@ class FeishuAdapter:
         self.runtime = runtime
         self.context_factory = context_factory
         self.async_dispatch = async_dispatch
+        self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="lifehub-feishu")
+        self._session_locks_guard = threading.Lock()
+        self._session_locks: dict[str, threading.Lock] = {}
         if sender is not None:
             self._sender = sender
         elif settings.feishu_app_id and settings.feishu_app_secret:
@@ -167,6 +174,18 @@ class FeishuAdapter:
             self._sender = lambda mid, mtype, content: client.reply_message(mid, msg_type=mtype, content=content)
         else:
             self._sender = lambda _mid, _mtype, _content: False
+
+    def shutdown(self, *, wait: bool = False) -> None:
+        """优雅关闭飞书消息处理线程池。"""
+        self._executor.shutdown(wait=wait, cancel_futures=not wait)
+
+    def _get_session_lock(self, key: str) -> threading.Lock:
+        with self._session_locks_guard:
+            lock = self._session_locks.get(key)
+            if lock is None:
+                lock = threading.Lock()
+                self._session_locks[key] = lock
+            return lock
 
     def verify_token(self, payload: dict[str, Any]) -> bool:
         expected = (self.settings.feishu_verification_token or "").strip()
@@ -252,40 +271,41 @@ class FeishuAdapter:
                 logger.exception("处理飞书私信异常：%s", exc)
 
         if self.async_dispatch:
-            threading.Thread(target=_process, daemon=True, name="feishu-turn").start()
+            self._executor.submit(_process)
         else:
             _process()
         return 200, {"ok": True, "accepted": True}
 
     def _run_user_turn(self, *, open_id: str, message_id: str, text: str) -> None:
-        sess = self.agent_store.get_or_create_im_session(
-            channel="feishu",
-            external_user_id=open_id,
-            active_model=self.settings.agent_model_chat,
-        )
-        ctx = self.context_factory("feishu")
-        ctx.session_id = sess["id"]
+        with self._get_session_lock(open_id):
+            sess = self.agent_store.get_or_create_im_session(
+                channel="feishu",
+                external_user_id=open_id,
+                active_model=self.settings.agent_model_chat,
+            )
+            ctx = self.context_factory("feishu")
+            ctx.session_id = sess["id"]
 
-        chunks: list[str] = []
-        created_proposals: list[str] = []
-        error_text = ""
+            chunks: list[str] = []
+            created_proposals: list[str] = []
+            error_text = ""
 
-        for ev in self.runtime.run_turn(sess["id"], text, ctx=ctx, page_context_key="im:feishu"):
-            et = ev.get("type")
-            if et == "text_delta":
-                chunks.append(str(ev.get("delta") or ""))
-            elif et == "proposal_created" and ev.get("proposalId"):
-                created_proposals.append(str(ev["proposalId"]))
-            elif et == "error":
-                error_text = str(ev.get("message") or "处理失败")
+            for ev in self.runtime.run_turn(sess["id"], text, ctx=ctx, page_context_key="im:feishu"):
+                et = ev.get("type")
+                if et == "text_delta":
+                    chunks.append(str(ev.get("delta") or ""))
+                elif et == "proposal_created" and ev.get("proposalId"):
+                    created_proposals.append(str(ev["proposalId"]))
+                elif et == "error":
+                    error_text = str(ev.get("message") or "处理失败")
 
-        reply_text = "".join(chunks).strip() or error_text or "已完成处理。"
-        self._sender(message_id, "text", {"text": reply_text[:3500]})
+            reply_text = "".join(chunks).strip() or error_text or "已完成处理。"
+            self._sender(message_id, "text", {"text": reply_text[:3500]})
 
-        for pid in created_proposals:
-            prop = self.agent_store.get_proposal(pid)
-            if prop is not None:
-                self._sender(message_id, "interactive", build_proposal_card(prop))
+            for pid in created_proposals:
+                prop = self.agent_store.get_proposal(pid)
+                if prop is not None:
+                    self._sender(message_id, "interactive", build_proposal_card(prop))
 
     def handle_card_action(self, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         if not self.settings.feishu_enabled:
@@ -311,37 +331,30 @@ class FeishuAdapter:
         if not proposal_id or decision not in {"approved", "rejected"}:
             return 400, {"error": {"code": "invalid_card_action", "message": "无效的审批卡片载荷"}}
 
-        prop = self.agent_store.get_proposal(proposal_id)
-        if prop is None:
-            return 404, {"error": {"code": "not_found", "message": f"提案 {proposal_id} 不存在"}}
-        if prop["status"] != "pending":
-            return 200, {"card": build_proposal_card(prop, note=f"该提案已处于 {prop['status']} 状态，未重复处理。")}
-
-        if decision == "approved":
-            base_epoch = prop.get("base_epoch") or {}
-            _, cur_epoch = self.epoch_bus.digest(("data_git", "ledger", "car", "house"))
-            if base_epoch.get("data_git") and cur_epoch.get("data_git") != base_epoch.get("data_git"):
-                stale_prop = self.agent_store.decide_proposal(
-                    proposal_id,
-                    decision="stale",
-                    note="飞书审批拦截：数据仓版本已变化，请重新生成提案",
-                )
-                return 200, {
-                    "card": build_proposal_card(
-                        stale_prop or prop,
-                        status_override="stale",
-                        note="数据仓已更新，为防覆盖旧事实已自动标为过期。",
-                    )
-                }
-
-        updated = self.agent_store.decide_proposal(
+        result = decide_tier2_proposal(
+            self.agent_store,
+            self.epoch_bus,
             proposal_id,
             decision=decision,
             note=f"通过飞书交互卡片审批（{open_id[-6:] if open_id else 'user'}）",
+            stale_note="飞书审批拦截：数据仓版本已变化，请重新生成提案",
         )
+        if result.status == "not_found":
+            return 404, {"error": {"code": "not_found", "message": f"提案 {proposal_id} 不存在"}}
+        prop = result.proposal or {"id": proposal_id}
+        if result.status == "already_decided":
+            return 200, {"card": build_proposal_card(prop, note=f"该提案已处于 {prop['status']} 状态，未重复处理。")}
+        if result.status == "stale":
+            return 200, {
+                "card": build_proposal_card(
+                    prop,
+                    status_override="stale",
+                    note="数据仓已更新，为防覆盖旧事实已自动标为过期。",
+                )
+            }
         return 200, {
             "card": build_proposal_card(
-                updated or prop,
+                prop,
                 status_override=decision,
                 note="已记录审批决定（只读数据仓仍受保护，待提交流水线过 lifehub check 后落地）。",
             )

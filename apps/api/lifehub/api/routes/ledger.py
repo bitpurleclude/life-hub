@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from lifehub.api import deps
 from lifehub.api.common import ApiError, ledger_not_connected, not_found, q
@@ -370,13 +371,13 @@ async def upload(
         plat = _guess_platform(f.filename or "")
         if mgr is not None:
             try:
-                item = mgr.add_uploaded_file(f.filename or "未命名", data, plat)
+                item = await run_in_threadpool(mgr.add_uploaded_file, f.filename or "未命名", data, plat)
             except FileExistsConflictError as exc:
                 raise ApiError(409, "file_already_exists", str(exc))
             except InvalidUploadError as exc:
                 raise ApiError(422, "invalid_upload", str(exc))
         else:
-            item = led.demo_upload(f.filename or "未命名", len(data), plat)
+            item = await run_in_threadpool(led.demo_upload, f.filename or "未命名", len(data), plat)
         stored.append(InboxFileOut(name=item["name"], size_bytes=item["size_bytes"], platform=item["platform"],
                                    platform_label=PLATFORM_LABELS.get(item["platform"], item["platform"]), status=item["status"]))
     return StoredFilesOut(stored=stored)
@@ -543,7 +544,13 @@ async def upload_statement(
     if not data:
         raise ApiError(422, "invalid_upload", "上传的对账单文件为空")
     try:
-        res = runner.ingest_bytes(data, filename=file.filename or "statement.eml", trigger="upload", require_bank=True)
+        res = await run_in_threadpool(
+            runner.ingest_bytes,
+            data,
+            filename=file.filename or "statement.eml",
+            trigger="upload",
+            require_bank=True,
+        )
     except StatementSyncError as exc:
         raise ApiError(422, "invalid_statement", str(exc))
     return StatementActionOut(
@@ -734,7 +741,8 @@ async def upload_bills(
             img_tuples.append((img.filename or "screenshot.png", img.content_type or "image/png", data))
 
     try:
-        res = pipeline.ingest_batch_upload(
+        res = await run_in_threadpool(
+            pipeline.ingest_batch_upload,
             files=file_tuples,
             passwords_map=passwords_map,
             password_images=img_tuples,
@@ -773,7 +781,8 @@ async def unlock_bill(
         if data:
             img_tuple = (password_image.filename or "password.png", password_image.content_type or "image/png", data)
     try:
-        res = pipeline.unlock_document(
+        res = await run_in_threadpool(
+            pipeline.unlock_document,
             doc_id,
             password=password,
             password_image=img_tuple,

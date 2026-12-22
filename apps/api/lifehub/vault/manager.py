@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 from collections.abc import Callable
 from datetime import date, datetime, timezone
@@ -13,6 +12,7 @@ from typing import Any
 from lifehub.agent.db import AgentStore
 from lifehub.cache.epoch import EpochBus
 from lifehub.cache.store import CacheStore
+from lifehub.infra.db import json_dumps, json_loads
 from lifehub.vault.cas import VaultCasCache
 from lifehub.vault.parsers import PARSER_VERSION
 
@@ -103,9 +103,7 @@ class VaultManager:
         self._init_tables()
 
     def _init_tables(self) -> None:
-        with self.agent_store._lock:
-            self.agent_store.conn.executescript(VAULT_SCHEMA)
-            self.agent_store.conn.commit()
+        self.agent_store.ensure_extension_schema("vault", VAULT_SCHEMA)
 
     def _write_raw_file(self, domain: str, sha256: str, safe_name: str, data: bytes) -> str:
         if self.vault_dir is None:
@@ -138,10 +136,10 @@ class VaultManager:
             "sha256": str(row["sha256"]),
             "size_bytes": int(row["size_bytes"]),
             "doc_date": str(row["doc_date"] or ""),
-            "tags": json.loads(row["tags_json"] or "[]"),
+            "tags": json_loads(row["tags_json"], []),
             "parser_version": str(row["parser_version"] or PARSER_VERSION),
             "summary": str(row["summary"] or ""),
-            "structured": json.loads(row["structured_json"] or "{}"),
+            "structured": json_loads(row["structured_json"], {}),
             "cas_hit": bool(row["cas_hit"]),
             "created_at": str(row["created_at"]),
             "updated_at": str(row["updated_at"]),
@@ -200,14 +198,14 @@ class VaultManager:
         now_iso = now_iso_override or _now_iso()
         metrics_list = structured.get("metrics") if isinstance(structured.get("metrics"), list) else []
 
-        with self.agent_store._lock:
-            prev = self.agent_store.conn.execute(
+        with self.agent_store.transaction() as conn:
+            prev = conn.execute(
                 "SELECT created_at FROM vault_documents WHERE id = ?",
                 (doc_id,),
             ).fetchone()
             created_at = str(prev["created_at"]) if prev is not None else now_iso
 
-            self.agent_store.conn.execute(
+            conn.execute(
                 "INSERT INTO vault_documents("
                 "id, domain, filename, safe_rel_path, sha256, size_bytes, doc_date, tags_json, "
                 "parser_version, summary, structured_json, cas_hit, created_at, updated_at"
@@ -225,21 +223,21 @@ class VaultManager:
                     sha256,
                     len(payload),
                     inferred_date,
-                    json.dumps(clean_tags, ensure_ascii=False),
+                    json_dumps(clean_tags),
                     parser_version,
                     summary,
-                    json.dumps(structured, ensure_ascii=False),
+                    json_dumps(structured),
                     1 if cas_hit else 0,
                     created_at,
                     now_iso,
                 ),
             )
 
-            self.agent_store.conn.execute("DELETE FROM vault_metrics WHERE doc_id = ?", (doc_id,))
+            conn.execute("DELETE FROM vault_metrics WHERE doc_id = ?", (doc_id,))
             for m in metrics_list:
                 if not isinstance(m, dict) or "key" not in m or "value" not in m:
                     continue
-                self.agent_store.conn.execute(
+                conn.execute(
                     "INSERT INTO vault_metrics("
                     "doc_id, domain, doc_date, metric_key, metric_label, value, unit, flag, created_at"
                     ") VALUES(?,?,?,?,?,?,?,?,?)",
@@ -256,12 +254,11 @@ class VaultManager:
                     ),
                 )
 
-            self.agent_store.conn.commit()
-            row = self.agent_store.conn.execute(
+            row = conn.execute(
                 "SELECT * FROM vault_documents WHERE id = ?",
                 (doc_id,),
             ).fetchone()
-            metric_rows = self.agent_store.conn.execute(
+            metric_rows = conn.execute(
                 "SELECT * FROM vault_metrics WHERE doc_id = ? ORDER BY id ASC",
                 (doc_id,),
             ).fetchall()
@@ -285,28 +282,28 @@ class VaultManager:
     def list_documents(self, *, domain: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         cap = max(1, min(200, int(limit)))
         norm_domain = domain.strip().lower() if domain and domain.strip().lower() != "all" else None
-        with self.agent_store._lock:
+        with self.agent_store.read() as conn:
             if norm_domain:
-                rows = self.agent_store.conn.execute(
+                rows = conn.execute(
                     "SELECT * FROM vault_documents WHERE domain = ? ORDER BY doc_date DESC, updated_at DESC LIMIT ?",
                     (norm_domain, cap),
                 ).fetchall()
             else:
-                rows = self.agent_store.conn.execute(
+                rows = conn.execute(
                     "SELECT * FROM vault_documents ORDER BY doc_date DESC, updated_at DESC LIMIT ?",
                     (cap,),
                 ).fetchall()
         return [self._decode_doc(r) for r in rows]
 
     def get_document(self, doc_id: str) -> dict[str, Any] | None:
-        with self.agent_store._lock:
-            row = self.agent_store.conn.execute(
+        with self.agent_store.read() as conn:
+            row = conn.execute(
                 "SELECT * FROM vault_documents WHERE id = ?",
                 (doc_id,),
             ).fetchone()
             if row is None:
                 return None
-            metric_rows = self.agent_store.conn.execute(
+            metric_rows = conn.execute(
                 "SELECT * FROM vault_metrics WHERE doc_id = ? ORDER BY id ASC",
                 (doc_id,),
             ).fetchall()
@@ -324,25 +321,24 @@ class VaultManager:
         return self._decode_doc(row, metrics=metrics)
 
     def delete_document(self, doc_id: str) -> bool:
-        with self.agent_store._lock:
-            row = self.agent_store.conn.execute(
+        with self.agent_store.transaction() as conn:
+            row = conn.execute(
                 "SELECT id, safe_rel_path FROM vault_documents WHERE id = ?",
                 (doc_id,),
             ).fetchone()
             if row is None:
                 return False
             rel_path = str(row["safe_rel_path"] or "")
-            self.agent_store.conn.execute("DELETE FROM vault_metrics WHERE doc_id = ?", (doc_id,))
-            self.agent_store.conn.execute("DELETE FROM vault_documents WHERE id = ?", (doc_id,))
+            conn.execute("DELETE FROM vault_metrics WHERE doc_id = ?", (doc_id,))
+            conn.execute("DELETE FROM vault_documents WHERE id = ?", (doc_id,))
             other = (
-                self.agent_store.conn.execute(
+                conn.execute(
                     "SELECT 1 FROM vault_documents WHERE safe_rel_path = ? LIMIT 1",
                     (rel_path,),
                 ).fetchone()
                 if rel_path
                 else None
             )
-            self.agent_store.conn.commit()
 
         if self.vault_dir is not None and rel_path and other is None:
             root = self.vault_dir.resolve()
@@ -363,8 +359,8 @@ class VaultManager:
             return []
         doc_ids = list({h["doc_id"] for h in raw_hits})
         placeholders = ",".join("?" for _ in doc_ids)
-        with self.agent_store._lock:
-            rows = self.agent_store.conn.execute(
+        with self.agent_store.read() as conn:
+            rows = conn.execute(
                 f"SELECT id, filename, doc_date, summary, tags_json FROM vault_documents WHERE id IN ({placeholders})",
                 tuple(doc_ids),
             ).fetchall()
@@ -373,7 +369,7 @@ class VaultManager:
                 "filename": str(r["filename"]),
                 "doc_date": str(r["doc_date"]),
                 "summary": str(r["summary"]),
-                "tags": json.loads(r["tags_json"] or "[]"),
+                "tags": json_loads(r["tags_json"], []),
             }
             for r in rows
         }
@@ -387,9 +383,9 @@ class VaultManager:
 
     def health_trends(self, *, metric_key: str | None = None) -> dict[str, Any]:
         """按日期升序聚合体检指标趋势、环比变化与异常提醒。"""
-        with self.agent_store._lock:
+        with self.agent_store.read() as conn:
             if metric_key and metric_key.strip():
-                rows = self.agent_store.conn.execute(
+                rows = conn.execute(
                     "SELECT m.doc_id, m.doc_date, m.metric_key, m.metric_label, m.value, m.unit, m.flag, "
                     "COALESCE(d.filename, '') AS filename "
                     "FROM vault_metrics m LEFT JOIN vault_documents d ON d.id = m.doc_id "
@@ -398,7 +394,7 @@ class VaultManager:
                     (metric_key.strip().lower(),),
                 ).fetchall()
             else:
-                rows = self.agent_store.conn.execute(
+                rows = conn.execute(
                     "SELECT m.doc_id, m.doc_date, m.metric_key, m.metric_label, m.value, m.unit, m.flag, "
                     "COALESCE(d.filename, '') AS filename "
                     "FROM vault_metrics m LEFT JOIN vault_documents d ON d.id = m.doc_id "

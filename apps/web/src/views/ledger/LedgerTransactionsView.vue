@@ -39,6 +39,7 @@ import MetricCard from '@/components/ui/MetricCard.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import LedgerTxDetailDrawer from '@/components/ledger/LedgerTxDetailDrawer.vue'
 import { formatCurrency } from '@/utils/format'
+import { buildPaginationItems, getPageRange } from '@/utils/pagination'
 
 type TxViewMode = 'all' | 'pending' | 'transfers'
 
@@ -73,6 +74,7 @@ const documentIdFilter = ref<number | undefined>(
 )
 const page = ref(1)
 const pageSize = ref(20)
+const txTableTopRef = ref<HTMLElement | null>(null)
 const selectedTxId = ref<number | null>(null)
 const dupTargetInput = ref<string>('')
 const markingDupTxId = ref<number | null>(null)
@@ -208,6 +210,22 @@ const filterFields = computed<FilterFieldDef[]>(() => [
 const totalPages = computed(() =>
   listData.value ? Math.max(1, Math.ceil(listData.value.total / listData.value.pageSize)) : 1,
 )
+
+const paginationItems = computed(() => buildPaginationItems(page.value, totalPages.value))
+
+const pageRange = computed(() =>
+  getPageRange(page.value, listData.value?.pageSize ?? pageSize.value, listData.value?.total ?? 0),
+)
+
+function goToPage(nextPage: number) {
+  const clamped = Math.min(totalPages.value, Math.max(1, nextPage))
+  if (clamped === page.value) return
+  page.value = clamped
+  const anchor = txTableTopRef.value
+  if (anchor && anchor.getBoundingClientRect().top < 16) {
+    anchor.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+}
 
 const pendingCount = computed(() => pendingData.value?.count ?? overviewData.value?.pendingCount ?? 0)
 
@@ -369,41 +387,28 @@ const viewTabs = computed(() => [
         </button>
       </div>
 
-      <SurfaceCard :padded="false">
-        <div class="px-4 py-3 sm:px-5 border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-          <span>
-            共 <strong class="num text-ink">{{ listData?.total ?? 0 }}</strong> 笔交易 · 第
-            <span class="num text-ink">{{ page }} / {{ totalPages }}</span> 页
-          </span>
-          <div class="inline-flex flex-wrap items-center gap-2">
-            <select
-              v-model.number="pageSize"
-              class="num rounded-md border border-border bg-canvas px-2 py-1 text-xs text-ink cursor-pointer"
-            >
-              <option :value="20">20 条/页</option>
-              <option :value="50">50 条/页</option>
-              <option :value="100">100 条/页</option>
-            </select>
-            <button
-              type="button"
-              class="h-7 px-2 rounded-md border border-border bg-canvas text-ink disabled:opacity-40 cursor-pointer inline-flex items-center"
-              :disabled="page <= 1"
-              @click="page -= 1"
-            >
-              <ChevronLeft class="h-3.5 w-3.5" />
-              上一页
-            </button>
-            <button
-              type="button"
-              class="h-7 px-2 rounded-md border border-border bg-canvas text-ink disabled:opacity-40 cursor-pointer inline-flex items-center"
-              :disabled="page >= totalPages"
-              @click="page += 1"
-            >
-              下一页
-              <ChevronRight class="h-3.5 w-3.5" />
-            </button>
+      <div ref="txTableTopRef" class="scroll-mt-16 lg:scroll-mt-4">
+        <SurfaceCard :padded="false">
+          <div class="px-4 py-3 sm:px-5 border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+            <span>
+              共 <strong class="num text-ink">{{ listData?.total ?? 0 }}</strong> 笔交易
+              <template v-if="pageRange.end > 0">
+                · 当前第 <span class="num text-ink">{{ pageRange.start }}–{{ pageRange.end }}</span> 笔
+              </template>
+            </span>
+            <div class="inline-flex items-center gap-2">
+              <label for="ledger-page-size" class="text-ink-muted">每页显示</label>
+              <select
+                id="ledger-page-size"
+                v-model.number="pageSize"
+                class="num rounded-md border border-border bg-canvas px-2 py-1 text-xs text-ink cursor-pointer"
+              >
+                <option :value="20">20 条/页</option>
+                <option :value="50">50 条/页</option>
+                <option :value="100">100 条/页</option>
+              </select>
+            </div>
           </div>
-        </div>
 
         <div v-if="listLoading && !listData" class="p-8 text-center text-sm text-ink-muted">正在加载交易明细…</div>
         <div v-else-if="!listData || listData.items.length === 0" class="p-10 text-center text-sm text-ink-muted">
@@ -581,7 +586,62 @@ const viewTabs = computed(() => [
             </tbody>
           </table>
         </div>
+
+        <nav
+          v-if="listData && listData.total > 0"
+          aria-label="交易明细分页"
+          class="px-4 py-3 sm:px-5 border-t border-border bg-surface-muted/35 flex flex-wrap items-center justify-between gap-3 text-xs text-ink-muted"
+        >
+          <span>
+            第 <strong class="num text-ink">{{ page }} / {{ totalPages }}</strong> 页 · 共
+            <span class="num text-ink">{{ listData.total }}</span> 笔
+          </span>
+          <div class="inline-flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              class="h-8 px-2.5 rounded-md border border-border bg-canvas text-ink hover:bg-surface-hover disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-0.5 transition-colors"
+              :disabled="page <= 1"
+              @click="goToPage(page - 1)"
+            >
+              <ChevronLeft class="h-3.5 w-3.5" />
+              上一页
+            </button>
+            <template v-for="(item, idx) in paginationItems" :key="`${item}-${idx}`">
+              <span
+                v-if="item === 'ellipsis'"
+                class="px-1.5 text-ink-muted select-none"
+                aria-hidden="true"
+              >
+                …
+              </span>
+              <button
+                v-else
+                type="button"
+                class="num h-8 min-w-8 px-2 rounded-md border text-xs transition-colors cursor-pointer"
+                :class="
+                  item === page
+                    ? 'border-pine bg-pine text-surface font-semibold shadow-2xs'
+                    : 'border-border bg-canvas text-ink hover:bg-surface-hover'
+                "
+                :aria-current="item === page ? 'page' : undefined"
+                @click="goToPage(item)"
+              >
+                {{ item }}
+              </button>
+            </template>
+            <button
+              type="button"
+              class="h-8 px-2.5 rounded-md border border-border bg-canvas text-ink hover:bg-surface-hover disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-0.5 transition-colors"
+              :disabled="page >= totalPages"
+              @click="goToPage(page + 1)"
+            >
+              下一页
+              <ChevronRight class="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </nav>
       </SurfaceCard>
+      </div>
     </template>
 
     <!-- ==================== 视图 B：待确认归类队列 ==================== -->

@@ -603,6 +603,48 @@ class MonthlyFlowSample:
 
 
 @dataclass(frozen=True)
+class ResolvedCashSavings:
+    """解析后的当前可用现金存款（统一账本银行卡最新余额与个人画像口径）。"""
+
+    yuan: float
+    source: Literal["ledger", "plan"]
+    source_label: str
+    as_of: str | None
+    confirmed: bool
+
+
+def resolve_cash_savings(
+    *,
+    plan_cash_yuan: float,
+    plan_cash_as_of: date | str | None,
+    plan_cash_confirmed: bool,
+    ledger_balance: tuple[float, str] | None,
+    prefer_ledger: bool = True,
+) -> ResolvedCashSavings:
+    """优先采用账本银行卡最新余额；未接账本或切到计划口径时回退个人画像存款。"""
+    if prefer_ledger and ledger_balance is not None:
+        return ResolvedCashSavings(
+            yuan=round_fen(ledger_balance[0]),
+            source="ledger",
+            source_label="账本银行卡最新余额",
+            as_of=str(ledger_balance[1]),
+            confirmed=True,
+        )
+    as_of_str = (
+        plan_cash_as_of.isoformat()
+        if isinstance(plan_cash_as_of, date)
+        else (str(plan_cash_as_of) if plan_cash_as_of else None)
+    )
+    return ResolvedCashSavings(
+        yuan=round_fen(plan_cash_yuan),
+        source="plan",
+        source_label="个人画像存款",
+        as_of=as_of_str,
+        confirmed=bool(plan_cash_confirmed),
+    )
+
+
+@dataclass(frozen=True)
 class CarAffordability:
     basis: str                              # "ledger" | "plan"
     basis_label: str
@@ -629,6 +671,9 @@ class CarAffordability:
     red_line_payment_yuan: float
     red_line_total_yuan: float
     explanation: str
+    cash_savings_source: Literal["ledger", "plan"] = "plan"
+    cash_savings_source_label: str = "个人画像存款"
+    cash_savings_as_of: str | None = None
 
 
 @dataclass(frozen=True)
@@ -654,10 +699,13 @@ def car_affordability(
     prefer_basis: str = "ledger",
     emergency_months: int = 3,
     reserve_savings_ratio: float = 0.20,
+    plan_cash_as_of: date | str | None = None,
+    ledger_balance: tuple[float, str] | None = None,
 ) -> CarAffordability:
-    """结合现有现金存款与账本近月完整流水，计算稳健/极限可负担月供。"""
-    ledger_connected = len(ledger_samples) > 0
-    if ledger_connected:
+    """结合现有现金存款（账本模式下优先账本银行卡最新余额）与近月完整流水，计算稳健/极限可负担月供。"""
+    has_samples = len(ledger_samples) > 0
+    ledger_connected = has_samples or ledger_balance is not None
+    if has_samples:
         n = len(ledger_samples)
         l_inc = sum(s.income_yuan for s in ledger_samples) / n
         l_exp = sum(s.expense_yuan for s in ledger_samples) / n
@@ -667,12 +715,26 @@ def car_affordability(
         l_inc = l_exp = l_net = None
         sample_months = ()
 
-    use_ledger = prefer_basis == "ledger" and ledger_connected and l_exp is not None and l_net is not None
-    if use_ledger:
+    use_ledger_samples = prefer_basis == "ledger" and has_samples and l_exp is not None and l_net is not None
+    use_ledger_basis = prefer_basis == "ledger" and ledger_connected
+    cash_resolved = resolve_cash_savings(
+        plan_cash_yuan=cash_savings_yuan,
+        plan_cash_as_of=plan_cash_as_of,
+        plan_cash_confirmed=cash_savings_confirmed,
+        ledger_balance=ledger_balance,
+        prefer_ledger=use_ledger_basis,
+    )
+
+    if use_ledger_samples and l_exp is not None and l_net is not None:
         basis = "ledger"
         basis_label = f"账本近 {len(sample_months)} 个完整月实测"
         ref_expense = l_exp
         eff_net = max(0.0, l_net)
+    elif use_ledger_basis:
+        basis = "ledger"
+        basis_label = "账本余额 + 画像月存"
+        ref_expense = plan_expense_yuan
+        eff_net = max(0.0, plan_net_yuan)
     else:
         basis = "plan"
         basis_label = "个人画像计划口径"
@@ -680,7 +742,7 @@ def car_affordability(
         eff_net = max(0.0, plan_net_yuan)
 
     emergency = ref_expense * emergency_months
-    available_down = max(0.0, cash_savings_yuan - emergency)
+    available_down = max(0.0, cash_resolved.yuan - emergency)
 
     comfortable_total = min(eff_net * (1.0 - reserve_savings_ratio), red_line_total_yuan)
     comfortable_payment = max(0.0, min(comfortable_total - avg_upkeep_yuan, red_line_payment_yuan))
@@ -688,7 +750,7 @@ def car_affordability(
     max_total = min(eff_net, red_line_total_yuan)
     max_payment = max(0.0, min(max_total - avg_upkeep_yuan, red_line_payment_yuan))
 
-    if use_ledger:
+    if use_ledger_samples:
         explanation = (
             f"按 {sample_months[0]}—{sample_months[-1]} 实测月均净结余 ¥{eff_net:,.0f}，"
             f"预留 {int(reserve_savings_ratio * 100)}% 储蓄缓冲并扣除参考养车 ¥{avg_upkeep_yuan:,.0f}/月，"
@@ -704,8 +766,11 @@ def car_affordability(
     return CarAffordability(
         basis=basis,
         basis_label=basis_label,
-        cash_savings_yuan=cash_savings_yuan,
-        cash_savings_confirmed=cash_savings_confirmed,
+        cash_savings_yuan=cash_resolved.yuan,
+        cash_savings_confirmed=cash_resolved.confirmed,
+        cash_savings_source=cash_resolved.source,
+        cash_savings_source_label=cash_resolved.source_label,
+        cash_savings_as_of=cash_resolved.as_of,
         emergency_months=emergency_months,
         emergency_reserve_yuan=emergency,
         available_down_cash_yuan=available_down,

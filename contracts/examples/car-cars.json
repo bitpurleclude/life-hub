@@ -12,11 +12,14 @@
   "affordability": {
     "basis": "ledger",
     "basisLabel": "账本近 6 个完整月实测",
-    "cashSavingsYuan": 80000.0,
+    "cashSavingsYuan": 88971.98,
     "cashSavingsConfirmed": true,
+    "cashSavingsSource": "ledger",
+    "cashSavingsSourceLabel": "账本银行卡最新余额",
+    "cashSavingsAsOf": "2026-12-15",
     "emergencyMonths": 3,
     "emergencyReserveYuan": 31373.26,
-    "availableDownCashYuan": 48626.74,
+    "availableDownCashYuan": 57598.72,
     "ledgerConnected": true,
     "ledgerSampleMonths": [
       "2026-06",
@@ -2689,9 +2692,9 @@
       "recommendedFinanceOptionId": "zero_interest",
       "affordability": {
         "monthlyBufferYuan": -1309.95,
-        "upfrontGapYuan": 1535.0,
+        "upfrontGapYuan": 0.0,
         "firstPaymentGapYuan": 0.0,
-        "monthsToSaveUpfront": 1,
+        "monthsToSaveUpfront": 0,
         "level": "over_budget"
       },
       "effectiveFinancePolicy": {

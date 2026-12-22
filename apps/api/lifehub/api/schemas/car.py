@@ -83,6 +83,9 @@ class CarAffordabilityOut(CamelModel):
     basis_label: str
     cash_savings_yuan: float
     cash_savings_confirmed: bool
+    cash_savings_source: Literal["ledger", "plan"] = "plan"
+    cash_savings_source_label: str = "个人画像存款"
+    cash_savings_as_of: str | None = None
     emergency_months: int
     emergency_reserve_yuan: float
     available_down_cash_yuan: float

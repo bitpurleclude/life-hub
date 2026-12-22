@@ -1777,6 +1777,19 @@ export interface components {
             cashSavingsYuan: number;
             /** Cash Savings Confirmed */
             cashSavingsConfirmed: boolean;
+            /**
+             * Cash Savings Source
+             * @default plan
+             * @enum {string}
+             */
+            cashSavingsSource: "ledger" | "plan";
+            /**
+             * Cash Savings Source Label
+             * @default 个人画像存款
+             */
+            cashSavingsSourceLabel: string;
+            /** Cash Savings As Of */
+            cashSavingsAsOf?: string | null;
             /** Emergency Months */
             emergencyMonths: number;
             /** Emergency Reserve Yuan */
@@ -3300,6 +3313,12 @@ export interface components {
             savingsYuan: number | null;
             /** Savings Confirmed */
             savingsConfirmed: boolean | null;
+            /** Savings Source */
+            savingsSource?: ("ledger" | "plan") | null;
+            /** Savings Source Label */
+            savingsSourceLabel?: string | null;
+            /** Savings As Of */
+            savingsAsOf?: string | null;
             /** Car Committed Monthly Yuan */
             carCommittedMonthlyYuan: number | null;
             /** After Car Monthly Yuan */

@@ -577,3 +577,48 @@ def test_demo_override_from_zero_interest_to_standard_delays_house():
     assert r_std["totalInterestYuan"] > r_best["totalInterestYuan"]
     assert r_std["monthsToReady"] is not None and r_best["monthsToReady"] is not None
     assert r_std["monthsToReady"] >= r_best["monthsToReady"]
+
+
+def test_overview_car_house_and_facts_brief_sync_ledger_balance():
+    """总控台、买车、买房与 AI 事实快照在有账本时统一联动账本银行卡最新余额。"""
+    app = create_app(
+        Settings(data_root=DEMO_ROOT, demo=True, state_db=None, web_dist=None, fixed_today=date(2027, 1, 8))
+    )
+    c = TestClient(app)
+
+    ledger_ov = c.get(f"{API_PREFIX}/ledger/overview").json()
+    closing_bal = ledger_ov["totals"]["balanceClosingYuan"]
+    assert closing_bal is not None
+
+    overview = c.get(f"{API_PREFIX}/overview").json()
+    cars_ledger = c.get(f"{API_PREFIX}/car/cars").json()
+    cars_plan = c.get(f"{API_PREFIX}/car/cars?cashflowBasis=plan").json()
+    house_ledger = c.get(f"{API_PREFIX}/house/scenarios").json()
+
+    # 总控台、买车(账本口径)、买房(账本口径)全部一致指向账本最新银行卡余额
+    assert overview["cashflow"]["savingsYuan"] == closing_bal
+    assert overview["cashflow"]["savingsSource"] == "ledger"
+    assert overview["cashflow"]["savingsConfirmed"] is True
+    assert overview["cashflow"]["savingsAsOf"] is not None
+    assert house_ledger["baseline"]["cashYuan"] == closing_bal
+    assert cars_ledger["affordability"]["cashSavingsYuan"] == closing_bal
+    assert cars_ledger["affordability"]["cashSavingsSource"] == "ledger"
+    assert cars_ledger["affordability"]["cashSavingsAsOf"] == overview["cashflow"]["savingsAsOf"]
+
+    # 买车切回计划口径时，存款同步回退个人画像静态值
+    assert cars_plan["affordability"]["cashSavingsSource"] == "plan"
+    assert cars_plan["affordability"]["cashSavingsYuan"] == 80000.0
+    assert cars_plan["affordability"]["cashSavingsAsOf"] == "2026-12-01"
+
+    # L2 facts_brief 快照也联动最新银行卡余额
+    w = load_world(DEMO_ROOT, demo=True)
+    snap, _ = app.state.snapshots.get(
+        "facts_brief",
+        world=w,
+        store=app.state.state,
+        ledger=app.state.ledger,
+        today=date(2027, 1, 8),
+    )
+    assert snap["payload"]["profile"]["cash_savings_yuan"] == closing_bal
+    assert snap["payload"]["profile"]["cash_savings_source"] == "ledger"
+    assert str(closing_bal) in snap["payload_md"]

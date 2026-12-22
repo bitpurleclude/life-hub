@@ -5450,6 +5450,31 @@
             "type": "boolean",
             "title": "Cash Savings Confirmed"
           },
+          "cashSavingsSource": {
+            "type": "string",
+            "enum": [
+              "ledger",
+              "plan"
+            ],
+            "title": "Cash Savings Source",
+            "default": "plan"
+          },
+          "cashSavingsSourceLabel": {
+            "type": "string",
+            "title": "Cash Savings Source Label",
+            "default": "个人画像存款"
+          },
+          "cashSavingsAsOf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Savings As Of"
+          },
           "emergencyMonths": {
             "type": "integer",
             "title": "Emergency Months"
@@ -8996,6 +9021,43 @@
               }
             ],
             "title": "Savings Confirmed"
+          },
+          "savingsSource": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ledger",
+                  "plan"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Savings Source"
+          },
+          "savingsSourceLabel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Savings Source Label"
+          },
+          "savingsAsOf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Savings As Of"
           },
           "carCommittedMonthlyYuan": {
             "anyOf": [

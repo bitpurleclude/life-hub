@@ -14,7 +14,7 @@ from lifehub.api.routes.house import build_house_baseline, record_to_scenario
 from lifehub.cache.epoch import EpochBus
 from lifehub.cache.singleflight import Singleflight
 from lifehub.cache.store import CacheStore
-from lifehub.core.finance import round_fen, savings_rate
+from lifehub.core.finance import resolve_cash_savings, round_fen, savings_rate
 from lifehub.core.house import house_calc, resolve_house_inputs, scenario_inputs
 from lifehub.core.plan import car_house_plan, delay_months
 from lifehub.core.scoring import weighted_score
@@ -35,7 +35,7 @@ SNAPSHOT_SPECS: dict[str, SnapshotSpec] = {
     "facts_brief": SnapshotSpec(
         view_name="facts_brief",
         domain="facts",
-        epoch_deps=("data_git", "tasks"),
+        epoch_deps=("data_git", "tasks", "ledger"),
     ),
     "ledger_rolling_overview": SnapshotSpec(
         view_name="ledger_rolling_overview",
@@ -65,7 +65,7 @@ def _estimate_tokens(text: str) -> int:
     return max(1, len(text.encode("utf-8")) // 3)
 
 
-def _build_facts_brief(w: World, store: StateStore, today: date) -> tuple[dict[str, Any], str]:
+def _build_facts_brief(w: World, store: StateStore, led: Ledger | None, today: date) -> tuple[dict[str, Any], str]:
     states = store.all()
     open_tasks = [t for t in w.tasks if states.get(t.id, {}).get("status", "open") == "open"]
     open_decisions = [
@@ -92,14 +92,26 @@ def _build_facts_brief(w: World, store: StateStore, today: date) -> tuple[dict[s
     profile_data: dict[str, Any] = {}
     if w.profile is not None:
         p = w.profile
+        ledger_balance = led.latest_bank_balance() if led is not None else None
+        cash_savings = resolve_cash_savings(
+            plan_cash_yuan=p.savings.cash_yuan.value,
+            plan_cash_as_of=p.savings.cash_yuan.as_of,
+            plan_cash_confirmed=p.savings.cash_yuan.confirmed,
+            ledger_balance=ledger_balance,
+            prefer_ledger=True,
+        )
         profile_data = {
             "as_of": p.as_of.isoformat(),
             "monthly_net_income_yuan": p.income.monthly_net_yuan.value,
             "living_narrow_monthly_yuan": p.living.narrow_monthly_yuan.value,
             "living_full_monthly_yuan": p.living.full_monthly_yuan.value,
             "cash_save_monthly_yuan": p.living.cash_save_monthly_yuan.value,
-            "cash_savings_yuan": p.savings.cash_yuan.value,
-            "cash_savings_confirmed": p.savings.cash_yuan.confirmed,
+            "cash_savings_yuan": cash_savings.yuan,
+            "cash_savings_confirmed": cash_savings.confirmed,
+            "cash_savings_source": cash_savings.source,
+            "cash_savings_source_label": cash_savings.source_label,
+            "cash_savings_as_of": cash_savings.as_of,
+            "plan_cash_savings_yuan": p.savings.cash_yuan.value,
             "cash_cap_yuan": p.savings.cap_yuan.value if p.savings.cap_yuan else None,
             "housing_fund_balance_yuan": p.housing_fund.balance_yuan.value,
             "housing_fund_monthly_yuan": p.housing_fund.monthly_deposit_yuan.value,
@@ -144,8 +156,12 @@ def _build_facts_brief(w: World, store: StateStore, today: date) -> tuple[dict[s
             f"月结余 {profile_data['cash_save_monthly_yuan']} 元"
         )
         cap_txt = f"｜策略现金上限 {profile_data['cash_cap_yuan']} 元" if profile_data["cash_cap_yuan"] is not None else ""
+        if profile_data["cash_savings_source"] == "ledger" and profile_data["cash_savings_as_of"]:
+            cash_meta = f"{profile_data['cash_savings_source_label']}，截至 {profile_data['cash_savings_as_of']}"
+        else:
+            cash_meta = "已确认" if profile_data["cash_savings_confirmed"] else "待确认"
         lines.append(
-            f"- 资产与公积金：当前现金 {profile_data['cash_savings_yuan']} 元（{'已确认' if profile_data['cash_savings_confirmed'] else '待确认'}）"
+            f"- 资产与公积金：当前现金 {profile_data['cash_savings_yuan']} 元（{cash_meta}）"
             f"{cap_txt}｜公积金余额 {profile_data['housing_fund_balance_yuan']} 元（月缴 {profile_data['housing_fund_monthly_yuan']} 元）"
         )
     if policy_data.get("auto"):
@@ -447,7 +463,7 @@ class SnapshotManager:
             if again is not None:
                 return again
             if view_name == "facts_brief":
-                payload, md = _build_facts_brief(world, store, today)
+                payload, md = _build_facts_brief(world, store, ledger, today)
             elif view_name == "ledger_rolling_overview":
                 payload, md = _build_ledger_rolling_overview(ledger)
             elif view_name == "car_decision_matrix":

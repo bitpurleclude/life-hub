@@ -128,6 +128,9 @@ class CashflowOut(CamelModel):
     free_monthly_yuan: float | None              # 现金月结余（全口径）
     savings_yuan: float | None
     savings_confirmed: bool | None
+    savings_source: Literal["ledger", "plan"] | None = None
+    savings_source_label: str | None = None
+    savings_as_of: str | None = None
     car_committed_monthly_yuan: float | None     # 第一台主推车的月总支出
     after_car_monthly_yuan: float | None         # 现金月结余 − 主推车月总支出
     current_month: str | None

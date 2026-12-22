@@ -7,7 +7,8 @@ import pytest
 
 from lifehub.core.finance import (
     MonthlyFlowSample, amortized_payment, build_car_finance_options, car_affordability, car_finance,
-    evaluate_car_affordability, loan_summary, round_to_0p1w, round_yuan, select_car_finance_option,
+    evaluate_car_affordability, loan_summary, resolve_cash_savings, round_to_0p1w, round_yuan,
+    select_car_finance_option,
 )
 from lifehub.sources import FinancePolicy, load_world
 from lifehub.settings import DEMO_ROOT
@@ -395,3 +396,95 @@ def test_full_cash_down_payment_returns_single_full_cash_option(policy):
     assert opt.finance.monthly_payment_yuan == 0.0
     assert opt.finance.monthly_total_yuan == 720.0
     assert select_car_finance_option(opts, rec_id, finance_mode="standard").id == "full_cash"
+
+
+def test_resolve_cash_savings_and_car_affordability_ledger_balance(policy):
+    """现金存款解析优先账本银行卡最新余额，切到计划口径或无账本时回退个人画像。"""
+    c_ledger = resolve_cash_savings(
+        plan_cash_yuan=30000.0,
+        plan_cash_as_of=date(2026, 12, 1),
+        plan_cash_confirmed=False,
+        ledger_balance=(45678.916, "2026-12-20"),
+        prefer_ledger=True,
+    )
+    assert c_ledger.yuan == 45678.92
+    assert c_ledger.source == "ledger"
+    assert c_ledger.source_label == "账本银行卡最新余额"
+    assert c_ledger.as_of == "2026-12-20"
+    assert c_ledger.confirmed is True
+
+    c_plan = resolve_cash_savings(
+        plan_cash_yuan=30000.0,
+        plan_cash_as_of=date(2026, 12, 1),
+        plan_cash_confirmed=False,
+        ledger_balance=(45678.916, "2026-12-20"),
+        prefer_ledger=False,
+    )
+    assert c_plan.yuan == 30000.0
+    assert c_plan.source == "plan"
+    assert c_plan.source_label == "个人画像存款"
+    assert c_plan.as_of == "2026-12-01"
+    assert c_plan.confirmed is False
+
+    samples = [MonthlyFlowSample("2026-11", 10000, 4000)]
+    aff_ledger = car_affordability(
+        cash_savings_yuan=30000,
+        cash_savings_confirmed=False,
+        plan_cash_as_of=date(2026, 12, 1),
+        ledger_balance=(46000.0, "2026-12-20"),
+        plan_income_yuan=9000,
+        plan_expense_yuan=3500,
+        plan_net_yuan=5300,
+        ledger_samples=samples,
+        avg_upkeep_yuan=700,
+        red_line_payment_yuan=3000,
+        red_line_total_yuan=4000,
+        prefer_basis="ledger",
+    )
+    assert aff_ledger.basis == "ledger"
+    assert aff_ledger.cash_savings_yuan == 46000.0
+    assert aff_ledger.cash_savings_confirmed is True
+    assert aff_ledger.cash_savings_source == "ledger"
+    assert aff_ledger.cash_savings_as_of == "2026-12-20"
+    assert aff_ledger.available_down_cash_yuan == pytest.approx(46000.0 - 4000.0 * 3)
+
+    aff_plan = car_affordability(
+        cash_savings_yuan=30000,
+        cash_savings_confirmed=False,
+        plan_cash_as_of=date(2026, 12, 1),
+        ledger_balance=(46000.0, "2026-12-20"),
+        plan_income_yuan=9000,
+        plan_expense_yuan=3500,
+        plan_net_yuan=5300,
+        ledger_samples=samples,
+        avg_upkeep_yuan=700,
+        red_line_payment_yuan=3000,
+        red_line_total_yuan=4000,
+        prefer_basis="plan",
+    )
+    assert aff_plan.basis == "plan"
+    assert aff_plan.cash_savings_yuan == 30000.0
+    assert aff_plan.cash_savings_confirmed is False
+    assert aff_plan.cash_savings_source == "plan"
+    assert aff_plan.cash_savings_as_of == "2026-12-01"
+
+    # 仅有账本余额、暂无完整月流水样本时，依然采用账本余额 + 画像月存
+    aff_balance_only = car_affordability(
+        cash_savings_yuan=30000,
+        cash_savings_confirmed=False,
+        plan_cash_as_of=date(2026, 12, 1),
+        ledger_balance=(46000.0, "2026-12-20"),
+        plan_income_yuan=9000,
+        plan_expense_yuan=3500,
+        plan_net_yuan=5300,
+        ledger_samples=[],
+        avg_upkeep_yuan=700,
+        red_line_payment_yuan=3000,
+        red_line_total_yuan=4000,
+        prefer_basis="ledger",
+    )
+    assert aff_balance_only.basis == "ledger"
+    assert aff_balance_only.basis_label == "账本余额 + 画像月存"
+    assert aff_balance_only.ledger_connected is True
+    assert aff_balance_only.cash_savings_yuan == 46000.0
+    assert aff_balance_only.effective_monthly_net_yuan == 5300.0

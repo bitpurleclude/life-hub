@@ -114,9 +114,12 @@ def cars(
             else []
         )
     ]
+    ledger_balance = led.latest_bank_balance() if led is not None else None
     aff = car_affordability(
         cash_savings_yuan=p.savings.cash_yuan.value,
         cash_savings_confirmed=p.savings.cash_yuan.confirmed,
+        plan_cash_as_of=p.savings.cash_yuan.as_of,
+        ledger_balance=ledger_balance,
         plan_income_yuan=p.income.monthly_net_yuan.value,
         plan_expense_yuan=p.living.full_monthly_yuan.value,
         plan_net_yuan=p.living.cash_save_monthly_yuan.value,

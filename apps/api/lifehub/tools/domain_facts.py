@@ -67,7 +67,7 @@ def register_facts_tools(registry: ToolRegistry) -> None:
             tier="T0",
             privacy_level="P1",
             cache_policy="DOMAIN_READ",
-            epoch_deps=("data_git", "tasks"),
+            epoch_deps=("data_git", "tasks", "ledger"),
             input_schema={"type": "object", "properties": {}, "additionalProperties": False},
             handler=_facts_get_brief,
         )

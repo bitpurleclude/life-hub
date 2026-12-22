@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
 
-from lifehub.core.finance import LoanSummary, MonthlyFlowSample, loan_summary, round_fen, round_yuan
+from lifehub.core.finance import LoanSummary, MonthlyFlowSample, loan_summary, resolve_cash_savings, round_fen, round_yuan
 from lifehub.sources import CostAutoRule, CostItem, HouseScenario, HousingPolicy, Loan, Repayment
 
 
@@ -73,17 +73,20 @@ def resolve_house_baseline(
         sample_months = ()
 
     ledger_connected = ledger_balance is not None or sample_count > 0
-    if prefer_basis == "ledger" and ledger_connected:
-        basis: Literal["ledger", "plan"] = "ledger"
-        if ledger_balance is not None:
-            cash_yuan = round_fen(ledger_balance[0])
-            cash_source_label = "账本银行卡最新余额"
-            cash_as_of: str | None = ledger_balance[1]
-        else:
-            cash_yuan = round_fen(plan_cash_yuan)
-            cash_source_label = "个人画像存款"
-            cash_as_of = plan_cash_as_of.isoformat()
+    use_ledger = prefer_basis == "ledger" and ledger_connected
+    cash_resolved = resolve_cash_savings(
+        plan_cash_yuan=plan_cash_yuan,
+        plan_cash_as_of=plan_cash_as_of,
+        plan_cash_confirmed=True,
+        ledger_balance=ledger_balance,
+        prefer_ledger=use_ledger,
+    )
+    cash_yuan = cash_resolved.yuan
+    cash_source_label = cash_resolved.source_label
+    cash_as_of = cash_resolved.as_of
 
+    if use_ledger:
+        basis: Literal["ledger", "plan"] = "ledger"
         if sample_count > 0 and l_net is not None:
             monthly_save_yuan = max(0.0, l_net)
             monthly_save_source_label = f"账本近 {sample_count} 个完整月均净结余"
@@ -97,9 +100,6 @@ def resolve_house_baseline(
     else:
         basis = "plan"
         basis_label = "个人画像计划口径"
-        cash_yuan = round_fen(plan_cash_yuan)
-        cash_source_label = "个人画像存款"
-        cash_as_of = plan_cash_as_of.isoformat()
         monthly_save_yuan = round_fen(plan_monthly_save_yuan)
         monthly_save_source_label = "个人画像月结余"
         start_date = plan_start_date

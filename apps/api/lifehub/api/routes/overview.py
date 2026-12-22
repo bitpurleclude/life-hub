@@ -15,7 +15,7 @@ from lifehub.api.schemas import (
     MetricOut, NoteOut, OverviewOut, TaskListOut, TaskOut, TaskPatch, TaskQuery,
 )
 from lifehub.checks import freshness, run_checks
-from lifehub.core.finance import car_finance, mom_ratio, round_fen
+from lifehub.core.finance import car_finance, mom_ratio, resolve_cash_savings, round_fen
 from lifehub.core.house import house_calc, resolve_house_inputs, scenario_inputs
 from lifehub.ledger import Ledger
 from lifehub.sources import World
@@ -157,13 +157,23 @@ def overview(
                                   months=w.car_rules.display.months)
                 committed = round(fin.monthly_total_yuan, 2)
         free = p.living.cash_save_monthly_yuan.value
+        ledger_balance = led.latest_bank_balance() if led is not None else None
+        cash_savings = resolve_cash_savings(
+            plan_cash_yuan=p.savings.cash_yuan.value,
+            plan_cash_as_of=p.savings.cash_yuan.as_of,
+            plan_cash_confirmed=p.savings.cash_yuan.confirmed,
+            ledger_balance=ledger_balance,
+            prefer_ledger=True,
+        )
         points = ledger_points(led, 6)
         cur = points[-1] if points else None
         prev = points[-2] if len(points) > 1 else None
         cash = CashflowOut(
             as_of=p.as_of, income_monthly_yuan=p.income.monthly_net_yuan.value,
             living_full_monthly_yuan=p.living.full_monthly_yuan.value, living_narrow_monthly_yuan=p.living.narrow_monthly_yuan.value,
-            free_monthly_yuan=free, savings_yuan=p.savings.cash_yuan.value, savings_confirmed=p.savings.cash_yuan.confirmed,
+            free_monthly_yuan=free, savings_yuan=cash_savings.yuan, savings_confirmed=cash_savings.confirmed,
+            savings_source=cash_savings.source, savings_source_label=cash_savings.source_label,
+            savings_as_of=cash_savings.as_of,
             car_committed_monthly_yuan=committed,
             after_car_monthly_yuan=None if committed is None else round(free - committed, 2),
             current_month=cur.month if cur else None, month_income_yuan=cur.income_yuan if cur else None,

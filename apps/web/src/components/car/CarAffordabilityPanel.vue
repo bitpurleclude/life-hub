@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { ArrowUpRight, Wallet } from 'lucide-vue-next'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
@@ -6,7 +7,7 @@ import MetricCard from '@/components/ui/MetricCard.vue'
 import type { CarAffordabilityOut } from '@/types'
 import { formatCurrency } from '@/utils/format'
 
-defineProps<{
+const props = defineProps<{
   affordability: CarAffordabilityOut
   cashflowBasis: 'ledger' | 'plan'
 }>()
@@ -15,6 +16,11 @@ const emit = defineEmits<{
   'update:cashflowBasis': [value: 'ledger' | 'plan']
   goLedger: []
 }>()
+
+const savingsSourceText = computed(() => {
+  const base = props.affordability.cashSavingsSource === 'ledger' ? '账本余额' : '画像存款'
+  return props.affordability.cashSavingsAsOf ? `${base} ${props.affordability.cashSavingsAsOf}` : base
+})
 </script>
 
 <template>
@@ -109,7 +115,7 @@ const emit = defineEmits<{
         label="现有现金存款"
         class="!bg-canvas !shadow-none"
         :value="formatCurrency(affordability.cashSavingsYuan, { decimals: 0 })"
-        :hint="`留 ${affordability.emergencyMonths} 月应急垫 ${formatCurrency(affordability.emergencyReserveYuan, { decimals: 0 })} · 可动用 ${formatCurrency(affordability.availableDownCashYuan, { decimals: 0 })}`"
+        :hint="`${savingsSourceText} · 留 ${affordability.emergencyMonths} 月应急垫 ${formatCurrency(affordability.emergencyReserveYuan, { decimals: 0 })} · 可动用 ${formatCurrency(affordability.availableDownCashYuan, { decimals: 0 })}`"
         hint-wrap
       />
     </div>

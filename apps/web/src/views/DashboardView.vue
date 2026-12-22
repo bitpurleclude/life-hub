@@ -92,13 +92,19 @@ const kpiItems = computed<KpiItem[]>(() => {
       key: 'save',
       label: '现有可用存款',
       value: formatWan(c.savingsYuan),
-      hint:
-        c.avgMonthlySavingsYuan !== null && c.avgMonthlySavingsYuan !== undefined
-          ? `近月实测月均 ${formatCurrency(c.avgMonthlySavingsYuan, { decimals: 0 })}`
-          : c.savingsConfirmed
-            ? '已核对确认'
-            : '假设值，待确认',
-      badge: !c.savingsConfirmed ? { text: '待确认', tone: 'amber' } : undefined,
+      hint: (() => {
+        const avgText =
+          c.avgMonthlySavingsYuan !== null && c.avgMonthlySavingsYuan !== undefined
+            ? `近月实测月均 ${formatCurrency(c.avgMonthlySavingsYuan, { decimals: 0 })}`
+            : null
+        if (c.savingsSource === 'ledger') {
+          const shortDate = c.savingsAsOf ? c.savingsAsOf.slice(5) : null
+          const srcText = shortDate ? `账本余额 ${shortDate}` : '账本银行卡余额'
+          return avgText ? `${srcText} · 月均 ${formatCurrency(c.avgMonthlySavingsYuan, { decimals: 0 })}` : srcText
+        }
+        return avgText ?? (c.savingsConfirmed ? '已核对确认' : '假设值，待确认')
+      })(),
+      badge: c.savingsConfirmed === false ? { text: '待确认', tone: 'amber' } : undefined,
     },
   ]
 })

@@ -357,8 +357,17 @@ const FILTER_OPTS: ReadonlyArray<{ k: DayFilter; l: string }> = [
                   <template v-if="tx.id > 0">#{{ tx.id }} · </template>{{ tx.time }} · {{ tx.platformLabel }} · {{ tx.payMethod || '—' }}
                 </div>
               </div>
-              <div class="num text-sm font-semibold shrink-0" :class="tx.amountYuan > 0 ? 'text-pine' : 'text-ink'">
-                {{ formatCurrency(tx.amountYuan, { showSign: true }) }}
+              <div class="num text-sm font-semibold shrink-0 text-right" :class="tx.amountYuan > 0 ? 'text-pine' : 'text-ink'">
+                <template v-if="tx.netAmountYuan !== null && tx.netAmountYuan !== undefined">
+                  <div>{{ formatCurrency(tx.netAmountYuan, { showSign: true }) }}</div>
+                  <div class="text-[11px] font-normal text-ink-muted">
+                    <span class="line-through">{{ formatCurrency(tx.amountYuan, { showSign: true }) }}</span>
+                    <span class="text-pine ml-1">AA抵</span>
+                  </div>
+                </template>
+                <template v-else>
+                  {{ formatCurrency(tx.amountYuan, { showSign: true }) }}
+                </template>
               </div>
             </div>
 

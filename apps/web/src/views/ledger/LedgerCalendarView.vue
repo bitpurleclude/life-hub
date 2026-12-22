@@ -658,15 +658,17 @@ onBeforeUnmount(() => {
       @go-transactions="goTransactions"
     />
 
-    <!-- 共享交易详情与关系抽屉（支持人工备注编辑） -->
+    <!-- 共享交易详情与关系抽屉（支持人工备注编辑与 AA 冲抵） -->
     <LedgerTxDetailDrawer
       :open="detailTxId !== null"
       :tx="detailTx"
       :loading="detailLoading"
       :editable-note="!demoMode"
+      :editable-aa="!demoMode"
       :saving-note="patchMutation.isPending.value"
       @close="detailTxId = null"
       @save-note="(txId, note) => patchMutation.mutate({ txId, body: { note } })"
+      @select-tx="(txId) => (detailTxId = txId)"
     />
 
     <!-- 全局鼠标跟随深色提示气泡（z-60） -->

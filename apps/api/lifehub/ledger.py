@@ -12,6 +12,7 @@ import sqlite3
 import threading
 from datetime import date, datetime
 
+from lifehub.core.aa_offset import compute_aa_signed_net, rank_aa_candidates
 from lifehub.core.classify import classify_transaction, content_base_tuple, make_content_key
 from lifehub.core.finance import align_monthly_flow, round_fen
 from lifehub.infra.db import open_sqlite
@@ -236,6 +237,8 @@ CREATE INDEX IF NOT EXISTS idx_tx_direction ON transactions(direction);
 CREATE INDEX IF NOT EXISTS idx_tx_order_no ON transactions(order_no);
 CREATE INDEX IF NOT EXISTS idx_bill_stmt_bank_period ON bill_statements(bank_code, bill_period);
 CREATE INDEX IF NOT EXISTS idx_bill_docs_channel_status ON bill_documents(channel, status);
+CREATE INDEX IF NOT EXISTS idx_tx_links_parent_kind ON tx_links(parent_id, kind);
+CREATE INDEX IF NOT EXISTS idx_tx_links_child_kind ON tx_links(child_id, kind);
 """
 
 PLATFORM_LABELS = {
@@ -251,12 +254,22 @@ PLATFORM_LABELS = {
 }
 SCOPE_LABELS = {"any": "全部文本", "counterparty": "对方", "item": "商品", "summary": "摘要", "pay": "支付方式"}
 LINK_LABELS = {"repay_of": "对应还款", "refund_of": "退款配对", "dedup_of": "跨源重复", "transfer_pair": "内部互转",
-               "split_of": "分期摊入", "detail_of": "消费明细", "residue_of": "无明细残余"}
+               "split_of": "分期摊入", "detail_of": "消费明细", "residue_of": "无明细残余", "aa_offset": "AA回款冲抵"}
 
-# 查询时将独立人工修订表 manual_edits 叠加在 transactions 之上，并把 duplicate_of_key 实时解析为当前行号
+# 查询时将独立人工修订表 manual_edits 与 AA 回款冲抵汇总叠加在 transactions 之上
 TX_JOIN = (
     "LEFT JOIN manual_edits m ON m.content_key = t.content_key "
-    "LEFT JOIN transactions dup ON dup.content_key = m.duplicate_of_key"
+    "LEFT JOIN transactions dup ON dup.content_key = m.duplicate_of_key "
+    "LEFT JOIN ("
+    "  SELECT l.parent_id AS tx_id, COUNT(*) AS aa_count, "
+    "         COALESCE(SUM(CASE WHEN c.amount > 0 THEN c.amount ELSE 0 END), 0.0) AS aa_offset_yuan "
+    "  FROM tx_links l JOIN transactions c ON c.id = l.child_id "
+    "  WHERE l.kind = 'aa_offset' GROUP BY l.parent_id"
+    ") aa_p ON aa_p.tx_id = t.id "
+    "LEFT JOIN ("
+    "  SELECT l.child_id AS tx_id, MIN(l.parent_id) AS aa_parent_id "
+    "  FROM tx_links l WHERE l.kind = 'aa_offset' GROUP BY l.child_id"
+    ") aa_c ON aa_c.tx_id = t.id"
 )
 EFF_DUP_OF = (
     "CASE WHEN m.duplicate_of_key IS NOT NULL THEN dup.id "
@@ -264,9 +277,14 @@ EFF_DUP_OF = (
 )
 EFF_DIRECTION = (
     "CASE WHEN m.duplicate_of_key IS NOT NULL AND dup.id IS NOT NULL THEN 'excluded' "
+    "WHEN aa_c.aa_parent_id IS NOT NULL THEN 'excluded' "
     "WHEN m.direction_user IS NOT NULL THEN m.direction_user "
     "WHEN t.direction_user IS NOT NULL THEN t.direction_user "
     "ELSE t.direction END"
+)
+EFF_EXPENSE_YUAN = (
+    "CASE WHEN (-t.amount - COALESCE(aa_p.aa_offset_yuan, 0.0)) > 0 "
+    "THEN (-t.amount - COALESCE(aa_p.aa_offset_yuan, 0.0)) ELSE 0.0 END"
 )
 EFF_CATEGORY_USER = "COALESCE(m.category_user, t.category_user)"
 EFF_CATEGORY = "COALESCE(m.category_user, t.category_user, t.category_auto)"
@@ -281,7 +299,10 @@ PENDING_SQL = f"{EFF_STATUS}='pending' AND {EFF_DIRECTION}<>'excluded'"
 EFF = (
     f"{EFF_DIRECTION} AS eff_direction, {EFF_CATEGORY} AS eff_category, "
     f"{EFF_CATEGORY_USER} AS eff_category_user, {EFF_NOTE} AS eff_note, "
-    f"{EFF_CONFIRMED} AS eff_confirmed, {EFF_DUP_OF} AS eff_duplicate_of, {EFF_STATUS} AS eff_status"
+    f"{EFF_CONFIRMED} AS eff_confirmed, {EFF_DUP_OF} AS eff_duplicate_of, {EFF_STATUS} AS eff_status, "
+    "COALESCE(aa_p.aa_offset_yuan, 0.0) AS eff_aa_offset_yuan, "
+    "COALESCE(aa_p.aa_count, 0) AS eff_aa_offset_count, "
+    "aa_c.aa_parent_id AS eff_aa_parent_id"
 )
 
 
@@ -440,6 +461,11 @@ class Ledger:
             dup_of = flags.get("duplicate_of")
         if dup_of is not None:
             dup_of = int(dup_of)
+        aa_offset_yuan = round_fen(float(row.get("eff_aa_offset_yuan") or 0.0))
+        aa_offset_count = int(row.get("eff_aa_offset_count") or 0)
+        aa_parent_raw = row.get("eff_aa_parent_id")
+        aa_parent_id = int(aa_parent_raw) if aa_parent_raw is not None else None
+        net_amount_yuan = compute_aa_signed_net(row["amount"], aa_offset_yuan, aa_offset_count)
         return {
             "id": row["id"],
             "platform": row["platform"],
@@ -449,6 +475,10 @@ class Ledger:
             "date": row["tx_time"][:10],
             "time": row["tx_time"][11:16],
             "amount_yuan": row["amount"],
+            "net_amount_yuan": net_amount_yuan,
+            "aa_offset_yuan": aa_offset_yuan,
+            "aa_offset_count": aa_offset_count,
+            "aa_parent_id": aa_parent_id,
             "direction": row["eff_direction"],
             "summary": row["summary"] or "",
             "counterparty": row["counterparty"] or "",
@@ -495,7 +525,7 @@ class Ledger:
 
     def totals(self, where: str = "", params: tuple = ()) -> dict:
         return self.q1(
-            f"SELECT COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='expense' THEN -t.amount END),0) AS spend, "
+            f"SELECT COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='expense' THEN {EFF_EXPENSE_YUAN} END),0) AS spend, "
             f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='income' THEN t.amount END),0) AS income, "
             f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='transfer' AND t.amount<0 THEN -t.amount END),0) AS transfer_out, "
             f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='transfer' AND t.amount>0 THEN t.amount END),0) AS transfer_in "
@@ -506,12 +536,12 @@ class Ledger:
         return self.q(
             f"SELECT {key} AS k, "
             f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='income' THEN t.amount END),0) AS income, "
-            f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='expense' THEN -t.amount END),0) AS expense, COUNT(*) AS n "
+            f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='expense' THEN {EFF_EXPENSE_YUAN} END),0) AS expense, COUNT(*) AS n "
             f"FROM transactions t {TX_JOIN} WHERE {EFF_DIRECTION} IN ('expense','income') {where} GROUP BY k ORDER BY k", params)
 
     def by(self, col: str, where: str = "", params: tuple = ()) -> list[dict]:
         target = EFF_CATEGORY if col == "category" else f"t.{col}"
-        return self.q(f"SELECT {target} AS k, COUNT(*) AS n, SUM(-t.amount) AS amt FROM transactions t {TX_JOIN} "
+        return self.q(f"SELECT {target} AS k, COUNT(*) AS n, SUM({EFF_EXPENSE_YUAN}) AS amt FROM transactions t {TX_JOIN} "
                       f"WHERE {EFF_DIRECTION}='expense' {where} GROUP BY k ORDER BY amt DESC", params)
 
     def months(self) -> list[str]:
@@ -530,7 +560,7 @@ class Ledger:
         rows = self.q(
             f"SELECT substr(t.tx_time,1,7) AS k, "
             f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='income' THEN t.amount END),0) AS income, "
-            f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='expense' THEN -t.amount END),0) AS expense, "
+            f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='expense' THEN {EFF_EXPENSE_YUAN} END),0) AS expense, "
             f"MAX(CAST(substr(t.tx_time,9,2) AS INTEGER)) AS max_day, COUNT(*) AS n "
             f"FROM transactions t {TX_JOIN} WHERE {EFF_DIRECTION} IN ('expense','income') GROUP BY k ORDER BY k"
         )
@@ -618,7 +648,7 @@ class Ledger:
             f"CAST(substr(t.tx_time,6,2) AS INTEGER) AS m, "
             f"CAST(substr(t.tx_time,9,2) AS INTEGER) AS d, "
             f"COUNT(*) AS tx_count, "
-            f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='expense' THEN -t.amount END), 0) AS expense, "
+            f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='expense' THEN {EFF_EXPENSE_YUAN} END), 0) AS expense, "
             f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='income' THEN t.amount END), 0) AS income "
             f"FROM transactions t {TX_JOIN} WHERE {EFF_DIRECTION} IN ('expense','income') "
             f"GROUP BY y, m, d ORDER BY y, m, d"
@@ -686,6 +716,10 @@ class Ledger:
                 dup_key = self._ensure_tx_content_key_locked(target_row)
                 dir_user = "excluded"
                 flags.pop("duplicate_of", None)
+                self.conn.execute(
+                    "DELETE FROM tx_links WHERE kind='aa_offset' AND (parent_id=? OR child_id=?)",
+                    (tx_id, tx_id),
+                )
             if clear_dup:
                 dup_key = None
                 dir_user = None
@@ -711,6 +745,127 @@ class Ledger:
             )
             self.conn.commit()
             return self.get(tx_id)
+
+    def aa_candidates(self, parent_id: int, *, window_days: int = 7, q: str | None = None) -> dict | None:
+        """查询某笔支出主单的 AA 回款智能推荐候选（前后 window_days 天内，支持按关键词扩大检索）。"""
+        parent = self.get(parent_id, with_links=True)
+        if parent is None:
+            return None
+        w_days = max(1, min(int(window_days), 60))
+        q_clean = (q or "").strip()
+
+        linked_rows = self.q(
+            "SELECT child_id FROM tx_links WHERE parent_id=? AND kind='aa_offset'",
+            (parent_id,),
+        )
+        linked_ids = {int(r["child_id"]) for r in linked_rows}
+
+        where = [
+            "t.id <> ?",
+            "t.amount > 0",
+            f"{EFF_DUP_OF} IS NULL",
+            "(COALESCE(m.direction_user, t.direction_user, t.direction) = 'income' OR aa_c.aa_parent_id = ?)",
+        ]
+        params: list = [parent_id, parent_id]
+
+        if q_clean:
+            where.append("(t.search_text LIKE ? OR t.counterparty LIKE ? OR t.item LIKE ? OR t.summary LIKE ?)")
+            like = f"%{q_clean}%"
+            params.extend([like, like, like, like])
+        else:
+            try:
+                p_date = date.fromisoformat(parent["date"])
+                from datetime import timedelta
+                d_from = (p_date - timedelta(days=w_days)).isoformat()
+                d_to = (p_date + timedelta(days=w_days)).isoformat()
+                where.append("(substr(t.tx_time, 1, 10) BETWEEN ? AND ? OR aa_c.aa_parent_id = ?)")
+                params.extend([d_from, d_to, parent_id])
+            except ValueError:
+                pass
+
+        raw_rows = self.q(
+            f"SELECT t.*, {EFF} FROM transactions t {TX_JOIN} WHERE {' AND '.join(where)} ORDER BY t.tx_time, t.id LIMIT 200",
+            tuple(params),
+        )
+        cand_dicts = [self.to_api(r) for r in raw_rows]
+        ranked = rank_aa_candidates(
+            parent,
+            cand_dicts,
+            linked_child_ids=linked_ids,
+            window_days=3650 if q_clean else w_days,
+        )
+        return {
+            "parent": parent,
+            "window_days": w_days,
+            "items": ranked,
+        }
+
+    def add_aa_offsets(self, parent_id: int, child_ids: list[int], *, note: str = "") -> dict | None:
+        """批量绑定多笔收入流水作为某笔支出主单的 AA 回款冲抵（幂等、防重复占用）。"""
+        with self.lock:
+            parent_row = self.conn.execute(
+                f"SELECT t.*, {EFF} FROM transactions t {TX_JOIN} WHERE t.id=?",
+                (parent_id,),
+            ).fetchone()
+            if parent_row is None:
+                return None
+            if parent_row["eff_duplicate_of"] is not None:
+                raise ValueError("已标记重复的交易不能作为 AA 冲抵主单")
+            if parent_row["eff_direction"] != "expense" or float(parent_row["amount"]) >= 0:
+                raise ValueError("只有支出交易可以绑定 AA 回款冲抵")
+
+            unique_ids: list[int] = []
+            seen: set[int] = set()
+            for raw_cid in child_ids:
+                cid = int(raw_cid)
+                if cid not in seen:
+                    seen.add(cid)
+                    unique_ids.append(cid)
+            if not unique_ids:
+                raise ValueError("请至少选择一笔 AA 回款流水")
+
+            self._ensure_tx_content_key_locked(parent_row)
+            note_text = (note or "").strip()[:120]
+
+            for cid in unique_ids:
+                if cid == int(parent_id):
+                    raise ValueError("不能将交易关联为自身的 AA 回款")
+                child_row = self.conn.execute(
+                    f"SELECT t.*, {EFF} FROM transactions t {TX_JOIN} WHERE t.id=?",
+                    (cid,),
+                ).fetchone()
+                if child_row is None:
+                    raise ValueError(f"回款交易 #{cid} 不存在")
+                if child_row["eff_duplicate_of"] is not None:
+                    raise ValueError(f"交易 #{cid} 已标记为重复，无法用于 AA 冲抵")
+                other_parent = child_row["eff_aa_parent_id"]
+                if other_parent is not None and int(other_parent) != int(parent_id):
+                    raise ValueError(f"回款交易 #{cid} 已冲抵到主单 #{other_parent}，请先解除原关联")
+                already_mine = other_parent is not None and int(other_parent) == int(parent_id)
+                if float(child_row["amount"]) <= 0 or (not already_mine and child_row["eff_direction"] != "income"):
+                    raise ValueError(f"交易 #{cid} 不是正向收入，无法作为 AA 回款冲抵")
+
+                self._ensure_tx_content_key_locked(child_row)
+                self.conn.execute(
+                    "INSERT INTO tx_links(parent_id, child_id, kind, note, source) VALUES(?, ?, 'aa_offset', ?, 'manual') "
+                    "ON CONFLICT(parent_id, child_id, kind) DO UPDATE SET note=excluded.note, source='manual'",
+                    (parent_id, cid, note_text),
+                )
+            self.conn.commit()
+            return self.get(parent_id, with_links=True)
+
+    def remove_aa_offset(self, parent_id: int, child_id: int) -> dict | None:
+        """解除支出主单与单笔 AA 回款的冲抵关系，子单自动恢复为收入统计。"""
+        with self.lock:
+            parent_row = self.conn.execute("SELECT id FROM transactions WHERE id=?", (parent_id,)).fetchone()
+            if parent_row is None:
+                return None
+            self.conn.execute(
+                "DELETE FROM tx_links WHERE parent_id=? AND child_id=? AND kind='aa_offset'",
+                (parent_id, child_id),
+            )
+            self.conn.commit()
+            return self.get(parent_id, with_links=True)
 
     def reclassify_auto(self) -> int:
         """按当前启用规则重算未人工改类目、未人工确认交易的自动分类，不动人工修订。"""
@@ -2219,6 +2374,8 @@ def migrate_ledger_schema(conn: sqlite3.Connection) -> dict:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_order_no ON transactions(order_no)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_source ON transactions(source)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_bill_docs_channel_status ON bill_documents(channel, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_links_parent_kind ON tx_links(parent_id, kind)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_links_child_kind ON tx_links(child_id, kind)")
 
     # v3 -> v4 迁移：将历史 bill_statements 无损回填进统一 bill_documents，并关联 transactions.document_id
     legacy_stmts = conn.execute("SELECT * FROM bill_statements ORDER BY id").fetchall()

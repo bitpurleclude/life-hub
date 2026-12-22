@@ -431,7 +431,11 @@ const viewTabs = computed(() => [
                 <tr
                   class="transition-colors"
                   :class="[
-                    tx.status === 'duplicate' ? 'opacity-60 bg-rust-soft/20' : 'hover:bg-surface-hover',
+                    tx.status === 'duplicate'
+                      ? 'opacity-60 bg-rust-soft/20'
+                      : tx.aaParentId
+                        ? 'opacity-65 bg-pine-soft/15 hover:bg-surface-hover'
+                        : 'hover:bg-surface-hover',
                     selectedTxId === tx.id ? 'bg-pine-soft/35' : '',
                   ]"
                 >
@@ -440,12 +444,26 @@ const viewTabs = computed(() => [
                     <div class="text-[11px] text-ink-muted">#{{ tx.id }}</div>
                   </td>
                   <td class="py-2.5 px-3 max-w-[260px]">
-                    <div class="flex items-center gap-1.5">
-                      <span class="font-medium text-ink truncate" :class="tx.status === 'duplicate' ? 'line-through' : ''">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        class="font-medium text-ink truncate"
+                        :class="tx.status === 'duplicate' || tx.aaParentId ? 'line-through' : ''"
+                      >
                         {{ tx.counterparty || tx.summary }}
                       </span>
                       <StatusBadge v-if="tx.status === 'pending'" tone="amber">待确认</StatusBadge>
                       <StatusBadge v-if="tx.status === 'duplicate'" tone="rust">重复</StatusBadge>
+                      <StatusBadge v-if="(tx.aaOffsetCount ?? 0) > 0" tone="pine">
+                        AA实付 · 回款{{ tx.aaOffsetCount }}笔
+                      </StatusBadge>
+                      <button
+                        v-if="tx.aaParentId"
+                        type="button"
+                        class="cursor-pointer"
+                        @click="selectedTxId = tx.aaParentId"
+                      >
+                        <StatusBadge tone="pine">AA回款 → #{{ tx.aaParentId }}</StatusBadge>
+                      </button>
                     </div>
                     <div class="text-xs text-ink-muted truncate mt-0.5">{{ tx.item || tx.summary }}</div>
                   </td>
@@ -474,7 +492,16 @@ const viewTabs = computed(() => [
                     class="py-2.5 px-3 text-right num font-semibold whitespace-nowrap"
                     :class="tx.amountYuan > 0 ? 'text-pine' : 'text-ink'"
                   >
-                    {{ formatCurrency(tx.amountYuan, { showSign: true }) }}
+                    <template v-if="tx.netAmountYuan !== null && tx.netAmountYuan !== undefined">
+                      <div>{{ formatCurrency(tx.netAmountYuan, { showSign: true }) }}</div>
+                      <div class="text-[11px] font-normal text-ink-muted">
+                        <span class="line-through">{{ formatCurrency(tx.amountYuan, { showSign: true }) }}</span>
+                        <span class="text-pine ml-1">抵{{ formatCurrency(tx.aaOffsetYuan ?? 0) }}</span>
+                      </div>
+                    </template>
+                    <template v-else>
+                      {{ formatCurrency(tx.amountYuan, { showSign: true }) }}
+                    </template>
                   </td>
                   <td class="py-2.5 pl-3 pr-4 sm:pr-5 text-right whitespace-nowrap">
                     <div class="inline-flex items-center justify-end gap-1.5">
@@ -745,6 +772,8 @@ const viewTabs = computed(() => [
       :saving-note="patchMutation.isPending.value"
       @close="selectedTxId = null"
       @save-note="(txId, note) => patchMutation.mutate({ txId, body: { note } })"
+      @select-tx="(txId) => (selectedTxId = txId)"
+      @aa-changed="(msg) => showNotice('pine', msg)"
     />
   </PageFrame>
 </template>

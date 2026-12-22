@@ -444,9 +444,17 @@ function selectMonth(month: string, scrollIntoView = false) {
                       {{ tx.date }} · {{ tx.category || '未分类' }} · {{ tx.platformLabel }}
                     </div>
                   </div>
-                  <span class="num text-sm font-semibold text-rust shrink-0">
-                    {{ formatCurrency(tx.amountYuan) }}
-                  </span>
+                  <div class="num text-sm font-semibold text-rust shrink-0 text-right">
+                    <template v-if="tx.netAmountYuan !== null && tx.netAmountYuan !== undefined">
+                      <div>{{ formatCurrency(tx.netAmountYuan) }}</div>
+                      <div class="text-[11px] font-normal text-ink-muted line-through">
+                        {{ formatCurrency(tx.amountYuan) }}
+                      </div>
+                    </template>
+                    <template v-else>
+                      {{ formatCurrency(tx.amountYuan) }}
+                    </template>
+                  </div>
                 </li>
               </ul>
             </SurfaceCard>

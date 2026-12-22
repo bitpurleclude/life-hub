@@ -17,6 +17,7 @@ from lifehub.api import deps
 from lifehub.api.common import ApiError, ledger_not_connected, not_found, q
 from lifehub.api.ledger_manager import FileExistsConflictError, InvalidUploadError
 from lifehub.api.schemas import (
+    AaCandidateOut, AaCandidateQuery, AaCandidatesOut, AaOffsetCreate,
     AccountCreate, AccountListOut, AccountOut, AccountPatch, BillCenterOut, BillDocumentOut, BillSecretCreate,
     BillSecretListOut, BillSecretOut, BillStatementOut, BillUploadItemOut, BillUploadResultOut, CalendarDayOut,
     CalendarMonthOut, CalendarOut, CalendarQuery, CategoryListOut, CategoryOut, DayOut, DayQuery, GroupOut,
@@ -26,8 +27,9 @@ from lifehub.api.schemas import (
     StoredFilesOut, TotalsOut, TransactionListOut, TransactionOut, TransactionPatch, TransactionQuery, TransfersOut,
 )
 from lifehub.bill_pipeline import BillPipeline, BillPipelineError
+from lifehub.core.aa_offset import compute_aa_net_expense
 from lifehub.core.finance import mom_ratio, round_fen, savings_rate
-from lifehub.ledger import EFF_DIRECTION, PLATFORM_LABELS, PENDING_SQL, SCOPE_LABELS, Ledger
+from lifehub.ledger import EFF_DIRECTION, EFF_EXPENSE_YUAN, PLATFORM_LABELS, PENDING_SQL, SCOPE_LABELS, Ledger
 from lifehub.ledger_demo import build_demo_panorama, demo_panorama_day
 from lifehub.settings import Settings
 from lifehub.statement_sync import StatementSyncError, StatementSyncRunner
@@ -147,7 +149,11 @@ def day(day: str, query: q(DayQuery), led: Ledger | None = Depends(deps.ledger_o
     if led is None:
         raise ledger_not_connected()
     rows = led.day_items(day)
-    expense = sum(-r["amount_yuan"] for r in rows if r["direction"] == "expense")
+    expense = sum(
+        compute_aa_net_expense(r["amount_yuan"], r.get("aa_offset_yuan", 0.0))
+        for r in rows
+        if r["direction"] == "expense"
+    )
     income = sum(r["amount_yuan"] for r in rows if r["direction"] == "income")
     return DayOut(date=day, expense_yuan=round_fen(expense), income_yuan=round_fen(income), tx_count=len(rows),
                   items=[TransactionOut(**r) for r in rows])
@@ -172,7 +178,12 @@ def month_detail(month: str, led: Ledger = Depends(deps.ledger)):
     cur_expense = float(cur_raw["expense"])
     prev_income = float(prev_raw["income"])
     prev_expense = float(prev_raw["expense"])
-    top = led.scoped(f"{EFF_DIRECTION}='expense' AND t.tx_time LIKE ?", (like,), order="t.amount", limit=5)
+    top = led.scoped(
+        f"{EFF_DIRECTION}='expense' AND t.tx_time LIKE ?",
+        (like,),
+        order=f"{EFF_EXPENSE_YUAN} DESC, t.id DESC",
+        limit=5,
+    )
     return MonthOut(
         month=month, available_months=months,
         expense_yuan=round_fen(cur_expense),
@@ -278,6 +289,60 @@ def edit_transaction(tx_id: int, body: TransactionPatch, led: Ledger = Depends(d
 @router.post("/transactions/{tx_id}/confirm", response_model=TransactionOut, summary="确认一笔的归类")
 def confirm_transaction(tx_id: int, led: Ledger = Depends(deps.ledger)):
     return _edit(led, tx_id, TransactionPatch(), confirmed=1)
+
+
+@router.get(
+    "/transactions/{tx_id}/aa-candidates",
+    response_model=AaCandidatesOut,
+    summary="查询某笔支出主单的 AA 回款智能推荐候选（群收款/熟人转账）",
+)
+def aa_candidates(tx_id: int, query: q(AaCandidateQuery), led: Ledger = Depends(deps.ledger)):
+    res = led.aa_candidates(tx_id, window_days=query.window_days, q=query.q)
+    if res is None:
+        raise not_found(f"交易 #{tx_id}")
+    return AaCandidatesOut(
+        parent=TransactionOut(**res["parent"]),
+        window_days=res["window_days"],
+        items=[
+            AaCandidateOut(
+                tx=TransactionOut(**item["tx"]),
+                score=item["score"],
+                recommended=item["recommended"],
+                reason=item["reason"],
+                days_diff=item["days_diff"],
+                already_linked=item["already_linked"],
+                linked_to_other_id=item["linked_to_other_id"],
+            )
+            for item in res["items"]
+        ],
+    )
+
+
+@router.post(
+    "/transactions/{tx_id}/aa-offsets",
+    response_model=TransactionOut,
+    summary="批量将多笔微信群收款/熟人转账绑定为某笔支出主单的 AA 回款冲抵",
+)
+def add_aa_offsets(tx_id: int, body: AaOffsetCreate, led: Ledger = Depends(deps.ledger)):
+    try:
+        row = led.add_aa_offsets(tx_id, body.child_ids, note=body.note)
+    except ValueError as exc:
+        raise ApiError(400, "invalid_aa_offset", str(exc))
+    if row is None:
+        raise not_found(f"交易 #{tx_id}")
+    return TransactionOut(**row)
+
+
+@router.delete(
+    "/transactions/{tx_id}/aa-offsets/{child_id}",
+    response_model=TransactionOut,
+    summary="解除某笔 AA 回款与支出主单的冲抵关系",
+)
+def remove_aa_offset(tx_id: int, child_id: int, led: Ledger = Depends(deps.ledger)):
+    row = led.remove_aa_offset(tx_id, child_id)
+    if row is None:
+        raise not_found(f"交易 #{tx_id}")
+    return TransactionOut(**row)
 
 
 def _guess_platform(name: str) -> str:

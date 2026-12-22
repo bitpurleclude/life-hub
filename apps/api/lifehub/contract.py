@@ -49,6 +49,7 @@ EXAMPLES = [
     ("ledger-month", "GET", "/ledger/months/{month}", "/ledger/months/2026-11"),
     ("ledger-transactions", "GET", "/ledger/transactions", "/ledger/transactions?page=1&pageSize=20"),
     ("ledger-transaction", "GET", "/ledger/transactions/{tx_id}", "/ledger/transactions/1"),
+    ("ledger-aa-candidates", "GET", "/ledger/transactions/{tx_id}/aa-candidates", "/ledger/transactions/1/aa-candidates"),
     ("ledger-pending", "GET", "/ledger/pending", None),
     ("ledger-transfers", "GET", "/ledger/transfers", None),
     ("ledger-rules", "GET", "/ledger/rules", None),

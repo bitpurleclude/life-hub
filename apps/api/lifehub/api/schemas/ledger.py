@@ -31,6 +31,13 @@ class TransactionOut(CamelModel):
     date: str
     time: str                           # HH:MM
     amount_yuan: float = Field(description="带符号：支出为负、收入为正")
+    net_amount_yuan: float | None = Field(
+        default=None,
+        description="存在 AA 回款冲抵时的带符号净金额（支出为负）；无冲抵时为 None",
+    )
+    aa_offset_yuan: float = Field(default=0.0, description="主单已关联的 AA 回款冲抵总额（元）")
+    aa_offset_count: int = Field(default=0, description="主单已关联的 AA 回款笔数")
+    aa_parent_id: int | None = Field(default=None, description="作为 AA 回款子单时指向的支出主单 ID")
     direction: Direction = Field(description="生效方向，人工改过的优先；收支统计只算 expense 和 income")
     summary: str
     counterparty: str
@@ -246,6 +253,32 @@ class TransfersOut(CamelModel):
     out_yuan: float
     in_yuan: float
     items: list[TransactionOut]
+
+
+class AaCandidateQuery(CamelModel):
+    window_days: int = Field(default=7, ge=1, le=60)
+    q: str | None = None
+
+
+class AaCandidateOut(CamelModel):
+    tx: TransactionOut
+    score: int
+    recommended: bool
+    reason: str
+    days_diff: int | None = None
+    already_linked: bool = False
+    linked_to_other_id: int | None = None
+
+
+class AaCandidatesOut(CamelModel):
+    parent: TransactionOut
+    window_days: int
+    items: list[AaCandidateOut]
+
+
+class AaOffsetCreate(CamelModel):
+    child_ids: list[int] = Field(min_length=1, max_length=50)
+    note: str = Field(default="", max_length=120)
 
 
 class InboxFileOut(CamelModel):

@@ -3039,6 +3039,179 @@
         }
       }
     },
+    "/api/v1/ledger/transactions/{tx_id}/aa-candidates": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "查询某笔支出主单的 AA 回款智能推荐候选（群收款/熟人转账）",
+        "operationId": "aa_candidates_api_v1_ledger_transactions__tx_id__aa_candidates_get",
+        "parameters": [
+          {
+            "name": "tx_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tx Id"
+            }
+          },
+          {
+            "name": "windowDays",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 60,
+              "minimum": 1,
+              "title": "Window Days",
+              "default": 7
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AaCandidatesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/transactions/{tx_id}/aa-offsets": {
+      "post": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "批量将多笔微信群收款/熟人转账绑定为某笔支出主单的 AA 回款冲抵",
+        "operationId": "add_aa_offsets_api_v1_ledger_transactions__tx_id__aa_offsets_post",
+        "parameters": [
+          {
+            "name": "tx_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tx Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AaOffsetCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/transactions/{tx_id}/aa-offsets/{child_id}": {
+      "delete": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "解除某笔 AA 回款与支出主单的冲抵关系",
+        "operationId": "remove_aa_offset_api_v1_ledger_transactions__tx_id__aa_offsets__child_id__delete",
+        "parameters": [
+          {
+            "name": "tx_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tx Id"
+            }
+          },
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Child Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ledger/imports/run": {
       "post": {
         "tags": [
@@ -4735,6 +4908,114 @@
   },
   "components": {
     "schemas": {
+      "AaCandidateOut": {
+        "properties": {
+          "tx": {
+            "$ref": "#/components/schemas/TransactionOut",
+            "title": "Tx"
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score"
+          },
+          "recommended": {
+            "type": "boolean",
+            "title": "Recommended"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "daysDiff": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Diff"
+          },
+          "alreadyLinked": {
+            "type": "boolean",
+            "title": "Already Linked",
+            "default": false
+          },
+          "linkedToOtherId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked To Other Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tx",
+          "score",
+          "recommended",
+          "reason"
+        ],
+        "title": "AaCandidateOut"
+      },
+      "AaCandidatesOut": {
+        "properties": {
+          "parent": {
+            "$ref": "#/components/schemas/TransactionOut",
+            "title": "Parent"
+          },
+          "windowDays": {
+            "type": "integer",
+            "title": "Window Days"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AaCandidateOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "parent",
+          "windowDays",
+          "items"
+        ],
+        "title": "AaCandidatesOut"
+      },
+      "AaOffsetCreate": {
+        "properties": {
+          "childIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Child Ids"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "childIds"
+        ],
+        "title": "AaOffsetCreate"
+      },
       "AccountCreate": {
         "properties": {
           "accountKey": {
@@ -16051,6 +16332,42 @@
             "type": "number",
             "title": "Amount Yuan",
             "description": "带符号：支出为负、收入为正"
+          },
+          "netAmountYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Amount Yuan",
+            "description": "存在 AA 回款冲抵时的带符号净金额（支出为负）；无冲抵时为 None"
+          },
+          "aaOffsetYuan": {
+            "type": "number",
+            "title": "Aa Offset Yuan",
+            "description": "主单已关联的 AA 回款冲抵总额（元）",
+            "default": 0.0
+          },
+          "aaOffsetCount": {
+            "type": "integer",
+            "title": "Aa Offset Count",
+            "description": "主单已关联的 AA 回款笔数",
+            "default": 0
+          },
+          "aaParentId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aa Parent Id",
+            "description": "作为 AA 回款子单时指向的支出主单 ID"
           },
           "direction": {
             "type": "string",

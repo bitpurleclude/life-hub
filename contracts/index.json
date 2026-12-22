@@ -166,6 +166,13 @@
       "file": "examples/ledger-transaction.json"
     },
     {
+      "name": "ledger-aa-candidates",
+      "method": "GET",
+      "path": "/api/v1/ledger/transactions/{tx_id}/aa-candidates",
+      "exampleUrl": "/api/v1/ledger/transactions/1/aa-candidates",
+      "file": "examples/ledger-aa-candidates.json"
+    },
+    {
       "name": "ledger-pending",
       "method": "GET",
       "path": "/api/v1/ledger/pending",

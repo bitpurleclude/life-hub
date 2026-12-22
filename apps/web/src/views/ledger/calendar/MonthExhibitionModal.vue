@@ -422,12 +422,20 @@ defineExpose({
                     @open-detail="(id) => emit('open-detail', id)"
                   />
 
-                  <span
+                  <div
                     class="num text-[13px] font-semibold min-w-[84px] text-right"
                     :class="tx.amountYuan > 0 ? 'text-pine' : 'text-[var(--gx-ember)]'"
                   >
-                    {{ formatCurrency(tx.amountYuan, { showSign: true }) }}
-                  </span>
+                    <template v-if="tx.netAmountYuan !== null && tx.netAmountYuan !== undefined">
+                      <div>{{ formatCurrency(tx.netAmountYuan, { showSign: true }) }}</div>
+                      <div class="text-[10px] font-normal text-ink-muted line-through">
+                        {{ formatCurrency(tx.amountYuan, { showSign: true }) }}
+                      </div>
+                    </template>
+                    <template v-else>
+                      {{ formatCurrency(tx.amountYuan, { showSign: true }) }}
+                    </template>
+                  </div>
                 </div>
               </div>
             </div>

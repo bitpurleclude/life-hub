@@ -271,10 +271,11 @@ def _read_existing_state(db_path: Path) -> dict:
             for r in old.execute("SELECT * FROM mail_sync_runs ORDER BY id").fetchall():
                 state["mail_sync_runs"].append(dict(r))
 
-        if "tx_links" in tables and preserved_ids:
+        if "tx_links" in tables:
             for r in old.execute("SELECT * FROM tx_links ORDER BY id").fetchall():
                 pid, cid = int(r["parent_id"]), int(r["child_id"])
-                if pid in preserved_ids or cid in preserved_ids:
+                is_manual_link = (r["source"] == "manual" or r["kind"] == "aa_offset")
+                if is_manual_link or pid in preserved_ids or cid in preserved_ids:
                     p_ckey = id_to_ckey.get(pid)
                     c_ckey = id_to_ckey.get(cid)
                     if p_ckey and c_ckey:
@@ -283,7 +284,7 @@ def _read_existing_state(db_path: Path) -> dict:
                             "child_ckey": c_ckey,
                             "kind": r["kind"],
                             "note": r["note"] or "",
-                            "source": r["source"] or "statement_sync",
+                            "source": r["source"] or ("manual" if is_manual_link else "statement_sync"),
                         })
     finally:
         old.close()
@@ -824,9 +825,11 @@ def import_from_archive(db_path: Path, xlsx_path: Path, review_zip_path: Path | 
                         (new_dir, json.dumps(flags_p, ensure_ascii=False), my_id),
                     )
             for lk in preserved_links:
-                pid = ckey_to_new_id.get(lk["parent_ckey"])
-                cid = ckey_to_new_id.get(lk["child_ckey"])
-                if pid is not None and cid is not None:
+                p_ckey = remapped.get(lk["parent_ckey"], lk["parent_ckey"])
+                c_ckey = remapped.get(lk["child_ckey"], lk["child_ckey"])
+                pid = ckey_to_new_id.get(p_ckey)
+                cid = ckey_to_new_id.get(c_ckey)
+                if pid is not None and cid is not None and pid != cid:
                     conn.execute(
                         "INSERT OR IGNORE INTO tx_links(parent_id, child_id, kind, note, source) VALUES(?,?,?,?,?)",
                         (pid, cid, lk["kind"], lk["note"], lk["source"]),
@@ -840,6 +843,8 @@ def import_from_archive(db_path: Path, xlsx_path: Path, review_zip_path: Path | 
         conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_document_id ON transactions(document_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_account_key ON transactions(account_key)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_source ON transactions(source)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_links_parent_kind ON tx_links(parent_id, kind)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_links_child_kind ON tx_links(child_id, kind)")
 
         # 9. 写入真实勾稽结果
         recon_ok = 1

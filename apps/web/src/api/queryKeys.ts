@@ -37,6 +37,8 @@ export const QUERY_KEYS = {
     month: (month: string) => ['ledger', 'month', month] as const,
     transactions: (query: unknown) => ['ledger', 'transactions', query] as const,
     txDetail: (txId: number | null) => ['ledger', 'tx-detail', txId] as const,
+    aaCandidates: (txId: number | null, windowDays = 7, q = '') =>
+      ['ledger', 'aa-candidates', txId, windowDays, q] as const,
     pending: ['ledger', 'pending'] as const,
     transfers: ['ledger', 'transfers'] as const,
     imports: ['ledger', 'imports'] as const,

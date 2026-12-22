@@ -1,5 +1,7 @@
 import type { operations } from './schema'
 import type {
+  AaCandidatesOut,
+  AaOffsetCreate,
   AccountCreate,
   AccountListOut,
   AccountOut,
@@ -572,6 +574,31 @@ export function patchLedgerTransaction(txId: number, body: Partial<TransactionPa
 export function confirmLedgerTransaction(txId: number): Promise<TransactionOut> {
   return request<TransactionOut>(`/ledger/transactions/${txId}/confirm`, {
     method: 'POST',
+  })
+}
+
+export function fetchLedgerAaCandidates(
+  txId: number,
+  query?: { windowDays?: number; q?: string },
+): Promise<AaCandidatesOut> {
+  return request<AaCandidatesOut>(`/ledger/transactions/${txId}/aa-candidates`, {
+    query: {
+      windowDays: query?.windowDays,
+      q: query?.q?.trim() || undefined,
+    },
+  })
+}
+
+export function addLedgerAaOffsets(txId: number, body: AaOffsetCreate): Promise<TransactionOut> {
+  return request<TransactionOut>(`/ledger/transactions/${txId}/aa-offsets`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function removeLedgerAaOffset(txId: number, childId: number): Promise<TransactionOut> {
+  return request<TransactionOut>(`/ledger/transactions/${txId}/aa-offsets/${childId}`, {
+    method: 'DELETE',
   })
 }
 

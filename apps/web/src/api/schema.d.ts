@@ -777,6 +777,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ledger/transactions/{tx_id}/aa-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询某笔支出主单的 AA 回款智能推荐候选（群收款/熟人转账） */
+        get: operations["aa_candidates_api_v1_ledger_transactions__tx_id__aa_candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/transactions/{tx_id}/aa-offsets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批量将多笔微信群收款/熟人转账绑定为某笔支出主单的 AA 回款冲抵 */
+        post: operations["add_aa_offsets_api_v1_ledger_transactions__tx_id__aa_offsets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/transactions/{tx_id}/aa-offsets/{child_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 解除某笔 AA 回款与支出主单的冲抵关系 */
+        delete: operations["remove_aa_offset_api_v1_ledger_transactions__tx_id__aa_offsets__child_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ledger/imports/run": {
         parameters: {
             query?: never;
@@ -1466,6 +1517,45 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AaCandidateOut */
+        AaCandidateOut: {
+            /** Tx */
+            tx: components["schemas"]["TransactionOut"];
+            /** Score */
+            score: number;
+            /** Recommended */
+            recommended: boolean;
+            /** Reason */
+            reason: string;
+            /** Days Diff */
+            daysDiff?: number | null;
+            /**
+             * Already Linked
+             * @default false
+             */
+            alreadyLinked: boolean;
+            /** Linked To Other Id */
+            linkedToOtherId?: number | null;
+        };
+        /** AaCandidatesOut */
+        AaCandidatesOut: {
+            /** Parent */
+            parent: components["schemas"]["TransactionOut"];
+            /** Window Days */
+            windowDays: number;
+            /** Items */
+            items: components["schemas"]["AaCandidateOut"][];
+        };
+        /** AaOffsetCreate */
+        AaOffsetCreate: {
+            /** Child Ids */
+            childIds: number[];
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** AccountCreate */
         AccountCreate: {
             /**
@@ -6087,6 +6177,28 @@ export interface components {
              */
             amountYuan: number;
             /**
+             * Net Amount Yuan
+             * @description 存在 AA 回款冲抵时的带符号净金额（支出为负）；无冲抵时为 None
+             */
+            netAmountYuan?: number | null;
+            /**
+             * Aa Offset Yuan
+             * @description 主单已关联的 AA 回款冲抵总额（元）
+             * @default 0
+             */
+            aaOffsetYuan: number;
+            /**
+             * Aa Offset Count
+             * @description 主单已关联的 AA 回款笔数
+             * @default 0
+             */
+            aaOffsetCount: number;
+            /**
+             * Aa Parent Id
+             * @description 作为 AA 回款子单时指向的支出主单 ID
+             */
+            aaParentId?: number | null;
+            /**
              * Direction
              * @description 生效方向，人工改过的优先；收支统计只算 expense 和 income
              * @enum {string}
@@ -7935,6 +8047,107 @@ export interface operations {
             header?: never;
             path: {
                 tx_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aa_candidates_api_v1_ledger_transactions__tx_id__aa_candidates_get: {
+        parameters: {
+            query?: {
+                windowDays?: number;
+                q?: string | null;
+            };
+            header?: never;
+            path: {
+                tx_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AaCandidatesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_aa_offsets_api_v1_ledger_transactions__tx_id__aa_offsets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tx_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AaOffsetCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_aa_offset_api_v1_ledger_transactions__tx_id__aa_offsets__child_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tx_id: number;
+                child_id: number;
             };
             cookie?: never;
         };

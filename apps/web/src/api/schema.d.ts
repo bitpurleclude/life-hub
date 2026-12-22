@@ -803,7 +803,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 重新勾稽 */
+        /** 重新全渠道勾稽（方案 A 双向消重 + 分账户余额核平 + 资金闭环） */
         post: operations["recon_api_v1_ledger_recon_post"];
         delete?: never;
         options?: never;
@@ -909,6 +909,161 @@ export interface paths {
         /** 从本地原件库无损重新解析已留档的某期对账单 */
         post: operations["reparse_statement_api_v1_ledger_statements__statement_id__reparse_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 统一账单中心：待解锁队列、全渠道账单台账、邮箱同步与勾稽状态 */
+        get: operations["list_bills_api_v1_ledger_bills_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/bills/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 全渠道混合上传账单（支持 PDF/ZIP/XLSX/CSV/EML/HTML + 密码截图一次拖入） */
+        post: operations["upload_bills_api_v1_ledger_bills_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/bills/{doc_id}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 解锁待处理加密账单（手填密码或上传密码截图） */
+        post: operations["unlock_bill_api_v1_ledger_bills__doc_id__unlock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/bills/{doc_id}/reparse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 从原件库或信封快照无损重解析某份账单 */
+        post: operations["reparse_bill_api_v1_ledger_bills__doc_id__reparse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/bills/sync-mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 手动触发专用邮箱全渠道对账单增量拉取（支持 HTML 与加密 PDF 附件） */
+        post: operations["sync_bills_mail_api_v1_ledger_bills_sync_mail_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 资金账户列表（各储蓄卡、信用卡、微信、支付宝） */
+        get: operations["list_accounts_api_v1_ledger_accounts_get"];
+        put?: never;
+        /** 新增或更新资金账户 */
+        post: operations["create_account_api_v1_ledger_accounts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/accounts/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 更新资金账户名称、尾号或启停状态 */
+        patch: operations["patch_account_api_v1_ledger_accounts__account_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/ledger/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 常用账单加密密码簿列表（仅返回脱敏标签，永不返回明文） */
+        get: operations["list_secrets_api_v1_ledger_secrets_get"];
+        put?: never;
+        /** 保存常用账单固定密码至 AES-256-GCM 加密密码簿 */
+        post: operations["create_secret_api_v1_ledger_secrets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/secrets/{secret_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除密码簿条目 */
+        delete: operations["delete_secret_api_v1_ledger_secrets__secret_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1311,6 +1466,94 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountCreate */
+        AccountCreate: {
+            /**
+             * Account Key
+             * @description 唯一账户标识，如 debit:cmb:1234
+             */
+            accountKey: string;
+            /**
+             * Institution
+             * @default
+             */
+            institution: string;
+            /**
+             * Account Type
+             * @default debit
+             * @enum {string}
+             */
+            accountType: "debit" | "credit" | "wallet" | "credit_line";
+            /** Display Name */
+            displayName: string;
+            /**
+             * Card Last4
+             * @default
+             */
+            cardLast4: string;
+            /**
+             * Currency
+             * @default CNY
+             */
+            currency: string;
+        };
+        /** AccountListOut */
+        AccountListOut: {
+            /** Items */
+            items: components["schemas"]["AccountOut"][];
+        };
+        /** AccountOut */
+        AccountOut: {
+            /** Id */
+            id: number;
+            /** Account Key */
+            accountKey: string;
+            /** Institution */
+            institution: string;
+            /** Account Type */
+            accountType: string;
+            /** Display Name */
+            displayName: string;
+            /**
+             * Card Last4
+             * @default
+             */
+            cardLast4: string;
+            /**
+             * Currency
+             * @default CNY
+             */
+            currency: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Tx Count
+             * @default 0
+             */
+            txCount: number;
+            /** Last Tx Date */
+            lastTxDate?: string | null;
+            /** Latest Balance Yuan */
+            latestBalanceYuan?: number | null;
+            /** Latest Bill Period */
+            latestBillPeriod?: string | null;
+            /** Latest Statement Total Yuan */
+            latestStatementTotalYuan?: number | null;
+            /** Latest Due Date */
+            latestDueDate?: string | null;
+        };
+        /** AccountPatch */
+        AccountPatch: {
+            /** Display Name */
+            displayName?: string | null;
+            /** Card Last4 */
+            cardLast4?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+        };
         /** AgentMessageCreateIn */
         AgentMessageCreateIn: {
             /** Content */
@@ -1594,6 +1837,197 @@ export interface components {
             /** Rubric */
             rubric: string;
         };
+        /** BillCenterOut */
+        BillCenterOut: {
+            /** Mail Configured */
+            mailConfigured: boolean;
+            /** Vision Configured */
+            visionConfigured: boolean;
+            /** Scheduler Enabled */
+            schedulerEnabled: boolean;
+            /** Sync Hours */
+            syncHours: string;
+            /** Pending Unlock Count */
+            pendingUnlockCount: number;
+            /** Pending Unlock */
+            pendingUnlock: components["schemas"]["BillDocumentOut"][];
+            /** Documents */
+            documents: components["schemas"]["BillDocumentOut"][];
+            /** Accounts */
+            accounts: components["schemas"]["AccountOut"][];
+            /** Sync States */
+            syncStates: components["schemas"]["MailSyncStateOut"][];
+            /** Recent Runs */
+            recentRuns: components["schemas"]["MailSyncRunOut"][];
+            /** Last Recon */
+            lastRecon?: components["schemas"]["ReconOut"] | null;
+            /** Files */
+            files?: components["schemas"]["ReportFileOut"][];
+            /** Capabilities */
+            capabilities?: {
+                [key: string]: boolean;
+            };
+        };
+        /** BillDocumentOut */
+        BillDocumentOut: {
+            /** Id */
+            id: number;
+            /** Source Type */
+            sourceType: string;
+            /** Channel */
+            channel: string;
+            /** Channel Label */
+            channelLabel: string;
+            /** Account Id */
+            accountId?: number | null;
+            /**
+             * Account Key
+             * @default
+             */
+            accountKey: string;
+            /** Orig Filename */
+            origFilename: string;
+            /** File Format */
+            fileFormat: string;
+            /**
+             * Is Encrypted
+             * @default false
+             */
+            isEncrypted: boolean;
+            /**
+             * Unlock Method
+             * @default none
+             */
+            unlockMethod: string;
+            /** Status */
+            status: string;
+            /**
+             * Bill Period
+             * @default
+             */
+            billPeriod: string;
+            /** Date From */
+            dateFrom?: string | null;
+            /** Date To */
+            dateTo?: string | null;
+            /** Due Date */
+            dueDate?: string | null;
+            /**
+             * Currency
+             * @default CNY
+             */
+            currency: string;
+            /** Opening Balance Yuan */
+            openingBalanceYuan?: number | null;
+            /** Closing Balance Yuan */
+            closingBalanceYuan?: number | null;
+            /** Statement Total Yuan */
+            statementTotalYuan?: number | null;
+            /** Parsed Net Yuan */
+            parsedNetYuan?: number | null;
+            /** Reconcile Diff Yuan */
+            reconcileDiffYuan?: number | null;
+            /**
+             * Rows Total
+             * @default 0
+             */
+            rowsTotal: number;
+            /**
+             * Rows New
+             * @default 0
+             */
+            rowsNew: number;
+            /**
+             * Rows Dup
+             * @default 0
+             */
+            rowsDup: number;
+            /**
+             * Rows Cross Deduped
+             * @default 0
+             */
+            rowsCrossDeduped: number;
+            /**
+             * Parser Version
+             * @default
+             */
+            parserVersion: string;
+            /**
+             * Email Subject
+             * @default
+             */
+            emailSubject: string;
+            /**
+             * Error Message
+             * @default
+             */
+            errorMessage: string;
+            /** Imported At */
+            importedAt: string;
+        };
+        /** BillSecretCreate */
+        BillSecretCreate: {
+            /**
+             * Scope
+             * @default account
+             * @enum {string}
+             */
+            scope: "account" | "institution" | "global";
+            /** Account Id */
+            accountId?: number | null;
+            /**
+             * Institution
+             * @default
+             */
+            institution: string;
+            /** Label */
+            label: string;
+            /**
+             * Password
+             * @description 仅服务端加密保存，绝不回显
+             */
+            password: string;
+            /**
+             * Hint
+             * @default
+             */
+            hint: string;
+        };
+        /** BillSecretListOut */
+        BillSecretListOut: {
+            /** Items */
+            items: components["schemas"]["BillSecretOut"][];
+        };
+        /**
+         * BillSecretOut
+         * @description 加密密码簿脱敏记录（绝不返回密码明文或密文）。
+         */
+        BillSecretOut: {
+            /** Id */
+            id: number;
+            /** Scope */
+            scope: string;
+            /** Account Id */
+            accountId?: number | null;
+            /** Account Name */
+            accountName?: string | null;
+            /**
+             * Institution
+             * @default
+             */
+            institution: string;
+            /** Label */
+            label: string;
+            /**
+             * Hint
+             * @default
+             */
+            hint: string;
+            /** Last Used At */
+            lastUsedAt?: string | null;
+            /** Created At */
+            createdAt: string;
+        };
         /** BillStatementOut */
         BillStatementOut: {
             /** Id */
@@ -1649,10 +2083,145 @@ export interface components {
             /** Imported At */
             importedAt: string;
         };
+        /** BillUploadItemOut */
+        BillUploadItemOut: {
+            /** Status */
+            status: string;
+            /** Document Id */
+            documentId?: number | null;
+            /** Filename */
+            filename: string;
+            /**
+             * Channel
+             * @default unknown
+             */
+            channel: string;
+            /**
+             * Channel Label
+             * @default 未知渠道
+             */
+            channelLabel: string;
+            /**
+             * Bill Period
+             * @default
+             */
+            billPeriod: string;
+            /**
+             * Rows New
+             * @default 0
+             */
+            rowsNew: number;
+            /**
+             * Rows Dup
+             * @default 0
+             */
+            rowsDup: number;
+            /**
+             * Rows Cross Deduped
+             * @default 0
+             */
+            rowsCrossDeduped: number;
+            /** Reconcile Diff Yuan */
+            reconcileDiffYuan?: number | null;
+            /**
+             * Is Encrypted
+             * @default false
+             */
+            isEncrypted: boolean;
+            /**
+             * Unlock Method
+             * @default none
+             */
+            unlockMethod: string;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+        };
+        /** BillUploadResultOut */
+        BillUploadResultOut: {
+            /**
+             * Imported Count
+             * @default 0
+             */
+            importedCount: number;
+            /**
+             * Needs Password Count
+             * @default 0
+             */
+            needsPasswordCount: number;
+            /**
+             * Duplicate Count
+             * @default 0
+             */
+            duplicateCount: number;
+            /**
+             * Failed Count
+             * @default 0
+             */
+            failedCount: number;
+            /**
+             * Extracted Password Count
+             * @default 0
+             */
+            extractedPasswordCount: number;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /** Items */
+            items?: components["schemas"]["BillUploadItemOut"][];
+        };
+        /** Body_unlock_bill_api_v1_ledger_bills__doc_id__unlock_post */
+        Body_unlock_bill_api_v1_ledger_bills__doc_id__unlock_post: {
+            /** Password */
+            password?: string | null;
+            /** Password Image */
+            password_image?: string | null;
+            /**
+             * Save To Vault
+             * @default false
+             */
+            save_to_vault: boolean;
+            /**
+             * Secret Label
+             * @default
+             */
+            secret_label: string;
+            /**
+             * Secret Scope
+             * @default account
+             */
+            secret_scope: string;
+        };
         /** Body_upload_api_v1_ledger_imports_post */
         Body_upload_api_v1_ledger_imports_post: {
             /** Files */
             files: string[];
+        };
+        /** Body_upload_bills_api_v1_ledger_bills_upload_post */
+        Body_upload_bills_api_v1_ledger_bills_upload_post: {
+            /** Files */
+            files: string[];
+            /**
+             * Passwords Json
+             * @default {}
+             */
+            passwords_json: string;
+            /** Password Images */
+            password_images?: string[] | null;
+            /**
+             * Save Secret
+             * @default false
+             */
+            save_secret: boolean;
+            /**
+             * Secret Label
+             * @default
+             */
+            secret_label: string;
         };
         /** Body_upload_statement_api_v1_ledger_statements_upload_post */
         Body_upload_statement_api_v1_ledger_statements_upload_post: {
@@ -5501,6 +6070,11 @@ export interface components {
             platform: string;
             /** Platform Label */
             platformLabel: string;
+            /**
+             * Account Key
+             * @default
+             */
+            accountKey: string;
             /** Tx Time */
             txTime: string;
             /** Date */
@@ -7088,6 +7662,8 @@ export interface operations {
                 month?: string | null;
                 date?: string | null;
                 platform?: string | null;
+                accountKey?: string | null;
+                documentId?: number | null;
                 category?: string | null;
                 direction?: ("expense" | "income" | "transfer" | "net0" | "excluded") | null;
                 status?: ("confirmed" | "pending" | "duplicate") | null;
@@ -7611,6 +8187,315 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["StatementActionOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_bills_api_v1_ledger_bills_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillCenterOut"];
+                };
+            };
+        };
+    };
+    upload_bills_api_v1_ledger_bills_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_bills_api_v1_ledger_bills_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillUploadResultOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlock_bill_api_v1_ledger_bills__doc_id__unlock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_unlock_bill_api_v1_ledger_bills__doc_id__unlock_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillUploadItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reparse_bill_api_v1_ledger_bills__doc_id__reparse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillUploadItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_bills_mail_api_v1_ledger_bills_sync_mail_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementSyncResultOut"];
+                };
+            };
+        };
+    };
+    list_accounts_api_v1_ledger_accounts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountListOut"];
+                };
+            };
+        };
+    };
+    create_account_api_v1_ledger_accounts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_account_api_v1_ledger_accounts__account_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_secrets_api_v1_ledger_secrets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillSecretListOut"];
+                };
+            };
+        };
+    };
+    create_secret_api_v1_ledger_secrets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillSecretCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillSecretOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_secret_api_v1_ledger_secrets__secret_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secret_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

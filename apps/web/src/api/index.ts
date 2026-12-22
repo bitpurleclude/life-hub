@@ -1,5 +1,9 @@
 import type { operations } from './schema'
 import type {
+  AccountCreate,
+  AccountListOut,
+  AccountOut,
+  AccountPatch,
   AgentMessageCreateIn,
   AgentMessageListOut,
   AgentObservabilityOut,
@@ -14,6 +18,12 @@ import type {
   AuthLoginIn,
   AuthLogoutOut,
   AuthStatusOut,
+  BillCenterOut,
+  BillSecretCreate,
+  BillSecretListOut,
+  BillSecretOut,
+  BillUploadItemOut,
+  BillUploadResultOut,
   CachePurgeOut,
   EdgeNodeOut,
   EvolutionDistillOut,
@@ -75,6 +85,7 @@ import type {
   RuleCreate,
   RuleListOut,
   RuleOut,
+  StatementSyncResultOut,
   StoredFilesOut,
   TaskListOut,
   TaskOut,
@@ -626,6 +637,122 @@ export function deleteLedgerRule(ruleId: number): Promise<void> {
 
 export function fetchLedgerCategories(): Promise<CategoryListOut> {
   return request<CategoryListOut>('/ledger/categories')
+}
+
+export function fetchLedgerBills(): Promise<BillCenterOut> {
+  return request<BillCenterOut>('/ledger/bills')
+}
+
+export function uploadLedgerBills(params: {
+  files: File[]
+  passwords?: Record<string, string>
+  passwordImages?: File[]
+  saveSecret?: boolean
+  secretLabel?: string
+}): Promise<BillUploadResultOut> {
+  const formData = new FormData()
+  for (const f of params.files) {
+    formData.append('files', f, f.name)
+  }
+  formData.append('passwords_json', JSON.stringify(params.passwords ?? {}))
+  if (params.passwordImages) {
+    for (const img of params.passwordImages) {
+      formData.append('password_images', img, img.name)
+    }
+  }
+  if (params.saveSecret) {
+    formData.append('save_secret', 'true')
+  }
+  if (params.secretLabel) {
+    formData.append('secret_label', params.secretLabel)
+  }
+  return request<BillUploadResultOut>('/ledger/bills/upload', {
+    method: 'POST',
+    formData,
+    timeoutMs: LONG_TIMEOUT_MS,
+  })
+}
+
+export function unlockLedgerBill(
+  docId: number,
+  params: {
+    password?: string
+    passwordImage?: File | null
+    saveToVault?: boolean
+    secretLabel?: string
+    secretScope?: 'account' | 'institution' | 'global'
+  },
+): Promise<BillUploadItemOut> {
+  const formData = new FormData()
+  if (params.password) {
+    formData.append('password', params.password)
+  }
+  if (params.passwordImage) {
+    formData.append('password_image', params.passwordImage, params.passwordImage.name)
+  }
+  if (params.saveToVault) {
+    formData.append('save_to_vault', 'true')
+  }
+  if (params.secretLabel) {
+    formData.append('secret_label', params.secretLabel)
+  }
+  if (params.secretScope) {
+    formData.append('secret_scope', params.secretScope)
+  }
+  return request<BillUploadItemOut>(`/ledger/bills/${docId}/unlock`, {
+    method: 'POST',
+    formData,
+    timeoutMs: LONG_TIMEOUT_MS,
+  })
+}
+
+export function reparseLedgerBill(docId: number): Promise<BillUploadItemOut> {
+  return request<BillUploadItemOut>(`/ledger/bills/${docId}/reparse`, {
+    method: 'POST',
+    timeoutMs: LONG_TIMEOUT_MS,
+  })
+}
+
+export function syncLedgerBillsMail(): Promise<StatementSyncResultOut> {
+  return request<StatementSyncResultOut>('/ledger/bills/sync-mail', {
+    method: 'POST',
+    timeoutMs: LONG_TIMEOUT_MS,
+  })
+}
+
+export function fetchLedgerAccounts(): Promise<AccountListOut> {
+  return request<AccountListOut>('/ledger/accounts')
+}
+
+export function createLedgerAccount(body: AccountCreate): Promise<AccountOut> {
+  return request<AccountOut>('/ledger/accounts', {
+    method: 'POST',
+    body,
+  })
+}
+
+export function patchLedgerAccount(accountId: number, body: AccountPatch): Promise<AccountOut> {
+  return request<AccountOut>(`/ledger/accounts/${accountId}`, {
+    method: 'PATCH',
+    body,
+  })
+}
+
+export function fetchLedgerSecrets(): Promise<BillSecretListOut> {
+  return request<BillSecretListOut>('/ledger/secrets')
+}
+
+export function createLedgerSecret(body: BillSecretCreate): Promise<BillSecretOut> {
+  return request<BillSecretOut>('/ledger/secrets', {
+    method: 'POST',
+    body,
+  })
+}
+
+export function deleteLedgerSecret(secretId: number): Promise<void> {
+  return request<void>(`/ledger/secrets/${secretId}`, {
+    method: 'DELETE',
+  })
 }
 
 // ================================================================ 房产台 · 装修全案

@@ -68,6 +68,9 @@ const filterModel = ref<Record<string, string>>({
 })
 
 const dateFilter = ref<string>((route.query.date as string) || '')
+const documentIdFilter = ref<number | undefined>(
+  route.query.documentId ? Number(route.query.documentId) || undefined : undefined,
+)
 const page = ref(1)
 const pageSize = ref(20)
 const selectedTxId = ref<number | null>(null)
@@ -75,16 +78,17 @@ const dupTargetInput = ref<string>('')
 const markingDupTxId = ref<number | null>(null)
 
 watch(
-  () => [route.query.month, route.query.category, route.query.date],
-  ([m, c, d]) => {
+  () => [route.query.month, route.query.category, route.query.date, route.query.documentId],
+  ([m, c, d, docId]) => {
     if (typeof m === 'string') filterModel.value.month = m
     if (typeof c === 'string') filterModel.value.category = c
     if (typeof d === 'string') dateFilter.value = d
+    documentIdFilter.value = typeof docId === 'string' && docId ? Number(docId) || undefined : undefined
   },
 )
 
 watch(
-  () => [filterModel.value, dateFilter.value, pageSize.value],
+  () => [filterModel.value, dateFilter.value, documentIdFilter.value, pageSize.value],
   () => {
     page.value = 1
   },
@@ -95,6 +99,7 @@ const queryPayload = computed<LedgerTransactionQuery>(() => ({
   q: filterModel.value.q.trim() || undefined,
   month: dateFilter.value ? undefined : (filterModel.value.month || undefined),
   date: dateFilter.value || undefined,
+  documentId: documentIdFilter.value,
   category: filterModel.value.category || undefined,
   platform: filterModel.value.platform || undefined,
   direction: (filterModel.value.direction || undefined) as LedgerTransactionQuery['direction'],
@@ -180,7 +185,10 @@ const filterFields = computed<FilterFieldDef[]>(() => [
       { value: '', label: '全部平台' },
       { value: 'alipay', label: '支付宝' },
       { value: 'wechat', label: '微信支付' },
-      { value: 'bank', label: '银行卡' },
+      { value: 'bank_debit', label: '储蓄卡' },
+      { value: 'cmb_credit', label: '招行信用卡' },
+      { value: 'icbc_credit', label: '工行信用卡' },
+      { value: 'bank', label: '银行卡（历史）' },
       { value: 'jd', label: '京东' },
       { value: 'meituan', label: '美团' },
     ],

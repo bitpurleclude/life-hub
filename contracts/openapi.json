@@ -2567,6 +2567,38 @@
             }
           },
           {
+            "name": "accountKey",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Key"
+            }
+          },
+          {
+            "name": "documentId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Id"
+            }
+          },
+          {
             "name": "category",
             "in": "query",
             "required": false,
@@ -3033,7 +3065,7 @@
         "tags": [
           "ledger"
         ],
-        "summary": "重新勾稽",
+        "summary": "重新全渠道勾稽（方案 A 双向消重 + 分账户余额核平 + 资金闭环）",
         "operationId": "recon_api_v1_ledger_recon_post",
         "responses": {
           "200": {
@@ -3287,6 +3319,389 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/bills": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "统一账单中心：待解锁队列、全渠道账单台账、邮箱同步与勾稽状态",
+        "operationId": "list_bills_api_v1_ledger_bills_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillCenterOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/bills/upload": {
+      "post": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "全渠道混合上传账单（支持 PDF/ZIP/XLSX/CSV/EML/HTML + 密码截图一次拖入）",
+        "operationId": "upload_bills_api_v1_ledger_bills_upload_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_bills_api_v1_ledger_bills_upload_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillUploadResultOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/bills/{doc_id}/unlock": {
+      "post": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "解锁待处理加密账单（手填密码或上传密码截图）",
+        "operationId": "unlock_bill_api_v1_ledger_bills__doc_id__unlock_post",
+        "parameters": [
+          {
+            "name": "doc_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Doc Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_unlock_bill_api_v1_ledger_bills__doc_id__unlock_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillUploadItemOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/bills/{doc_id}/reparse": {
+      "post": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "从原件库或信封快照无损重解析某份账单",
+        "operationId": "reparse_bill_api_v1_ledger_bills__doc_id__reparse_post",
+        "parameters": [
+          {
+            "name": "doc_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Doc Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillUploadItemOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/bills/sync-mail": {
+      "post": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "手动触发专用邮箱全渠道对账单增量拉取（支持 HTML 与加密 PDF 附件）",
+        "operationId": "sync_bills_mail_api_v1_ledger_bills_sync_mail_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementSyncResultOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/accounts": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "资金账户列表（各储蓄卡、信用卡、微信、支付宝）",
+        "operationId": "list_accounts_api_v1_ledger_accounts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountListOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "新增或更新资金账户",
+        "operationId": "create_account_api_v1_ledger_accounts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/accounts/{account_id}": {
+      "patch": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "更新资金账户名称、尾号或启停状态",
+        "operationId": "patch_account_api_v1_ledger_accounts__account_id__patch",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/secrets": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "常用账单加密密码簿列表（仅返回脱敏标签，永不返回明文）",
+        "operationId": "list_secrets_api_v1_ledger_secrets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillSecretListOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "保存常用账单固定密码至 AES-256-GCM 加密密码簿",
+        "operationId": "create_secret_api_v1_ledger_secrets_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillSecretCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillSecretOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/secrets/{secret_id}": {
+      "delete": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "删除密码簿条目",
+        "operationId": "delete_secret_api_v1_ledger_secrets__secret_id__delete",
+        "parameters": [
+          {
+            "name": "secret_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Secret Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -4320,6 +4735,228 @@
   },
   "components": {
     "schemas": {
+      "AccountCreate": {
+        "properties": {
+          "accountKey": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Account Key",
+            "description": "唯一账户标识，如 debit:cmb:1234"
+          },
+          "institution": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Institution",
+            "default": ""
+          },
+          "accountType": {
+            "type": "string",
+            "enum": [
+              "debit",
+              "credit",
+              "wallet",
+              "credit_line"
+            ],
+            "title": "Account Type",
+            "default": "debit"
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Display Name"
+          },
+          "cardLast4": {
+            "type": "string",
+            "maxLength": 4,
+            "title": "Card Last4",
+            "default": ""
+          },
+          "currency": {
+            "type": "string",
+            "maxLength": 8,
+            "title": "Currency",
+            "default": "CNY"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "accountKey",
+          "displayName"
+        ],
+        "title": "AccountCreate"
+      },
+      "AccountListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AccountOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AccountListOut"
+      },
+      "AccountOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "accountKey": {
+            "type": "string",
+            "title": "Account Key"
+          },
+          "institution": {
+            "type": "string",
+            "title": "Institution"
+          },
+          "accountType": {
+            "type": "string",
+            "title": "Account Type"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "cardLast4": {
+            "type": "string",
+            "title": "Card Last4",
+            "default": ""
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "CNY"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "txCount": {
+            "type": "integer",
+            "title": "Tx Count",
+            "default": 0
+          },
+          "lastTxDate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Tx Date"
+          },
+          "latestBalanceYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Balance Yuan"
+          },
+          "latestBillPeriod": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Bill Period"
+          },
+          "latestStatementTotalYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Statement Total Yuan"
+          },
+          "latestDueDate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Due Date"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "accountKey",
+          "institution",
+          "accountType",
+          "displayName"
+        ],
+        "title": "AccountOut"
+      },
+      "AccountPatch": {
+        "properties": {
+          "displayName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "cardLast4": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Last4"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AccountPatch"
+      },
       "AgentMessageCreateIn": {
         "properties": {
           "content": {
@@ -4980,6 +5617,460 @@
         ],
         "title": "AxisOut"
       },
+      "BillCenterOut": {
+        "properties": {
+          "mailConfigured": {
+            "type": "boolean",
+            "title": "Mail Configured"
+          },
+          "visionConfigured": {
+            "type": "boolean",
+            "title": "Vision Configured"
+          },
+          "schedulerEnabled": {
+            "type": "boolean",
+            "title": "Scheduler Enabled"
+          },
+          "syncHours": {
+            "type": "string",
+            "title": "Sync Hours"
+          },
+          "pendingUnlockCount": {
+            "type": "integer",
+            "title": "Pending Unlock Count"
+          },
+          "pendingUnlock": {
+            "items": {
+              "$ref": "#/components/schemas/BillDocumentOut"
+            },
+            "type": "array",
+            "title": "Pending Unlock"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/BillDocumentOut"
+            },
+            "type": "array",
+            "title": "Documents"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountOut"
+            },
+            "type": "array",
+            "title": "Accounts"
+          },
+          "syncStates": {
+            "items": {
+              "$ref": "#/components/schemas/MailSyncStateOut"
+            },
+            "type": "array",
+            "title": "Sync States"
+          },
+          "recentRuns": {
+            "items": {
+              "$ref": "#/components/schemas/MailSyncRunOut"
+            },
+            "type": "array",
+            "title": "Recent Runs"
+          },
+          "lastRecon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReconOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Recon"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ReportFileOut"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "capabilities": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object",
+            "title": "Capabilities"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mailConfigured",
+          "visionConfigured",
+          "schedulerEnabled",
+          "syncHours",
+          "pendingUnlockCount",
+          "pendingUnlock",
+          "documents",
+          "accounts",
+          "syncStates",
+          "recentRuns"
+        ],
+        "title": "BillCenterOut"
+      },
+      "BillDocumentOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "sourceType": {
+            "type": "string",
+            "title": "Source Type"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "channelLabel": {
+            "type": "string",
+            "title": "Channel Label"
+          },
+          "accountId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "accountKey": {
+            "type": "string",
+            "title": "Account Key",
+            "default": ""
+          },
+          "origFilename": {
+            "type": "string",
+            "title": "Orig Filename"
+          },
+          "fileFormat": {
+            "type": "string",
+            "title": "File Format"
+          },
+          "isEncrypted": {
+            "type": "boolean",
+            "title": "Is Encrypted",
+            "default": false
+          },
+          "unlockMethod": {
+            "type": "string",
+            "title": "Unlock Method",
+            "default": "none"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "billPeriod": {
+            "type": "string",
+            "title": "Bill Period",
+            "default": ""
+          },
+          "dateFrom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "dateTo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "CNY"
+          },
+          "openingBalanceYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Balance Yuan"
+          },
+          "closingBalanceYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Balance Yuan"
+          },
+          "statementTotalYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statement Total Yuan"
+          },
+          "parsedNetYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parsed Net Yuan"
+          },
+          "reconcileDiffYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reconcile Diff Yuan"
+          },
+          "rowsTotal": {
+            "type": "integer",
+            "title": "Rows Total",
+            "default": 0
+          },
+          "rowsNew": {
+            "type": "integer",
+            "title": "Rows New",
+            "default": 0
+          },
+          "rowsDup": {
+            "type": "integer",
+            "title": "Rows Dup",
+            "default": 0
+          },
+          "rowsCrossDeduped": {
+            "type": "integer",
+            "title": "Rows Cross Deduped",
+            "default": 0
+          },
+          "parserVersion": {
+            "type": "string",
+            "title": "Parser Version",
+            "default": ""
+          },
+          "emailSubject": {
+            "type": "string",
+            "title": "Email Subject",
+            "default": ""
+          },
+          "errorMessage": {
+            "type": "string",
+            "title": "Error Message",
+            "default": ""
+          },
+          "importedAt": {
+            "type": "string",
+            "title": "Imported At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sourceType",
+          "channel",
+          "channelLabel",
+          "origFilename",
+          "fileFormat",
+          "status",
+          "importedAt"
+        ],
+        "title": "BillDocumentOut"
+      },
+      "BillSecretCreate": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "account",
+              "institution",
+              "global"
+            ],
+            "title": "Scope",
+            "default": "account"
+          },
+          "accountId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "institution": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Institution",
+            "default": ""
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Password",
+            "description": "仅服务端加密保存，绝不回显"
+          },
+          "hint": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Hint",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "password"
+        ],
+        "title": "BillSecretCreate"
+      },
+      "BillSecretListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BillSecretOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "BillSecretListOut"
+      },
+      "BillSecretOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "accountId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "accountName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Name"
+          },
+          "institution": {
+            "type": "string",
+            "title": "Institution",
+            "default": ""
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "hint": {
+            "type": "string",
+            "title": "Hint",
+            "default": ""
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "scope",
+          "label",
+          "createdAt"
+        ],
+        "title": "BillSecretOut",
+        "description": "加密密码簿脱敏记录（绝不返回密码明文或密文）。"
+      },
       "BillStatementOut": {
         "properties": {
           "id": {
@@ -5143,6 +6234,181 @@
         ],
         "title": "BillStatementOut"
       },
+      "BillUploadItemOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "documentId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel",
+            "default": "unknown"
+          },
+          "channelLabel": {
+            "type": "string",
+            "title": "Channel Label",
+            "default": "未知渠道"
+          },
+          "billPeriod": {
+            "type": "string",
+            "title": "Bill Period",
+            "default": ""
+          },
+          "rowsNew": {
+            "type": "integer",
+            "title": "Rows New",
+            "default": 0
+          },
+          "rowsDup": {
+            "type": "integer",
+            "title": "Rows Dup",
+            "default": 0
+          },
+          "rowsCrossDeduped": {
+            "type": "integer",
+            "title": "Rows Cross Deduped",
+            "default": 0
+          },
+          "reconcileDiffYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reconcile Diff Yuan"
+          },
+          "isEncrypted": {
+            "type": "boolean",
+            "title": "Is Encrypted",
+            "default": false
+          },
+          "unlockMethod": {
+            "type": "string",
+            "title": "Unlock Method",
+            "default": "none"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "filename"
+        ],
+        "title": "BillUploadItemOut"
+      },
+      "BillUploadResultOut": {
+        "properties": {
+          "importedCount": {
+            "type": "integer",
+            "title": "Imported Count",
+            "default": 0
+          },
+          "needsPasswordCount": {
+            "type": "integer",
+            "title": "Needs Password Count",
+            "default": 0
+          },
+          "duplicateCount": {
+            "type": "integer",
+            "title": "Duplicate Count",
+            "default": 0
+          },
+          "failedCount": {
+            "type": "integer",
+            "title": "Failed Count",
+            "default": 0
+          },
+          "extractedPasswordCount": {
+            "type": "integer",
+            "title": "Extracted Password Count",
+            "default": 0
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "default": ""
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BillUploadItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BillUploadResultOut"
+      },
+      "Body_unlock_bill_api_v1_ledger_bills__doc_id__unlock_post": {
+        "properties": {
+          "password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          },
+          "password_image": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password Image"
+          },
+          "save_to_vault": {
+            "type": "boolean",
+            "title": "Save To Vault",
+            "default": false
+          },
+          "secret_label": {
+            "type": "string",
+            "title": "Secret Label",
+            "default": ""
+          },
+          "secret_scope": {
+            "type": "string",
+            "title": "Secret Scope",
+            "default": "account"
+          }
+        },
+        "type": "object",
+        "title": "Body_unlock_bill_api_v1_ledger_bills__doc_id__unlock_post"
+      },
       "Body_upload_api_v1_ledger_imports_post": {
         "properties": {
           "files": {
@@ -5160,6 +6426,55 @@
           "files"
         ],
         "title": "Body_upload_api_v1_ledger_imports_post"
+      },
+      "Body_upload_bills_api_v1_ledger_bills_upload_post": {
+        "properties": {
+          "files": {
+            "items": {
+              "type": "string",
+              "format": "binary",
+              "contentMediaType": "application/octet-stream"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "passwords_json": {
+            "type": "string",
+            "title": "Passwords Json",
+            "default": "{}"
+          },
+          "password_images": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "binary",
+                  "contentMediaType": "application/octet-stream"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password Images"
+          },
+          "save_secret": {
+            "type": "boolean",
+            "title": "Save Secret",
+            "default": false
+          },
+          "secret_label": {
+            "type": "string",
+            "title": "Secret Label",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "Body_upload_bills_api_v1_ledger_bills_upload_post"
       },
       "Body_upload_statement_api_v1_ledger_statements_upload_post": {
         "properties": {
@@ -14714,6 +16029,11 @@
           "platformLabel": {
             "type": "string",
             "title": "Platform Label"
+          },
+          "accountKey": {
+            "type": "string",
+            "title": "Account Key",
+            "default": ""
           },
           "txTime": {
             "type": "string",

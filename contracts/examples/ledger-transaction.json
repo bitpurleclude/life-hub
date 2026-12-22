@@ -2,6 +2,7 @@
   "id": 1,
   "platform": "wechat",
   "platformLabel": "微信支付",
+  "accountKey": "",
   "txTime": "2026-05-01 08:53:00",
   "date": "2026-05-01",
   "time": "08:53",

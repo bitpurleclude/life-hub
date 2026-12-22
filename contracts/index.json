@@ -208,6 +208,27 @@
       "file": "examples/ledger-statements.json"
     },
     {
+      "name": "ledger-bills",
+      "method": "GET",
+      "path": "/api/v1/ledger/bills",
+      "exampleUrl": null,
+      "file": "examples/ledger-bills.json"
+    },
+    {
+      "name": "ledger-accounts",
+      "method": "GET",
+      "path": "/api/v1/ledger/accounts",
+      "exampleUrl": null,
+      "file": "examples/ledger-accounts.json"
+    },
+    {
+      "name": "ledger-secrets",
+      "method": "GET",
+      "path": "/api/v1/ledger/secrets",
+      "exampleUrl": null,
+      "file": "examples/ledger-secrets.json"
+    },
+    {
       "name": "agent-status",
       "method": "GET",
       "path": "/api/v1/agent/status",

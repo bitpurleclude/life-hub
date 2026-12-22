@@ -17,6 +17,7 @@ import StatusBadge from '@/components/ui/StatusBadge.vue'
 import ModalDialog from '@/framework/components/ModalDialog.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { formatCurrency, formatWan } from '@/utils/format'
+import { isSafeHttpUrl } from '@/utils/url'
 import type {
   RenovationGroupBudgetOut,
   RenovationProfileOut,
@@ -256,16 +257,6 @@ function statusMeta(s: RenovationWishlistOut['status']) {
 
 function fundingMeta(f: RenovationWishlistOut['fundingSource']) {
   return FUNDING_OPTIONS.find((o) => o.key === f) ?? FUNDING_OPTIONS[0]
-}
-
-function isSafeHttpUrl(url: string): boolean {
-  if (!url) return false
-  try {
-    const parsed = new URL(url.trim())
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
-  } catch {
-    return false
-  }
 }
 
 // ==================== 新增 / 编辑弹窗 ====================

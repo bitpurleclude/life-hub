@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useMutation, useQuery } from '@tanstack/vue-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { Check, Cpu, RotateCcw, ShieldCheck, Sparkles, Wand2 } from 'lucide-vue-next'
 import {
   createAgentEvolutionTrace,
@@ -13,11 +13,13 @@ import {
 } from '@/api'
 import { QUERY_KEYS } from '@/api/queryKeys'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
-import { queryClient } from '@/queryClient'
+import type { NoticeTone } from '@/composables/useNotice'
 
 const emit = defineEmits<{
-  (e: 'notify', message: string): void
+  (e: 'notify', message: string, tone?: NoticeTone): void
 }>()
+
+const queryClient = useQueryClient()
 
 const traceDomain = ref('ledger')
 const traceKind = ref<'category_correction' | 'fact_correction' | 'style_preference' | 'tool_feedback'>('style_preference')
@@ -43,7 +45,7 @@ const recordTraceMutation = useMutation({
     emit('notify', '已记录人工纠错轨迹，可随时点击「立即蒸馏」生成进化提案')
     await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.evolution })
   },
-  onError: (err) => emit('notify', getErrorMessage(err, '记录失败')),
+  onError: (err) => emit('notify', getErrorMessage(err, '记录失败'), 'rust'),
 })
 
 const distillMutation = useMutation({
@@ -52,7 +54,7 @@ const distillMutation = useMutation({
     emit('notify', res.createdCount > 0 ? `已蒸馏生成 ${res.createdCount} 条进化提案并完成 Eval 门禁校验` : '暂无新的未蒸馏纠错轨迹')
     await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.evolution })
   },
-  onError: (err) => emit('notify', getErrorMessage(err, '蒸馏失败')),
+  onError: (err) => emit('notify', getErrorMessage(err, '蒸馏失败'), 'rust'),
 })
 
 const decideMutation = useMutation({
@@ -66,7 +68,7 @@ const decideMutation = useMutation({
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.status }),
     ])
   },
-  onError: (err) => emit('notify', getErrorMessage(err, '审批失败')),
+  onError: (err) => emit('notify', getErrorMessage(err, '审批失败'), 'rust'),
 })
 
 const rollbackMutation = useMutation({
@@ -78,7 +80,7 @@ const rollbackMutation = useMutation({
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.observability }),
     ])
   },
-  onError: (err) => emit('notify', getErrorMessage(err, '无可回滚的历史版本')),
+  onError: (err) => emit('notify', getErrorMessage(err, '无可回滚的历史版本'), 'rust'),
 })
 
 const probeMutation = useMutation({
@@ -87,6 +89,7 @@ const probeMutation = useMutation({
     emit('notify', `节点 ${node.name} 状态：${node.status}${node.latencyMs != null ? `（${node.latencyMs}ms）` : ''}`)
     await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.evolution })
   },
+  onError: (err) => emit('notify', getErrorMessage(err, '节点探测失败'), 'rust'),
 })
 
 function isEvalPassed(report: Record<string, unknown> | undefined): boolean {

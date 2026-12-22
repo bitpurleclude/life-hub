@@ -3,7 +3,10 @@
    年月全景 / Panorama — 融合进 life-hub 澄纸体系，基础色彩全部引用 tokens.css 令牌
    深色舞台放年份数轴，暖白纸面承载悬停预览与月份展览；z-index 与 DetailDrawer (z-50) 协调。
    ========================================================================== */
-:root {
+.gx-panorama-root,
+.gx-overlay,
+.gx-pop,
+.gx-tip {
   /* 基础纸面与墨色：统一引用 tokens.css 设计令牌 */
   --gx-paper: var(--color-canvas);
   --gx-card: var(--color-surface);

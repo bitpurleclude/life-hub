@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed } from 'vue'
 import {
   AlertTriangle,
   ClipboardCheck,
@@ -19,11 +18,14 @@ import StageChecklistBoard, {
   type StagePayload,
   type StageRecord,
 } from '@/framework/components/StageChecklistBoard.vue'
+import WorkspaceSectionTabs, {
+  type WorkspaceSectionTab,
+} from '@/framework/components/WorkspaceSectionTabs.vue'
+import { useRouteQueryState } from '@/framework/composables/useRouteQueryState'
+import { useWorkspaceCrud } from '@/framework/composables/useWorkspaceCrud'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import { QUERY_KEYS } from '@/api/queryKeys'
-import { useConfirm } from '@/composables/useConfirm'
-import { useNotice } from '@/composables/useNotice'
 import RenovationStyleBlueprint, {
   type RenovationNotePayload,
 } from '@/components/renovation/RenovationStyleBlueprint.vue'
@@ -34,7 +36,6 @@ import {
   createHouseRenovationEntry,
   deleteHouseRenovationEntry,
   fetchHouseRenovation,
-  getErrorMessage,
   resetHouseRenovation,
   saveHouseRenovationProfile,
   updateHouseRenovationEntry,
@@ -50,7 +51,10 @@ import type {
 type ActiveTab = 'pitfalls' | 'style' | 'wishlist' | 'stages'
 type TierKey = RenovationProfileOut['activeTier']
 
-const QUERY_KEY = QUERY_KEYS.house.renovation
+function parseRenovationTab(raw: unknown): ActiveTab {
+  if (raw === 'style' || raw === 'wishlist' || raw === 'stages') return raw
+  return 'pitfalls'
+}
 
 const TIER_OPTIONS: { key: TierKey; label: string; desc: string }[] = [
   { key: 'minimal', label: '极简入住', desc: '仅含必做硬装与必备家电家具' },
@@ -69,89 +73,49 @@ const BASE_PITFALL_CATEGORIES: PitfallCategoryOption[] = [
   { key: '家具与家电', label: '家具与家电' },
 ]
 
-const queryClient = useQueryClient()
-const activeTab = ref<ActiveTab>('pitfalls')
-const { notice, showNotice, dismissNotice } = useNotice()
-const { confirm } = useConfirm()
+const { state: activeTab, setState: setActiveTab } = useRouteQueryState<ActiveTab>('tab', {
+  defaultValue: 'pitfalls',
+  parse: parseRenovationTab,
+  omitDefault: true,
+})
 
-// ==================== Query ====================
+// ==================== Workspace Query & Mutations ====================
 const {
   data: workspace,
   isPending: isInitialLoading,
   error: queryError,
   refetch,
-} = useQuery({
-  queryKey: QUERY_KEY,
-  queryFn: ({ signal }) => fetchHouseRenovation(signal),
-})
-
-// ==================== Mutations ====================
-function applyWorkspaceUpdate(next: RenovationWorkspaceOut, successMsg?: string) {
-  queryClient.setQueryData<RenovationWorkspaceOut>(QUERY_KEY, next)
-  if (successMsg) showNotice('pine', successMsg)
-}
-
-const saveProfileMutation = useMutation({
-  mutationFn: (vars: { body: RenovationProfileIn; successMsg: string }) =>
-    saveHouseRenovationProfile(vars.body),
-  onSuccess: (next, vars) => {
-    applyWorkspaceUpdate(next, vars.successMsg)
+  notice,
+  dismissNotice,
+  isBusy,
+  saveProfile,
+  createEntry,
+  updateEntry,
+  deleteEntry,
+  reset: handleResetTemplate,
+} = useWorkspaceCrud<RenovationWorkspaceOut, RenovationProfileIn, RenovationEntryUpsertIn>({
+  queryKey: QUERY_KEYS.house.renovation,
+  fetchWorkspace: fetchHouseRenovation,
+  saveProfile: saveHouseRenovationProfile,
+  createEntry: createHouseRenovationEntry,
+  updateEntry: updateHouseRenovationEntry,
+  deleteEntry: deleteHouseRenovationEntry,
+  resetWorkspace: resetHouseRenovation,
+  resetConfirm: {
+    title: '恢复默认装修规划模板',
+    message: '确定恢复默认装修规划模板吗？这会重置你当前的自定义画像、避坑条目、意向清单与工序记录。',
+    confirmText: '确认恢复',
+    tone: 'rust',
   },
-  onError: (err) => {
-    showNotice('rust', getErrorMessage(err, '保存装修配置失败'))
-  },
-})
-
-const createEntryMutation = useMutation({
-  mutationFn: (vars: { body: RenovationEntryUpsertIn; successMsg: string }) =>
-    createHouseRenovationEntry(vars.body),
-  onSuccess: (next, vars) => {
-    applyWorkspaceUpdate(next, vars.successMsg)
-  },
-  onError: (err) => {
-    showNotice('rust', getErrorMessage(err, '新增装修条目失败'))
-  },
-})
-
-const updateEntryMutation = useMutation({
-  mutationFn: (vars: { id: string; body: RenovationEntryUpsertIn; successMsg?: string }) =>
-    updateHouseRenovationEntry(vars.id, vars.body),
-  onSuccess: (next, vars) => {
-    applyWorkspaceUpdate(next, vars.successMsg)
-  },
-  onError: (err) => {
-    showNotice('rust', getErrorMessage(err, '更新装修条目失败'))
+  messages: {
+    saveProfileError: '保存装修配置失败',
+    createEntryError: '新增装修条目失败',
+    updateEntryError: '更新装修条目失败',
+    deleteEntryError: '删除装修条目失败',
+    resetSuccess: '已恢复默认装修规划模板',
+    resetError: '恢复默认模板失败',
   },
 })
-
-const deleteEntryMutation = useMutation({
-  mutationFn: (vars: { id: string; successMsg: string }) => deleteHouseRenovationEntry(vars.id),
-  onSuccess: (next, vars) => {
-    applyWorkspaceUpdate(next, vars.successMsg)
-  },
-  onError: (err) => {
-    showNotice('rust', getErrorMessage(err, '删除装修条目失败'))
-  },
-})
-
-const resetMutation = useMutation({
-  mutationFn: () => resetHouseRenovation(),
-  onSuccess: (next) => {
-    applyWorkspaceUpdate(next, '已恢复为默认毛坯装修规划模板')
-  },
-  onError: (err) => {
-    showNotice('rust', getErrorMessage(err, '恢复默认模板失败'))
-  },
-})
-
-const isBusy = computed(
-  () =>
-    saveProfileMutation.isPending.value ||
-    createEntryMutation.isPending.value ||
-    updateEntryMutation.isPending.value ||
-    deleteEntryMutation.isPending.value ||
-    resetMutation.isPending.value,
-)
 
 // ==================== Derived Display State ====================
 function profileToInput(p: RenovationProfileOut): RenovationProfileIn {
@@ -278,32 +242,32 @@ const houseDiffDisplay = computed(() => {
   }
 })
 
-const tabItems = computed(() => {
+const tabItems = computed<WorkspaceSectionTab[]>(() => {
   const ws = workspace.value
   return [
     {
-      key: 'pitfalls' as const,
+      key: 'pitfalls',
       label: '避坑与注意点',
       icon: AlertTriangle,
-      count: ws?.pitfalls.length ?? 0,
+      badge: ws?.pitfalls.length ?? 0,
     },
     {
-      key: 'style' as const,
+      key: 'style',
       label: '风格与需求定位',
       icon: Compass,
-      count: ws?.notes.length ?? 0,
+      badge: ws?.notes.length ?? 0,
     },
     {
-      key: 'wishlist' as const,
+      key: 'wishlist',
       label: '意向家具与清单',
       icon: ShoppingBag,
-      count: ws?.wishlist.length ?? 0,
+      badge: ws?.wishlist.length ?? 0,
     },
     {
-      key: 'stages' as const,
+      key: 'stages',
       label: '施工工序预习',
       icon: ClipboardCheck,
-      count: ws?.stages.length ?? 0,
+      badge: ws?.stages.length ?? 0,
     },
   ]
 })
@@ -313,13 +277,13 @@ function handleSelectTier(tier: TierKey) {
   const ws = workspace.value
   if (!ws || ws.profile.activeTier === tier) return
   const label = TIER_OPTIONS.find((t) => t.key === tier)?.label ?? tier
-  saveProfileMutation.mutate({
-    body: {
+  saveProfile(
+    {
       ...profileToInput(ws.profile),
       activeTier: tier,
     },
-    successMsg: `已切换装修档位为「${label}」`,
-  })
+    `已切换装修档位为「${label}」`,
+  )
 }
 
 function handleSelectHouseScenario(event: Event) {
@@ -327,37 +291,23 @@ function handleSelectHouseScenario(event: Event) {
   if (!ws) return
   const scenarioId = (event.target as HTMLSelectElement).value
   const matched = ws.houseScenariosRef.find((s) => s.id === scenarioId)
-  saveProfileMutation.mutate({
-    body: {
+  saveProfile(
+    {
       ...profileToInput(ws.profile),
       refHouseScenarioId: scenarioId,
     },
-    successMsg: matched ? `已对标购房方案「${matched.name}」` : '已恢复自动匹配购房方案',
-  })
+    matched ? `已对标购房方案「${matched.name}」` : '已恢复自动匹配购房方案',
+  )
 }
 
 function handleSaveProfile(payload: RenovationProfileIn) {
-  saveProfileMutation.mutate({
-    body: payload,
-    successMsg: '已保存风格定位与户型需求配置',
-  })
-}
-
-async function handleResetTemplate() {
-  const ok = await confirm({
-    title: '恢复默认装修规划模板',
-    message: '确定恢复为默认毛坯装修规划模板吗？这会重置你当前的自定义画像、避坑条目、意向清单与工序记录。',
-    confirmText: '确认恢复',
-    tone: 'rust',
-  })
-  if (!ok) return
-  resetMutation.mutate()
+  saveProfile(payload, '已保存风格定位与户型需求配置')
 }
 
 // Pitfalls CRUD
 function handleCreatePitfall(payload: PitfallPayload) {
-  createEntryMutation.mutate({
-    body: {
+  createEntry(
+    {
       kind: 'pitfall',
       payload: {
         category: payload.category,
@@ -370,14 +320,14 @@ function handleCreatePitfall(payload: PitfallPayload) {
         note: payload.note,
       },
     },
-    successMsg: `已新增避坑条目「${payload.title}」`,
-  })
+    `已新增避坑条目「${payload.title}」`,
+  )
 }
 
 function handleUpdatePitfall(id: string, payload: PitfallPayload) {
-  updateEntryMutation.mutate({
+  updateEntry(
     id,
-    body: {
+    {
       kind: 'pitfall',
       payload: {
         category: payload.category,
@@ -390,15 +340,15 @@ function handleUpdatePitfall(id: string, payload: PitfallPayload) {
         note: payload.note,
       },
     },
-    successMsg: `已更新「${payload.title}」`,
-  })
+    `已更新「${payload.title}」`,
+  )
 }
 
 function handleTogglePitfallCheck(item: PitfallRecord) {
   const nextChecked = !item.checked
-  updateEntryMutation.mutate({
-    id: item.id,
-    body: {
+  updateEntry(
+    item.id,
+    {
       kind: 'pitfall',
       payload: {
         category: item.category,
@@ -411,21 +361,18 @@ function handleTogglePitfallCheck(item: PitfallRecord) {
         note: item.note,
       },
     },
-    successMsg: nextChecked ? `已标记掌握「${item.title}」` : `已取消掌握标记「${item.title}」`,
-  })
+    nextChecked ? `已标记掌握「${item.title}」` : `已取消掌握标记「${item.title}」`,
+  )
 }
 
 function handleDeletePitfall(id: string) {
-  deleteEntryMutation.mutate({
-    id,
-    successMsg: '已删除避坑条目',
-  })
+  deleteEntry(id, '已删除避坑条目')
 }
 
 // Notes CRUD
 function handleCreateNote(payload: RenovationNotePayload) {
-  createEntryMutation.mutate({
-    body: {
+  createEntry(
+    {
       kind: 'note',
       payload: {
         noteKind: payload.noteKind,
@@ -436,14 +383,14 @@ function handleCreateNote(payload: RenovationNotePayload) {
         linkUrl: payload.linkUrl,
       },
     },
-    successMsg: `已新增规划笔记「${payload.title}」`,
-  })
+    `已新增规划笔记「${payload.title}」`,
+  )
 }
 
 function handleUpdateNote(id: string, payload: RenovationNotePayload) {
-  updateEntryMutation.mutate({
+  updateEntry(
     id,
-    body: {
+    {
       kind: 'note',
       payload: {
         noteKind: payload.noteKind,
@@ -454,21 +401,18 @@ function handleUpdateNote(id: string, payload: RenovationNotePayload) {
         linkUrl: payload.linkUrl,
       },
     },
-    successMsg: `已更新笔记「${payload.title}」`,
-  })
+    `已更新笔记「${payload.title}」`,
+  )
 }
 
 function handleDeleteNote(id: string) {
-  deleteEntryMutation.mutate({
-    id,
-    successMsg: '已删除规划笔记',
-  })
+  deleteEntry(id, '已删除规划笔记')
 }
 
 // Wishlist CRUD
 function handleCreateWishlist(payload: RenovationWishlistPayload) {
-  createEntryMutation.mutate({
-    body: {
+  createEntry(
+    {
       kind: 'wishlist',
       payload: {
         name: payload.name,
@@ -485,14 +429,14 @@ function handleCreateWishlist(payload: RenovationWishlistPayload) {
         referenceUrl: payload.referenceUrl,
       },
     },
-    successMsg: `已添加意向项「${payload.name}」`,
-  })
+    `已添加意向项「${payload.name}」`,
+  )
 }
 
 function handleUpdateWishlist(id: string, payload: RenovationWishlistPayload) {
-  updateEntryMutation.mutate({
+  updateEntry(
     id,
-    body: {
+    {
       kind: 'wishlist',
       payload: {
         name: payload.name,
@@ -509,15 +453,12 @@ function handleUpdateWishlist(id: string, payload: RenovationWishlistPayload) {
         referenceUrl: payload.referenceUrl,
       },
     },
-    successMsg: `已更新「${payload.name}」`,
-  })
+    `已更新「${payload.name}」`,
+  )
 }
 
 function handleDeleteWishlist(id: string) {
-  deleteEntryMutation.mutate({
-    id,
-    successMsg: '已从意向清单中删除',
-  })
+  deleteEntry(id, '已从意向清单中删除')
 }
 
 // Stages CRUD
@@ -539,30 +480,24 @@ function sanitizeStagePayload(payload: StagePayload) {
 }
 
 function handleCreateStage(payload: StagePayload) {
-  createEntryMutation.mutate({
-    body: {
+  createEntry(
+    {
       kind: 'stage',
       payload: sanitizeStagePayload(payload),
     },
-    successMsg: `已新增施工阶段「${payload.title}」`,
-  })
+    `已新增施工阶段「${payload.title}」`,
+  )
 }
 
 function handleUpdateStage(id: string, payload: StagePayload) {
-  updateEntryMutation.mutate({
-    id,
-    body: {
-      kind: 'stage',
-      payload: sanitizeStagePayload(payload),
-    },
+  updateEntry(id, {
+    kind: 'stage',
+    payload: sanitizeStagePayload(payload),
   })
 }
 
 function handleDeleteStage(id: string) {
-  deleteEntryMutation.mutate({
-    id,
-    successMsg: '已删除施工阶段',
-  })
+  deleteEntry(id, '已删除施工阶段')
 }
 </script>
 
@@ -607,7 +542,7 @@ function handleDeleteStage(id: string) {
           type="button"
           :disabled="isBusy"
           class="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-ink-secondary hover:text-rust hover:border-rust/35 hover:bg-rust-soft/40 disabled:opacity-50 transition-colors cursor-pointer"
-          title="恢复默认 75㎡ 毛坯刚需装修规划模板"
+          title="恢复默认装修规划模板"
           @click="handleResetTemplate"
         >
           <RotateCcw class="h-3.5 w-3.5" />
@@ -730,38 +665,13 @@ function handleDeleteStage(id: string) {
       </section>
 
       <!-- 2. 页内 4 分栏导航（吸顶胶囊栏） -->
-      <nav
-        class="sticky top-2 z-20 rounded-xl border border-border bg-surface/95 backdrop-blur-xs p-1.5 shadow-[var(--shadow-card)] overflow-x-auto no-scrollbar"
+      <WorkspaceSectionTabs
+        :tabs="tabItems"
+        :model-value="activeTab"
         aria-label="装修全案分栏"
-      >
-        <div class="flex items-center gap-1 min-w-max">
-          <button
-            v-for="tab in tabItems"
-            :key="tab.key"
-            type="button"
-            class="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs sm:text-[13px] transition-colors cursor-pointer whitespace-nowrap"
-            :class="
-              activeTab === tab.key
-                ? 'bg-pine text-surface font-medium shadow-2xs'
-                : 'text-ink-secondary hover:text-ink hover:bg-surface-muted/70'
-            "
-            @click="activeTab = tab.key"
-          >
-            <component :is="tab.icon" class="h-3.5 w-3.5 shrink-0" />
-            <span>{{ tab.label }}</span>
-            <span
-              class="num rounded-full px-1.5 py-0.2 text-[11px] leading-4"
-              :class="
-                activeTab === tab.key
-                  ? 'bg-surface/20 text-surface'
-                  : 'bg-surface-muted text-ink-muted'
-              "
-            >
-              {{ tab.count }}
-            </span>
-          </button>
-        </div>
-      </nav>
+        sticky
+        @update:model-value="setActiveTab(parseRenovationTab($event))"
+      />
 
       <!-- 3. 分栏内容区 -->
       <section v-if="activeTab === 'pitfalls'">

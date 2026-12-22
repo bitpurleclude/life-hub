@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useMutation, useQuery } from '@tanstack/vue-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { FileText, HeartPulse, Search, Trash2, Upload } from 'lucide-vue-next'
 import {
   deleteAgentVaultDocument,
@@ -11,12 +11,14 @@ import {
 } from '@/api'
 import { QUERY_KEYS } from '@/api/queryKeys'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
-import { queryClient } from '@/queryClient'
+import type { NoticeTone } from '@/composables/useNotice'
 import type { VaultSearchHitOut } from '@/types'
 
 const emit = defineEmits<{
-  (e: 'notify', message: string): void
+  (e: 'notify', message: string, tone?: NoticeTone): void
 }>()
+
+const queryClient = useQueryClient()
 
 const selectedDomain = ref<string>('')
 const uploadDomain = ref<string>('health')
@@ -57,18 +59,25 @@ const uploadMutation = useMutation({
     ])
   },
   onError: (err) => {
-    emit('notify', getErrorMessage(err, '上传文档失败'))
+    emit('notify', getErrorMessage(err, '上传文档失败'), 'rust')
   },
 })
 
 const deleteMutation = useMutation({
   mutationFn: (docId: string) => deleteAgentVaultDocument(docId),
-  onSuccess: async () => {
+  onSuccess: async (_res, docId) => {
+    searchHits.value = searchHits.value.filter((hit) => hit.docId !== docId)
     emit('notify', '已删除文档及其全文索引')
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.vault() }),
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.status }),
     ])
+    if (searchQuery.value.trim()) {
+      await runSearch()
+    }
+  },
+  onError: (err) => {
+    emit('notify', getErrorMessage(err, '删除文档失败'), 'rust')
   },
 })
 
@@ -90,7 +99,7 @@ async function runSearch() {
     const res = await searchAgentVault(q, selectedDomain.value || undefined)
     searchHits.value = res.hits
   } catch (err) {
-    emit('notify', getErrorMessage(err, '检索失败'))
+    emit('notify', getErrorMessage(err, '检索失败'), 'rust')
   } finally {
     searching.value = false
   }

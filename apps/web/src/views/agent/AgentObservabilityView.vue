@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useMutation, useQuery } from '@tanstack/vue-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
   Activity,
   Bell,
@@ -19,6 +19,7 @@ import {
   fetchAgentObservability,
   fetchAgentProactive,
   fetchAgentStatus,
+  getErrorMessage,
   patchAgentProactiveAlert,
   purgeAgentCache,
   triggerAgentProactiveRun,
@@ -29,10 +30,30 @@ import AgentEvolutionPanel from '@/components/agent/AgentEvolutionPanel.vue'
 import AgentVaultPanel from '@/components/agent/AgentVaultPanel.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
-import { queryClient } from '@/queryClient'
+import { useNotice, type NoticeTone } from '@/composables/useNotice'
+import WorkspaceSectionTabs, {
+  type WorkspaceSectionTab,
+} from '@/framework/components/WorkspaceSectionTabs.vue'
+import { useRouteQueryState } from '@/framework/composables/useRouteQueryState'
 
-const activeTab = ref<'cache' | 'proactive' | 'vault' | 'evolution'>('cache')
-const notice = ref<string | null>(null)
+type AgentObservabilityTab = 'cache' | 'proactive' | 'vault' | 'evolution'
+
+function parseAgentTab(raw: unknown): AgentObservabilityTab {
+  if (raw === 'proactive' || raw === 'vault' || raw === 'evolution') return raw
+  return 'cache'
+}
+
+const queryClient = useQueryClient()
+const { state: activeTab, setState: setActiveTab } = useRouteQueryState<AgentObservabilityTab>('tab', {
+  defaultValue: 'cache',
+  parse: parseAgentTab,
+  omitDefault: true,
+})
+const { notice, showNotice, dismissNotice } = useNotice()
+
+function handlePanelNotify(message: string, tone: NoticeTone = 'pine') {
+  showNotice(tone, message)
+}
 
 const { data: status } = useQuery({
   queryKey: QUERY_KEYS.agent.status,
@@ -72,19 +93,25 @@ const purgeMutation = useMutation({
   mutationFn: purgeAgentCache,
   onSuccess: async (res) => {
     const warmedCount = Object.keys(res.warmed || {}).length
-    notice.value = `已清空缓存库并重新预热 ${warmedCount} 个 L2 领域快照`
+    showNotice('pine', `已清空缓存库并重新预热 ${warmedCount} 个 L2 领域快照`)
     await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.observability })
+  },
+  onError: (err) => {
+    showNotice('rust', getErrorMessage(err, '清空并预热缓存失败'))
   },
 })
 
 const runProactiveMutation = useMutation({
   mutationFn: (mode: 'anomaly_scan' | 'weekly_digest') => triggerAgentProactiveRun({ mode, notify: true }),
   onSuccess: async (res) => {
-    notice.value = res.summary || '巡检已完成'
+    showNotice('pine', res.summary || '巡检已完成')
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.proactive('active') }),
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.status }),
     ])
+  },
+  onError: (err) => {
+    showNotice('rust', getErrorMessage(err, '执行巡检失败'))
   },
 })
 
@@ -98,8 +125,11 @@ const saveCfgMutation = useMutation({
       weeklyDigestTime: cfgWeeklyTime.value,
     }),
   onSuccess: async () => {
-    notice.value = '主动巡检调度配置已保存并生效'
+    showNotice('pine', '主动巡检调度配置已保存并生效')
     await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.proactive('active') })
+  },
+  onError: (err) => {
+    showNotice('rust', getErrorMessage(err, '保存调度设置失败'))
   },
 })
 
@@ -112,7 +142,35 @@ const alertPatchMutation = useMutation({
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agent.status }),
     ])
   },
+  onError: (err) => {
+    showNotice('rust', getErrorMessage(err, '更新告警状态失败'))
+  },
 })
+
+const tabs = computed<WorkspaceSectionTab[]>(() => [
+  {
+    key: 'cache',
+    label: '缓存与预算观测',
+    icon: Database,
+  },
+  {
+    key: 'proactive',
+    label: '主动巡检与周报',
+    icon: Bell,
+    badge: (proactive.value?.unreadCount ?? 0) > 0 ? proactive.value?.unreadCount : undefined,
+    badgeTone: 'amber',
+  },
+  {
+    key: 'vault',
+    label: '文档库与健康趋势',
+    icon: FileText,
+  },
+  {
+    key: 'evolution',
+    label: '受控进化与边缘',
+    icon: Sparkles,
+  },
+])
 
 const LAYER_LABELS: Record<string, string> = {
   L1_PREFIX: 'L1 · Prompt 前缀缓存',
@@ -193,7 +251,7 @@ function handleRefresh() {
           <span>{{ purgeMutation.isPending.value ? '重建中…' : '清空并预热缓存' }}</span>
         </button>
         <button
-          v-else
+          v-else-if="activeTab === 'proactive'"
           type="button"
           class="inline-flex items-center gap-1.5 rounded-lg bg-pine px-3 py-1.5 text-xs font-medium text-surface hover:opacity-95 disabled:opacity-50 cursor-pointer"
           :disabled="runProactiveMutation.isPending.value"
@@ -207,10 +265,17 @@ function handleRefresh() {
 
     <div
       v-if="notice"
-      class="rounded-xl border border-pine/30 bg-pine-soft/60 px-4 py-2.5 text-xs text-pine flex items-center justify-between"
+      class="rounded-xl border px-4 py-2.5 text-xs font-medium flex items-center justify-between gap-2"
+      :class="
+        notice.tone === 'pine'
+          ? 'border-pine/30 bg-pine-soft text-pine'
+          : notice.tone === 'amber'
+            ? 'border-amber/30 bg-amber-soft text-amber'
+            : 'border-rust/30 bg-rust-soft text-rust'
+      "
     >
-      <span>{{ notice }}</span>
-      <button type="button" class="underline cursor-pointer" @click="notice = null">知道了</button>
+      <span class="min-w-0 break-words">{{ notice.text }}</span>
+      <button type="button" class="shrink-0 underline cursor-pointer" @click="dismissNotice">知道了</button>
     </div>
 
     <!-- 顶栏核心 KPI -->
@@ -252,51 +317,12 @@ function handleRefresh() {
     </div>
 
     <!-- 视图切换 Tab -->
-    <div class="inline-flex flex-wrap rounded-xl bg-surface border border-border p-1 gap-0.5">
-      <button
-        type="button"
-        class="px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-        :class="activeTab === 'cache' ? 'bg-pine text-surface' : 'text-ink-secondary hover:text-ink'"
-        @click="activeTab = 'cache'"
-      >
-        <Database class="h-3.5 w-3.5" />
-        <span>缓存与预算观测</span>
-      </button>
-      <button
-        type="button"
-        class="px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-        :class="activeTab === 'proactive' ? 'bg-pine text-surface' : 'text-ink-secondary hover:text-ink'"
-        @click="activeTab = 'proactive'"
-      >
-        <Bell class="h-3.5 w-3.5" />
-        <span>主动巡检与周报</span>
-        <span
-          v-if="(proactive?.unreadCount ?? 0) > 0"
-          class="num rounded-full px-1.5 py-0.2 text-[10px]"
-          :class="activeTab === 'proactive' ? 'bg-surface/20 text-surface' : 'bg-amber-soft text-amber'"
-        >
-          {{ proactive?.unreadCount }}
-        </span>
-      </button>
-      <button
-        type="button"
-        class="px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-        :class="activeTab === 'vault' ? 'bg-pine text-surface' : 'text-ink-secondary hover:text-ink'"
-        @click="activeTab = 'vault'"
-      >
-        <FileText class="h-3.5 w-3.5" />
-        <span>文档库与健康趋势</span>
-      </button>
-      <button
-        type="button"
-        class="px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-        :class="activeTab === 'evolution' ? 'bg-pine text-surface' : 'text-ink-secondary hover:text-ink'"
-        @click="activeTab = 'evolution'"
-      >
-        <Sparkles class="h-3.5 w-3.5" />
-        <span>受控进化与边缘</span>
-      </button>
-    </div>
+    <WorkspaceSectionTabs
+      :tabs="tabs"
+      :model-value="activeTab"
+      aria-label="智能体观测功能分区"
+      @update:model-value="setActiveTab(parseAgentTab($event))"
+    />
 
     <!-- TAB 1: 缓存与预算观测 -->
     <template v-if="activeTab === 'cache'">
@@ -547,9 +573,9 @@ function handleRefresh() {
     </template>
 
     <!-- TAB 3: 轻量文档域与健康趋势 -->
-    <AgentVaultPanel v-else-if="activeTab === 'vault'" @notify="notice = $event" />
+    <AgentVaultPanel v-else-if="activeTab === 'vault'" @notify="handlePanelNotify" />
 
     <!-- TAB 4: 受控自进化与 L7 边缘节点 -->
-    <AgentEvolutionPanel v-else @notify="notice = $event" />
+    <AgentEvolutionPanel v-else @notify="handlePanelNotify" />
   </div>
 </template>

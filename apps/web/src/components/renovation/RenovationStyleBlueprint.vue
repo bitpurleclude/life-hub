@@ -23,6 +23,7 @@ import StatusBadge from '@/components/ui/StatusBadge.vue'
 import ModalDialog from '@/framework/components/ModalDialog.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import type { RenovationNoteOut, RenovationProfileIn, RenovationProfileOut } from '@/types'
+import { isSafeHttpUrl } from '@/utils/url'
 
 export interface RenovationNotePayload {
   noteKind: RenovationNoteOut['noteKind']
@@ -87,8 +88,8 @@ const draft = reactive<{
   reservePercent: number
 }>({
   mode: 'planning',
-  grossAreaSqm: 75,
-  usableAreaSqm: 60,
+  grossAreaSqm: 0,
+  usableAreaSqm: 0,
   layoutLabel: '',
   styleTags: [],
   styleNotes: '',
@@ -245,16 +246,6 @@ function noteKindIcon(kind: RenovationNoteOut['noteKind']) {
   if (kind === 'vendor') return Store
   if (kind === 'reference') return BookOpen
   return Sparkles
-}
-
-function isSafeHttpUrl(url: string): boolean {
-  if (!url) return false
-  try {
-    const parsed = new URL(url.trim())
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
-  } catch {
-    return false
-  }
 }
 
 // 笔记新增/编辑弹窗

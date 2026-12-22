@@ -14,13 +14,21 @@ export interface HouseCostItem {
   autoRule?: CostItemAutoRule
 }
 
+export function formatDeedTaxLabel(deedTaxRate?: number | null): string {
+  if (typeof deedTaxRate === 'number' && Number.isFinite(deedTaxRate) && deedTaxRate > 0) {
+    const pct = (deedTaxRate * 100).toFixed(1).replace(/\.0$/, '')
+    return `契税（首套 ${pct}%）`
+  }
+  return '契税（按政策税率）'
+}
+
 export const STANDARD_COST_TEMPLATES: readonly HouseCostItem[] = [
-  { key: 'deed_tax', label: '契税（首套 1%）', amountYuan: 5000, enabled: true, autoRule: 'deed_tax' },
-  { key: 'maintenance', label: '住宅专项维修资金', amountYuan: 5400, enabled: true, autoRule: 'none' },
-  { key: 'agency', label: '中介费与交易杂费', amountYuan: 6500, enabled: true, autoRule: 'none' },
-  { key: 'fees', label: '登记杂费', amountYuan: 1500, enabled: true, autoRule: 'none' },
-  { key: 'renovation', label: '装修硬装', amountYuan: 67500, enabled: true, autoRule: 'none' },
-  { key: 'furniture', label: '家具家电', amountYuan: 25000, enabled: true, autoRule: 'none' },
+  { key: 'deed_tax', label: '契税（按政策税率）', amountYuan: 5000, enabled: true, autoRule: 'deed_tax' },
+  { key: 'maintenance', label: '住宅专项维修资金', amountYuan: 5000, enabled: true, autoRule: 'none' },
+  { key: 'agency', label: '中介费与交易杂费', amountYuan: 10000, enabled: true, autoRule: 'none' },
+  { key: 'fees', label: '登记杂费', amountYuan: 2000, enabled: true, autoRule: 'none' },
+  { key: 'renovation', label: '装修硬装', amountYuan: 60000, enabled: true, autoRule: 'none' },
+  { key: 'furniture', label: '家具家电', amountYuan: 20000, enabled: true, autoRule: 'none' },
   { key: 'emergency', label: '应急金（至少 6 个月月供）', amountYuan: 20000, enabled: true, autoRule: 'emergency' },
 ] as const
 

@@ -519,6 +519,7 @@ onBeforeUnmount(() => {
 
 <template>
   <PageFrame
+    class="gx-panorama-root"
     eyebrow="收支账本 · 年月全景"
     title="把花销放回时间里"
     subtitle="年份沿数轴排开，宽度随花销增长。悬停年份展开十二个月（支持安全三角形防误触），点击进入月份展览，或在下方周计工作台直接原位改分类、确认与备注。"

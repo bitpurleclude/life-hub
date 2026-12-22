@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onScopeDispose, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
@@ -27,6 +27,7 @@ import { QUERY_KEYS } from '@/api/queryKeys'
 import type { CarOut } from '@/types'
 import { selectDefaultCompareIds, useCarPrefsHydration } from '@/composables/useCarPrefsHydration'
 import { useNotice } from '@/composables/useNotice'
+import { useRouteQueryState } from '@/framework/composables/useRouteQueryState'
 import { MODULE_PATHS } from '@/framework/modules'
 import PageFrame from '@/framework/components/PageFrame.vue'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
@@ -36,18 +37,35 @@ import CarAffordabilityPanel from '@/components/car/CarAffordabilityPanel.vue'
 import CarPrelimPool from '@/components/car/CarPrelimPool.vue'
 import CarTasksAndLogPanel from '@/components/car/CarTasksAndLogPanel.vue'
 import FinalistComparePanel from '@/components/car/FinalistComparePanel.vue'
-import BrandPolicyDrawer from '@/components/car/BrandPolicyDrawer.vue'
-import CarRadarDrawer from '@/components/car/CarRadarDrawer.vue'
-import CarDetailDrawer from '@/components/car/CarDetailDrawer.vue'
-import CarReferenceDrawers from '@/components/car/CarReferenceDrawers.vue'
 import { formatCurrency, formatDate, formatPercent } from '@/utils/format'
+
+const BrandPolicyDrawer = defineAsyncComponent(() => import('@/components/car/BrandPolicyDrawer.vue'))
+const CarRadarDrawer = defineAsyncComponent(() => import('@/components/car/CarRadarDrawer.vue'))
+const CarDetailDrawer = defineAsyncComponent(() => import('@/components/car/CarDetailDrawer.vue'))
+const CarReferenceDrawers = defineAsyncComponent(() => import('@/components/car/CarReferenceDrawers.vue'))
+
+type CarStageTab = 'prelim' | 'finalist'
+
+function parseCarStageTab(raw: unknown): CarStageTab {
+  return raw === 'finalist' ? 'finalist' : 'prelim'
+}
+
+const POWERTRAIN_LABELS: Record<string, string> = {
+  bev: '纯电',
+  phev: '插混',
+  reev: '增程',
+}
 
 const router = useRouter()
 const queryClient = useQueryClient()
 const { notice, showNotice, dismissNotice } = useNotice()
 
-const activeStageTab = ref<'prelim' | 'finalist'>('prelim')
-const onlyHuaweiBev = ref<boolean>(false)
+const { state: activeStageTab, setState: setActiveStageTab } = useRouteQueryState<CarStageTab>('tab', {
+  defaultValue: 'prelim',
+  parse: parseCarStageTab,
+  omitDefault: true,
+})
+const onlyPreferredProfile = ref<boolean>(false)
 
 const selectWarning = ref<string>('')
 const conclusionOpen = ref<boolean>(false)
@@ -57,6 +75,24 @@ const radarOpen = ref<boolean>(false)
 const radarFocusCarId = ref<string | null>(null)
 const customCalcOpen = ref<boolean>(false)
 const detailCarId = ref<string | null>(null)
+
+const brandsMounted = ref<boolean>(false)
+const detailMounted = ref<boolean>(false)
+const referenceMounted = ref<boolean>(false)
+const radarMounted = ref<boolean>(false)
+
+watch(brandsOpen, (open) => {
+  if (open) brandsMounted.value = true
+})
+watch(detailCarId, (id) => {
+  if (id !== null) detailMounted.value = true
+})
+watch([conclusionOpen, rulesOpen], ([cOpen, rOpen]) => {
+  if (cOpen || rOpen) referenceMounted.value = true
+})
+watch(radarOpen, (open) => {
+  if (open) radarMounted.value = true
+})
 
 const {
   downPayment,
@@ -211,6 +247,20 @@ const orderedStatuses = computed(() =>
   [...(carsData.value?.statusDefinitions ?? [])].sort((a, b) => a.order - b.order),
 )
 
+const preferredFilterLabel = computed(() => {
+  const tr = rulesData.value?.tagRules
+  if (!tr) return '仅看符合偏好配置'
+  const parts: string[] = []
+  if (tr.preferredSeats) parts.push(`${tr.preferredSeats}座`)
+  const ptLabel = POWERTRAIN_LABELS[tr.preferredPowertrain]
+  if (ptLabel) parts.push(ptLabel)
+  const formText = parts.join('')
+  const hasAdasPref = Boolean(tr.requireCityNca || tr.preferHuaweiAdas)
+  if (formText && hasAdasPref) return `仅看${formText} + 偏好智驾`
+  if (formText) return `仅看${formText}偏好形态`
+  return '仅看符合偏好配置'
+})
+
 const filteredCars = computed(() => {
   const list = carsData.value?.cars ?? []
   return list.filter((c) => {
@@ -222,16 +272,21 @@ const filteredCars = computed(() => {
     } else if (activeStageFilter.value === 'on_sale') {
       if (c.marketStage !== 'on_sale' && c.marketStage !== 'facelift_expected') return false
     }
-    if (onlyHuaweiBev.value) {
+    if (onlyPreferredProfile.value) {
       const tr = rulesData.value?.tagRules
+      const tags = c.autoTags ?? []
+      const hasAdasMismatchWarning = tags.some(
+        (t) => (t.category === 'warning' || t.category === 'danger') && t.key.startsWith('adas_'),
+      )
       if (tr) {
         const powerOk = c.powertrainKind === tr.preferredPowertrain
         const seatsOk = c.seats === tr.preferredSeats
-        const adasOk = !tr.preferHuaweiAdas || c.adasVendor === 'huawei'
+        const ncaOk = !tr.requireCityNca || Boolean(c.cityNca)
+        const adasOk = ncaOk && !hasAdasMismatchWarning
         if (!powerOk || !seatsOk || !adasOk) return false
       } else {
-        const tagKeys = new Set((c.autoTags ?? []).map((t) => t.key))
-        if (!tagKeys.has('form_preferred') || !tagKeys.has('adas_huawei_nca')) return false
+        const hasPreferredForm = tags.some((t) => t.key === 'form_preferred')
+        if (!hasPreferredForm || hasAdasMismatchWarning) return false
       }
     }
     return true
@@ -277,11 +332,11 @@ function pickRecommendedFinalists() {
 
 function jumpToBrandFilter(brandId: string) {
   brandsOpen.value = false
-  activeStageTab.value = 'prelim'
+  setActiveStageTab('prelim')
   activeGroupFilter.value = 'all'
   activeBodyFilter.value = 'all'
   activeStageFilter.value = 'all'
-  onlyHuaweiBev.value = false
+  onlyPreferredProfile.value = false
   activeBrandFilter.value = brandId
 }
 
@@ -290,7 +345,7 @@ function resetAllFilters() {
   activeBodyFilter.value = 'all'
   activeBrandFilter.value = 'all'
   activeStageFilter.value = 'all'
-  onlyHuaweiBev.value = false
+  onlyPreferredProfile.value = false
 }
 
 function openRadarAll() {
@@ -499,7 +554,7 @@ function openCarDetailFromRadar(carId: string) {
             type="button"
             class="inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer"
             :class="activeStageTab === 'prelim' ? 'bg-ink text-surface shadow-xs' : 'text-ink-secondary hover:text-ink'"
-            @click="activeStageTab = 'prelim'"
+            @click="setActiveStageTab('prelim')"
           >
             <Filter class="h-3.5 w-3.5" />
             初赛圈 · 全量海选
@@ -511,7 +566,7 @@ function openCarDetailFromRadar(carId: string) {
             type="button"
             class="inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer"
             :class="activeStageTab === 'finalist' ? 'bg-pine text-surface shadow-xs' : 'text-ink-secondary hover:text-ink'"
-            @click="activeStageTab = 'finalist'"
+            @click="setActiveStageTab('finalist')"
           >
             <Award class="h-3.5 w-3.5" />
             决赛圈 · 配置与金融全面对比
@@ -544,7 +599,7 @@ function openCarDetailFromRadar(carId: string) {
             <button
               type="button"
               class="inline-flex items-center gap-1 rounded-lg bg-pine px-3 py-1.5 text-xs font-semibold text-surface hover:bg-pine-hover cursor-pointer"
-              @click="activeStageTab = 'finalist'"
+              @click="setActiveStageTab('finalist')"
             >
               进决赛圈对比
               <ArrowRight class="h-3.5 w-3.5" />
@@ -566,7 +621,7 @@ function openCarDetailFromRadar(carId: string) {
         :body-types="carsData.bodyTypes"
         @remove="toggleFinalistCar"
         @open-detail="(id) => (detailCarId = id)"
-        @back-to-prelim="activeStageTab = 'prelim'"
+        @back-to-prelim="setActiveStageTab('prelim')"
         @pick-recommended="pickRecommendedFinalists"
         @select-car-finance="setCarFinanceOverride"
       />
@@ -578,7 +633,8 @@ function openCarDetailFromRadar(carId: string) {
           v-model:active-body-filter="activeBodyFilter"
           v-model:active-brand-filter="activeBrandFilter"
           v-model:active-stage-filter="activeStageFilter"
-          v-model:only-huawei-bev="onlyHuaweiBev"
+          v-model:only-preferred-profile="onlyPreferredProfile"
+          :preferred-filter-label="preferredFilterLabel"
           :all-cars-count="carsData.cars.length"
           :filtered-cars="filteredCars"
           :ordered-statuses="orderedStatuses"
@@ -604,8 +660,9 @@ function openCarDetailFromRadar(carId: string) {
       </template>
     </template>
 
-    <!-- 品牌条件与金融政策库抽屉 -->
+    <!-- 品牌条件与金融政策库抽屉（按需懒加载） -->
     <BrandPolicyDrawer
+      v-if="brandsMounted"
       :open="brandsOpen"
       :brands="brands"
       :cars="carsData?.cars ?? []"
@@ -614,8 +671,9 @@ function openCarDetailFromRadar(carId: string) {
       @filter-brand="jumpToBrandFilter"
     />
 
-    <!-- 车型详情抽屉 -->
+    <!-- 车型详情抽屉（按需懒加载） -->
     <CarDetailDrawer
+      v-if="detailMounted"
       :car="detailCar"
       :down-payment="downPayment"
       :plan="plan"
@@ -625,16 +683,18 @@ function openCarDetailFromRadar(carId: string) {
       @select-finance-option="setCarFinanceOverride"
     />
 
-    <!-- 结论与评分规则抽屉 -->
+    <!-- 结论与评分规则抽屉（按需懒加载） -->
     <CarReferenceDrawers
+      v-if="referenceMounted"
       v-model:conclusion-open="conclusionOpen"
       v-model:rules-open="rulesOpen"
       :content-data="contentData"
       :rules-data="rulesData"
     />
 
-    <!-- 车市 AI 情报雷达抽屉 -->
+    <!-- 车市 AI 情报雷达抽屉（按需懒加载） -->
     <CarRadarDrawer
+      v-if="radarMounted"
       :open="radarOpen"
       :radar="radarData"
       :focus-car-id="radarFocusCarId"

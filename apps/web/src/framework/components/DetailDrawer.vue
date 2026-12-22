@@ -1,18 +1,29 @@
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from 'vue'
+import { ref } from 'vue'
 import { X } from 'lucide-vue-next'
-import { useBodyScrollLock } from '@/composables/useBodyScrollLock'
+import { useOverlayStack } from '@/framework/composables/useOverlayStack'
 
 const props = withDefaults(
   defineProps<{
     open: boolean
-    title: string
+    title?: string
     subtitle?: string
+    maxWidthClass?: string
+    closeOnBackdrop?: boolean
     closeOnEsc?: boolean
+    zIndexClass?: string
+    bodyClass?: string
+    scrollable?: boolean
   }>(),
   {
+    title: '',
     subtitle: '',
+    maxWidthClass: 'max-w-[540px]',
+    closeOnBackdrop: true,
     closeOnEsc: true,
+    zIndexClass: 'z-50',
+    bodyClass: 'p-5 space-y-4',
+    scrollable: true,
   },
 )
 
@@ -20,32 +31,13 @@ const emit = defineEmits<{
   close: []
 }>()
 
-useBodyScrollLock(() => props.open)
+const panelRef = ref<HTMLElement | null>(null)
 
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && props.open && props.closeOnEsc) {
-    e.preventDefault()
-    emit('close')
-  }
-}
-
-watch(
-  () => props.open,
-  (isOpen) => {
-    if (typeof window === 'undefined') return
-    if (isOpen) {
-      window.addEventListener('keydown', onKeydown)
-    } else {
-      window.removeEventListener('keydown', onKeydown)
-    }
-  },
-  { immediate: true },
-)
-
-onBeforeUnmount(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('keydown', onKeydown)
-  }
+useOverlayStack({
+  open: () => props.open,
+  onClose: () => emit('close'),
+  containerRef: panelRef,
+  closeOnEsc: () => props.closeOnEsc,
 })
 </script>
 
@@ -53,16 +45,27 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <div
       v-if="open"
-      class="fixed inset-0 z-50 flex justify-end"
+      class="fixed inset-0 flex justify-end"
+      :class="zIndexClass"
       role="dialog"
       aria-modal="true"
-      :aria-label="title"
+      :aria-label="title || '详情抽屉'"
     >
-      <div class="fixed inset-0 bg-ink/35 backdrop-blur-[1px]" @click="emit('close')" />
+      <div
+        class="fixed inset-0 bg-ink/35 backdrop-blur-[1px]"
+        @click="closeOnBackdrop && emit('close')"
+      />
       <aside
-        class="relative z-10 w-full max-w-[540px] h-full bg-surface border-l border-border shadow-[var(--shadow-popover)] flex flex-col"
+        ref="panelRef"
+        tabindex="-1"
+        class="relative z-10 w-full h-full bg-surface border-l border-border shadow-[var(--shadow-popover)] flex flex-col outline-none"
+        :class="maxWidthClass"
       >
-        <div class="px-5 py-4 border-b border-border flex items-start justify-between gap-3 shrink-0">
+        <slot v-if="$slots.header" name="header" />
+        <div
+          v-else
+          class="px-5 py-4 border-b border-border flex items-start justify-between gap-3 shrink-0"
+        >
           <div class="min-w-0">
             <h2 class="text-base font-semibold text-ink leading-snug">{{ title }}</h2>
             <p v-if="subtitle" class="text-xs text-ink-muted mt-0.5">{{ subtitle }}</p>
@@ -76,8 +79,16 @@ onBeforeUnmount(() => {
             <X class="h-4.5 w-4.5" />
           </button>
         </div>
-        <div class="flex-1 overflow-y-auto p-5 space-y-4">
+
+        <div
+          class="flex-1 min-h-0"
+          :class="[scrollable ? 'overflow-y-auto' : 'overflow-hidden flex flex-col', bodyClass]"
+        >
           <slot />
+        </div>
+
+        <div v-if="$slots.footer" class="shrink-0">
+          <slot name="footer" />
         </div>
       </aside>
     </div>

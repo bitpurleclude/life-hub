@@ -1,7 +1,7 @@
 import type { Ref } from 'vue'
+import { FOCUSABLE_SELECTOR, getFocusableElements } from '@/framework/composables/useOverlayStack'
 
-const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), a[href], select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+export { FOCUSABLE_SELECTOR }
 
 /**
  * 模态弹窗键盘 Tab 焦点循环（Focus Trap）组合函数。
@@ -12,9 +12,7 @@ export function useDialogFocusTrap(
 ) {
   function onDialogKeydown(e: KeyboardEvent) {
     if (e.key !== 'Tab' || !isOpen() || !dialogRef.value) return
-    const focusable = Array.from(
-      dialogRef.value.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-    ).filter((el) => el.offsetParent !== null)
+    const focusable = getFocusableElements(dialogRef.value)
     if (!focusable.length) return
     const first = focusable[0]!
     const last = focusable[focusable.length - 1]!

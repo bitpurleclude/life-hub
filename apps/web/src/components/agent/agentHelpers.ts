@@ -46,13 +46,18 @@ export function queryKeysForAgentDomains(domains: AgentUiDomain[]): ReadonlyArra
 
   for (const d of domains) {
     add(QUERY_KEYS.overview)
+    add(QUERY_KEYS.checks)
     if (d === 'ledger') {
       add(QUERY_KEYS.ledger.all)
       add(QUERY_KEYS.car.carsPrefix)
+      add(QUERY_KEYS.car.radarPrefix)
       add(QUERY_KEYS.house.scenariosPrefix)
+      add(QUERY_KEYS.house.calcPrefix)
       add(QUERY_KEYS.house.carHousePlanPrefix)
     } else if (d === 'car') {
       add(QUERY_KEYS.car.carsPrefix)
+      add(QUERY_KEYS.car.prefs)
+      add(QUERY_KEYS.car.rules)
       add(QUERY_KEYS.car.radarPrefix)
       add(QUERY_KEYS.car.garage)
       add(QUERY_KEYS.house.carHousePlanPrefix)

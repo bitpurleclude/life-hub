@@ -23,7 +23,8 @@ import {
 import type { AxisOut, CarBrandOut, CarOut, CarTagOut, StatusDefOut } from '@/types'
 import { formatCurrency, formatWan } from '@/utils/format'
 
-const VIEW_MODE_STORAGE_KEY = 'lifehub:car-prelim-view-mode'
+const VIEW_MODE_STORAGE_KEY = 'lifehub.carPrelim.viewMode.v1'
+const LEGACY_VIEW_MODE_STORAGE_KEY = 'lifehub:car-prelim-view-mode'
 
 const props = defineProps<{
   allCarsCount: number
@@ -38,7 +39,8 @@ const props = defineProps<{
   activeBodyFilter: string
   activeBrandFilter: string
   activeStageFilter: string
-  onlyHuaweiBev: boolean
+  onlyPreferredProfile: boolean
+  preferredFilterLabel?: string
   selectWarning: string
   radarCountsByCar?: Record<string, number>
 }>()
@@ -48,7 +50,7 @@ const emit = defineEmits<{
   'update:activeBodyFilter': [val: string]
   'update:activeBrandFilter': [val: string]
   'update:activeStageFilter': [val: string]
-  'update:onlyHuaweiBev': [val: boolean]
+  'update:onlyPreferredProfile': [val: boolean]
   resetFilters: []
   toggleFinalist: [carId: string]
   openDetail: [carId: string]
@@ -59,7 +61,10 @@ const emit = defineEmits<{
 function loadViewMode(): 'cards' | 'table' {
   if (typeof window === 'undefined') return 'cards'
   try {
-    return window.localStorage.getItem(VIEW_MODE_STORAGE_KEY) === 'table' ? 'table' : 'cards'
+    const saved =
+      window.localStorage.getItem(VIEW_MODE_STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_VIEW_MODE_STORAGE_KEY)
+    return saved === 'table' ? 'table' : 'cards'
   } catch {
     return 'cards'
   }
@@ -81,7 +86,7 @@ const hasAnyFilter = computed(
     props.activeBodyFilter !== 'all' ||
     props.activeBrandFilter !== 'all' ||
     props.activeStageFilter !== 'all' ||
-    props.onlyHuaweiBev,
+    props.onlyPreferredProfile,
 )
 
 const groupedCandidates = computed(() =>
@@ -257,10 +262,10 @@ const tableColumns = computed<TableColumn<CarOut>[]>(() => {
           <button
             type="button"
             class="rounded-md px-2.5 py-1 text-xs font-medium border transition-colors cursor-pointer"
-            :class="onlyHuaweiBev ? 'bg-indigo text-surface border-indigo' : 'bg-canvas border-border text-ink-secondary hover:border-indigo'"
-            @click="emit('update:onlyHuaweiBev', !onlyHuaweiBev)"
+            :class="onlyPreferredProfile ? 'bg-indigo text-surface border-indigo' : 'bg-canvas border-border text-ink-secondary hover:border-indigo'"
+            @click="emit('update:onlyPreferredProfile', !onlyPreferredProfile)"
           >
-            仅看五座纯电 + 华为智驾
+            {{ preferredFilterLabel || '仅看符合偏好配置' }}
           </button>
           <button
             type="button"

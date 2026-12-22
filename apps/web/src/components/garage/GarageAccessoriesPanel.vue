@@ -17,6 +17,7 @@ import ModalDialog from '@/framework/components/ModalDialog.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import type { CarGarageSummaryOut, GarageAccessoryOut } from '@/types'
 import { formatCurrency } from '@/utils/format'
+import { isSafeHttpUrl } from '@/utils/url'
 
 export type AccessoryCategory = GarageAccessoryOut['category']
 export type AccessoryPriority = GarageAccessoryOut['priority']
@@ -151,11 +152,6 @@ function statusMeta(s: AccessoryStatus) {
   if (s === 'installed') return { label: '已安装', tone: 'pine' as const }
   if (s === 'bought') return { label: '已购买', tone: 'amber' as const }
   return { label: '规划中', tone: 'slate' as const }
-}
-
-function isSafeHttpUrl(url: string): boolean {
-  const trimmed = url.trim()
-  return trimmed.startsWith('https://') || trimmed.startsWith('http://')
 }
 
 function toPayload(item: GarageAccessoryOut): GarageAccessoryPayload {
@@ -514,8 +510,8 @@ function resetFilters() {
         <!-- 底部：参考链接 + 状态快速切换 -->
         <div class="pt-2.5 border-t border-border/60 flex items-center justify-between gap-2">
           <a
-            v-if="item.referenceUrl && isSafeHttpUrl(item.referenceUrl)"
-            :href="item.referenceUrl"
+            v-if="isSafeHttpUrl(item.referenceUrl)"
+            :href="item.referenceUrl.trim()"
             target="_blank"
             rel="noopener noreferrer"
             class="inline-flex items-center gap-1 text-xs text-pine hover:underline truncate"

@@ -25,10 +25,12 @@ import {
   fetchLedgerTransactionDetail,
   fetchLedgerTransactions,
   fetchLedgerTransfers,
+  fetchOverview,
   getErrorMessage,
   patchLedgerTransaction,
   type LedgerTransactionQuery,
 } from '@/api'
+import { QUERY_KEYS } from '@/api/queryKeys'
 import { LEDGER_QUERY_KEYS, useLedgerMutations } from '@/composables/useLedgerMutations'
 import { useNotice } from '@/composables/useNotice'
 import { useRouteQueryState } from '@/framework/composables/useRouteQueryState'
@@ -128,6 +130,11 @@ const { data: overviewData } = useQuery({
   queryFn: fetchLedgerOverview,
 })
 
+const { data: appOverviewData } = useQuery({
+  queryKey: QUERY_KEYS.overview,
+  queryFn: fetchOverview,
+})
+
 const { data: catData } = useQuery({
   queryKey: LEDGER_QUERY_KEYS.categories,
   queryFn: fetchLedgerCategories,
@@ -139,6 +146,7 @@ const draftCategory = reactive<Record<number, string>>({})
 const { data: pendingData, isLoading: pendingLoading, error: pendingError, refetch: refetchPending } = useQuery({
   queryKey: LEDGER_QUERY_KEYS.pending,
   queryFn: fetchLedgerPending,
+  enabled: computed(() => activeView.value === 'pending'),
 })
 
 // ==================== 3. 划转与还款列表 ====================
@@ -227,7 +235,11 @@ function goToPage(nextPage: number) {
   }
 }
 
-const pendingCount = computed(() => pendingData.value?.count ?? overviewData.value?.pendingCount ?? 0)
+const pendingCount = computed(() =>
+  activeView.value === 'pending'
+    ? (pendingData.value?.count ?? overviewData.value?.pendingCount ?? appOverviewData.value?.pendingConfirmCount ?? 0)
+    : (overviewData.value?.pendingCount ?? appOverviewData.value?.pendingConfirmCount ?? pendingData.value?.count ?? 0),
+)
 
 const activeError = computed(() => {
   if (activeView.value === 'pending') return pendingError.value

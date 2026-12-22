@@ -21,10 +21,33 @@ describe('agentHelpers', () => {
     const keys = queryKeysForAgentDomains(['ledger', 'car'])
     const serialized = keys.map((k) => JSON.stringify(k))
     expect(serialized).toContain('["overview"]')
+    expect(serialized).toContain('["checks"]')
     expect(serialized).toContain('["ledger"]')
     expect(serialized).toContain('["car-cars"]')
+    expect(serialized).toContain('["car-prefs"]')
+    expect(serialized).toContain('["car-rules"]')
+    expect(serialized).toContain('["car-radar"]')
+    expect(serialized).toContain('["car-garage"]')
     expect(serialized).toContain('["house-scenarios"]')
+    expect(serialized).toContain('["house-calc"]')
     expect(serialized).toContain('["car-house-plan"]')
     expect(new Set(serialized).size).toBe(serialized.length)
+  })
+
+  it('maps house and tasks domains to complete query key sets', () => {
+    const houseKeys = queryKeysForAgentDomains(['house']).map((k) => JSON.stringify(k))
+    expect(houseKeys).toEqual(
+      expect.arrayContaining([
+        '["overview"]',
+        '["checks"]',
+        '["house-scenarios"]',
+        '["house-calc"]',
+        '["car-house-plan"]',
+        '["house-renovation"]',
+      ]),
+    )
+
+    const taskKeys = queryKeysForAgentDomains(['tasks']).map((k) => JSON.stringify(k))
+    expect(taskKeys).toEqual(expect.arrayContaining(['["overview"]', '["checks"]', '["tasks"]']))
   })
 })

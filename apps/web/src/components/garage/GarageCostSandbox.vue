@@ -1,3 +1,38 @@
+<script lang="ts">
+import type {
+  CarGarageProfileIn,
+  CarGarageProfileOut,
+  CarGarageSummaryOut,
+} from '@/types'
+
+export function toCarGarageProfileIn(p: CarGarageProfileOut): CarGarageProfileIn {
+  return {
+    mode: p.mode,
+    vehicleName: p.vehicleName,
+    powerKind: p.powerKind,
+    purchasePriceYuan: p.purchasePriceYuan,
+    purchaseDate: p.purchaseDate,
+    plateRegion: p.plateRegion,
+    odometerKm: p.odometerKm,
+    annualKm: p.annualKm,
+    energyPer100Km: p.energyPer100Km,
+    homeChargeRatio: p.homeChargeRatio,
+    homeElecPriceYuan: p.homeElecPriceYuan,
+    publicElecPriceYuan: p.publicElecPriceYuan,
+    fuelPriceYuan: p.fuelPriceYuan,
+    phevEvRatio: p.phevEvRatio,
+    phevFuelPer100Km: p.phevFuelPer100Km,
+    annualInsuranceYuan: p.annualInsuranceYuan,
+    monthlyParkingYuan: p.monthlyParkingYuan,
+    annualMaintenanceYuan: p.annualMaintenanceYuan,
+    annualTollWashYuan: p.annualTollWashYuan,
+    decisionUpkeepBaselineYuan: p.decisionUpkeepBaselineYuan,
+    warrantyNotes: p.warrantyNotes,
+    usageNotes: p.usageNotes,
+  }
+}
+</script>
+
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue'
 import {
@@ -11,11 +46,6 @@ import {
 } from 'lucide-vue-next'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
-import type {
-  CarGarageProfileIn,
-  CarGarageProfileOut,
-  CarGarageSummaryOut,
-} from '@/types'
 import { formatCurrency, formatDateTime, formatPercent } from '@/utils/format'
 
 const props = withDefaults(
@@ -48,43 +78,16 @@ const ANNUAL_KM_PRESETS = [8000, 12000, 15000, 20000]
 const HOME_CHARGE_PRESETS = [0, 0.5, 0.75, 0.9, 1]
 const PHEV_EV_PRESETS = [0.5, 0.7, 0.85, 1]
 
-function toProfileIn(p: CarGarageProfileOut): CarGarageProfileIn {
-  return {
-    mode: p.mode,
-    vehicleName: p.vehicleName,
-    powerKind: p.powerKind,
-    purchasePriceYuan: p.purchasePriceYuan,
-    purchaseDate: p.purchaseDate,
-    plateRegion: p.plateRegion,
-    odometerKm: p.odometerKm,
-    annualKm: p.annualKm,
-    energyPer100Km: p.energyPer100Km,
-    homeChargeRatio: p.homeChargeRatio,
-    homeElecPriceYuan: p.homeElecPriceYuan,
-    publicElecPriceYuan: p.publicElecPriceYuan,
-    fuelPriceYuan: p.fuelPriceYuan,
-    phevEvRatio: p.phevEvRatio,
-    phevFuelPer100Km: p.phevFuelPer100Km,
-    annualInsuranceYuan: p.annualInsuranceYuan,
-    monthlyParkingYuan: p.monthlyParkingYuan,
-    annualMaintenanceYuan: p.annualMaintenanceYuan,
-    annualTollWashYuan: p.annualTollWashYuan,
-    decisionUpkeepBaselineYuan: p.decisionUpkeepBaselineYuan,
-    warrantyNotes: p.warrantyNotes,
-    usageNotes: p.usageNotes,
-  }
-}
-
-const draft = reactive<CarGarageProfileIn>(toProfileIn(props.profile))
+const draft = reactive<CarGarageProfileIn>(toCarGarageProfileIn(props.profile))
 
 function syncFromProps() {
-  Object.assign(draft, toProfileIn(props.profile))
+  Object.assign(draft, toCarGarageProfileIn(props.profile))
 }
 
 watch(() => props.profile, syncFromProps, { deep: true })
 
 const isDirty = computed(() => {
-  const base = toProfileIn(props.profile)
+  const base = toCarGarageProfileIn(props.profile)
   return (Object.keys(base) as Array<keyof CarGarageProfileIn>).some((k) => {
     const a = draft[k]
     const b = base[k]
@@ -252,10 +255,16 @@ const powerKindBadgeLabel = computed(() => {
               一、动力形式与补能参数
             </h3>
             <span
-              v-if="draft.powerKind !== 'ice'"
+              v-if="!isDirty"
               class="num text-[11px] text-ink-muted"
             >
-              加权电价参考：¥{{ weightedElecPreview.toFixed(2) }}/度
+              已同步纯补能：¥{{ summary.energyCostPerKmYuan.toFixed(2) }}/km
+            </span>
+            <span
+              v-else-if="draft.powerKind !== 'ice'"
+              class="num text-[11px] text-amber"
+            >
+              未保存预览 · 加权电价约 ¥{{ weightedElecPreview.toFixed(2) }}/度
             </span>
           </div>
 

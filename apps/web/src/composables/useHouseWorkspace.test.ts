@@ -154,7 +154,7 @@ describe('useHouseWorkspace pure helpers', () => {
     expect(curPayload.costItems).toHaveLength(2)
 
     const secondHand = buildScenarioUpsertPayload({
-      name: '二手带装 55 万',
+      name: '标准二手房示例',
       note: '',
       templateKind: 'second_hand',
       draft: base,
@@ -162,7 +162,31 @@ describe('useHouseWorkspace pure helpers', () => {
     })
     expect(secondHand.fundDirect).toBe(false)
     expect(secondHand.years).toBe(20)
+    expect(secondHand.priceYuan).toBe(500000)
+    expect(secondHand.downYuan).toBe(75000)
+    expect(secondHand.costItems?.find((i) => i.key === 'deed_tax')?.label).toBe('契税（首套 1%）')
     expect(secondHand.costItems?.some((i) => i.key === 'agency')).toBe(true)
     expect(secondHand.costItems?.some((i) => i.key === 'renovation')).toBe(false)
+
+    const customPolicy: HousePolicyMetaOut = {
+      ...SAMPLE_POLICY,
+      minDownRatio: 0.25,
+      deedTaxRate: 0.015,
+      maxYearsNew: 25,
+      maxYearsSecondHand: 15,
+    }
+    const newHome = buildScenarioUpsertPayload({
+      name: '标准新房示例',
+      note: '',
+      templateKind: 'new_home',
+      draft: { ...base, priceYuan: 1000000 },
+      policy: customPolicy,
+    })
+    expect(newHome.priceYuan).toBe(1000000)
+    expect(newHome.downYuan).toBe(250000)
+    expect(newHome.loanYuan).toBe(750000)
+    expect(newHome.years).toBe(25)
+    expect(newHome.costItems?.find((i) => i.key === 'deed_tax')?.label).toBe('契税（首套 1.5%）')
+    expect(newHome.costItems?.find((i) => i.key === 'deed_tax')?.amountYuan).toBe(15000)
   })
 })

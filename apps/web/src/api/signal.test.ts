@@ -4,6 +4,9 @@ import {
   fetchCarHousePlan,
   fetchHouseCalc,
   fetchHouseScenarios,
+  fetchLedgerOverview,
+  fetchLedgerTransactions,
+  fetchMeta,
 } from './index'
 
 function mockAbortableFetch() {
@@ -121,6 +124,54 @@ describe('API AbortSignal support', () => {
         configurable: true,
         writable: true,
       })
+    }
+  })
+
+  it('forwards external AbortSignal on newly updated GET helpers (fetchLedgerTransactions, fetchLedgerOverview, fetchMeta)', async () => {
+    const cases: Array<{ name: string; invoke: (signal: AbortSignal) => Promise<unknown> }> = [
+      {
+        name: 'fetchLedgerTransactions',
+        invoke: (signal) => fetchLedgerTransactions({ page: 1, pageSize: 20 }, signal),
+      },
+      {
+        name: 'fetchLedgerOverview(AbortSignal)',
+        invoke: (signal) => fetchLedgerOverview(signal),
+      },
+      {
+        name: 'fetchLedgerOverview(QueryContext)',
+        invoke: (signal) => fetchLedgerOverview({ signal }),
+      },
+      {
+        name: 'fetchMeta(AbortSignal)',
+        invoke: (signal) => fetchMeta(signal),
+      },
+      {
+        name: 'fetchMeta(QueryContext)',
+        invoke: (signal) => fetchMeta({ signal }),
+      },
+    ]
+
+    for (const c of cases) {
+      const { spy, getSignal } = mockAbortableFetch()
+      const controller = new AbortController()
+
+      const pending = c.invoke(controller.signal)
+      expect(spy, c.name).toHaveBeenCalledTimes(1)
+      expect(getSignal()?.aborted, c.name).toBe(false)
+
+      controller.abort()
+      expect(getSignal()?.aborted, c.name).toBe(true)
+
+      let caught: unknown
+      try {
+        await pending
+      } catch (err) {
+        caught = err
+      }
+      expect(caught, c.name).not.toBeInstanceOf(ApiRequestError)
+      expect((caught as Error).name, c.name).toBe('AbortError')
+
+      vi.restoreAllMocks()
     }
   })
 })

@@ -8,6 +8,7 @@ import type {
 } from '@/types'
 import {
   STANDARD_COST_TEMPLATES,
+  formatDeedTaxLabel,
   type CashflowBasis,
   type CostItemAutoRule,
   type HouseCostItem,
@@ -329,18 +330,27 @@ export function buildScenarioUpsertPayload(options: {
   const { name, note, templateKind, draft, policy } = options
   const fundRate = policy?.fundAnnualRate ?? 0.026
   const commRate = policy?.commercialAnnualRate ?? 0.03
+  const basePrice = Math.max(100000, Math.round(draft.priceYuan > 0 ? draft.priceYuan : 1000000))
+  const downRatio = policy?.minDownRatio ?? 0.2
+  const deedTaxRate = policy?.deedTaxRate ?? 0.01
+  const deedTaxLabel = formatDeedTaxLabel(policy?.deedTaxRate)
+  const deedTaxYuan = Math.round(basePrice * deedTaxRate)
+  const templateDownYuan = Math.min(basePrice, Math.round((basePrice * downRatio) / 100) * 100)
+  const templateLoanYuan = Math.max(0, basePrice - templateDownYuan)
 
   if (templateKind === 'new_home') {
     const newHomeKeys = new Set(['deed_tax', 'maintenance', 'fees', 'renovation', 'furniture', 'emergency'])
-    const items = STANDARD_COST_TEMPLATES.filter((t) => newHomeKeys.has(t.key))
+    const items = STANDARD_COST_TEMPLATES.filter((t) => newHomeKeys.has(t.key)).map((t) =>
+      t.key === 'deed_tax' ? { ...t, label: deedTaxLabel, amountYuan: deedTaxYuan } : t,
+    )
     return {
       name: name.trim(),
       note: note.trim(),
-      priceYuan: 500000,
-      downYuan: 100000,
+      priceYuan: basePrice,
+      downYuan: templateDownYuan,
       fundDirect: policy?.directDownPaymentNewHome ?? true,
-      loanYuan: 400000,
-      fundLoanCapYuan: 400000,
+      loanYuan: templateLoanYuan,
+      fundLoanCapYuan: templateLoanYuan,
       fundRate,
       commercialRate: commRate,
       years: policy?.maxYearsNew ?? 30,
@@ -351,21 +361,20 @@ export function buildScenarioUpsertPayload(options: {
   }
 
   if (templateKind === 'second_hand') {
-    const items: HouseCostItem[] = [
-      { key: 'deed_tax', label: '契税（首套 1%）', amountYuan: 5500, enabled: true, autoRule: 'deed_tax' },
-      { key: 'agency', label: '中介费与交易杂费', amountYuan: 6500, enabled: true, autoRule: 'none' },
-      { key: 'fees', label: '登记杂费', amountYuan: 1500, enabled: true, autoRule: 'none' },
-      { key: 'furniture', label: '家具家电补充', amountYuan: 10000, enabled: true, autoRule: 'none' },
-      { key: 'emergency', label: '应急金（至少 6 个月月供）', amountYuan: 20000, enabled: true, autoRule: 'emergency' },
-    ]
+    const secondHandKeys = new Set(['deed_tax', 'agency', 'fees', 'furniture', 'emergency'])
+    const items = STANDARD_COST_TEMPLATES.filter((t) => secondHandKeys.has(t.key)).map((t) => {
+      if (t.key === 'deed_tax') return { ...t, label: deedTaxLabel, amountYuan: deedTaxYuan }
+      if (t.key === 'furniture') return { ...t, label: '家具家电补充', amountYuan: 10000 }
+      return t
+    })
     return {
       name: name.trim(),
       note: note.trim(),
-      priceYuan: 550000,
-      downYuan: 110000,
+      priceYuan: basePrice,
+      downYuan: templateDownYuan,
       fundDirect: false,
-      loanYuan: 440000,
-      fundLoanCapYuan: 440000,
+      loanYuan: templateLoanYuan,
+      fundLoanCapYuan: templateLoanYuan,
       fundRate,
       commercialRate: commRate,
       years: policy?.maxYearsSecondHand ?? 20,

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { Bot, Car, Compass, Home, LayoutDashboard, LogOut, Menu, User, Wallet, X } from 'lucide-vue-next'
 import { fetchMeta, fetchOverview } from '@/api'
 import { QUERY_KEYS } from '@/api/queryKeys'
-import AgentDrawer from '@/components/agent/AgentDrawer.vue'
 import { useAuth } from '@/composables/useAuth'
+import { useOverlayStack } from '@/framework/composables/useOverlayStack'
 import {
   APP_MODULES,
   MODULE_PATHS,
@@ -15,14 +15,31 @@ import {
   findParentWorkspace,
   getModulesByGroup,
 } from '@/framework/modules'
-import { queryClient } from '@/queryClient'
+
+const AgentDrawer = defineAsyncComponent(() => import('@/components/agent/AgentDrawer.vue'))
 
 const route = useRoute()
 const router = useRouter()
+const queryClient = useQueryClient()
 const mobileDrawerOpen = ref(false)
+const mobileDrawerPanelRef = ref<HTMLElement | null>(null)
 const agentDrawerOpen = ref(false)
+const agentDrawerEverOpened = ref(false)
 const signingOut = ref(false)
 const { authRequired, authenticated, username, signOut } = useAuth()
+
+useOverlayStack({
+  open: () => mobileDrawerOpen.value,
+  onClose: () => {
+    mobileDrawerOpen.value = false
+  },
+  containerRef: mobileDrawerPanelRef,
+})
+
+function openAgentDrawer() {
+  agentDrawerEverOpened.value = true
+  agentDrawerOpen.value = true
+}
 const showLogout = computed(() => authRequired.value && authenticated.value)
 const displayUsername = computed(() => username.value || 'admin')
 
@@ -168,7 +185,7 @@ async function handleLogout() {
         <button
           type="button"
           class="w-full flex items-center justify-between gap-2 rounded-lg bg-pine text-surface px-3 py-2 text-xs font-medium hover:opacity-95 transition-opacity cursor-pointer"
-          @click="agentDrawerOpen = true"
+          @click="openAgentDrawer"
         >
           <span class="inline-flex items-center gap-2">
             <Bot class="h-4 w-4" :stroke-width="1.9" />
@@ -246,7 +263,7 @@ async function handleLogout() {
             type="button"
             class="inline-flex items-center gap-1 rounded-full bg-pine text-surface px-2.5 py-1 text-xs font-medium cursor-pointer"
             aria-label="打开智能助手"
-            @click="agentDrawerOpen = true"
+            @click="openAgentDrawer"
           >
             <Bot class="h-3.5 w-3.5" :stroke-width="2" />
             <span>助手</span>
@@ -289,9 +306,19 @@ async function handleLogout() {
 
     <!-- 移动端抽屉 -->
     <Teleport to="body">
-      <div v-if="mobileDrawerOpen" class="fixed inset-0 z-50 lg:hidden flex">
+      <div
+        v-if="mobileDrawerOpen"
+        class="fixed inset-0 z-50 lg:hidden flex"
+        role="dialog"
+        aria-modal="true"
+        aria-label="主导航菜单"
+      >
         <div class="fixed inset-0 bg-ink/30 backdrop-blur-[1px]" @click="mobileDrawerOpen = false" />
-        <div class="relative z-10 w-[272px] max-w-[82vw] bg-sidebar h-full border-r border-border flex flex-col shadow-xl">
+        <div
+          ref="mobileDrawerPanelRef"
+          tabindex="-1"
+          class="relative z-10 w-[272px] max-w-[82vw] bg-sidebar h-full border-r border-border flex flex-col shadow-xl outline-none"
+        >
           <div class="px-4 h-14 border-b border-border flex items-center justify-between">
             <div class="flex items-center gap-2">
               <span class="h-7 w-7 rounded-lg bg-pine text-surface flex items-center justify-center">
@@ -448,6 +475,6 @@ async function handleLogout() {
       </div>
     </nav>
 
-    <AgentDrawer :open="agentDrawerOpen" @close="agentDrawerOpen = false" />
+    <AgentDrawer v-if="agentDrawerEverOpened" :open="agentDrawerOpen" @close="agentDrawerOpen = false" />
   </div>
 </template>

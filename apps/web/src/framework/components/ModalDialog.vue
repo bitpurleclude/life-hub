@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from 'vue'
+import { ref } from 'vue'
 import { X } from 'lucide-vue-next'
-import { useBodyScrollLock } from '@/composables/useBodyScrollLock'
+import { useOverlayStack } from '@/framework/composables/useOverlayStack'
 
 const props = withDefaults(
   defineProps<{
@@ -26,32 +26,13 @@ const emit = defineEmits<{
   close: []
 }>()
 
-useBodyScrollLock(() => props.open)
+const panelRef = ref<HTMLElement | null>(null)
 
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && props.open && props.closeOnEsc) {
-    e.preventDefault()
-    emit('close')
-  }
-}
-
-watch(
-  () => props.open,
-  (isOpen) => {
-    if (typeof window === 'undefined') return
-    if (isOpen) {
-      window.addEventListener('keydown', onKeydown)
-    } else {
-      window.removeEventListener('keydown', onKeydown)
-    }
-  },
-  { immediate: true },
-)
-
-onBeforeUnmount(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('keydown', onKeydown)
-  }
+useOverlayStack({
+  open: () => props.open,
+  onClose: () => emit('close'),
+  containerRef: panelRef,
+  closeOnEsc: () => props.closeOnEsc,
 })
 </script>
 
@@ -71,7 +52,9 @@ onBeforeUnmount(() => {
       />
 
       <div
-        class="relative z-10 w-full rounded-xl border border-border bg-surface shadow-[var(--shadow-popover)] flex flex-col max-h-[90dvh] overflow-hidden"
+        ref="panelRef"
+        tabindex="-1"
+        class="relative z-10 w-full rounded-xl border border-border bg-surface shadow-[var(--shadow-popover)] flex flex-col max-h-[90dvh] overflow-hidden outline-none"
         :class="maxWidthClass"
       >
         <div class="px-5 py-4 border-b border-border flex items-start justify-between gap-3 shrink-0">

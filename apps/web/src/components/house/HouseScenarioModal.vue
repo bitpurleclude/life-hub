@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Building2, Check, Copy, Home, Loader2, SlidersHorizontal } from 'lucide-vue-next'
 import ModalDialog from '@/framework/components/ModalDialog.vue'
-import type { ScenarioModalMode, ScenarioTemplateKind } from './types'
+import { formatDeedTaxLabel, type HousePolicyMeta, type ScenarioModalMode, type ScenarioTemplateKind } from './types'
 
 const props = withDefaults(
   defineProps<{
@@ -10,12 +10,14 @@ const props = withDefaults(
     mode: ScenarioModalMode
     initialName?: string
     initialNote?: string
+    policy?: HousePolicyMeta | null
     isSaving?: boolean
     errorMessage?: string | null
   }>(),
   {
     initialName: '',
     initialNote: '',
+    policy: null,
     isSaving: false,
     errorMessage: null,
   },
@@ -38,23 +40,48 @@ interface TemplateOption {
   desc: string
 }
 
-const TEMPLATE_OPTIONS: readonly TemplateOption[] = [
-  {
-    kind: 'current',
-    title: '基于当前参数',
-    desc: '沿用此刻工作台里的价格 / 首付 / 费用项',
-  },
-  {
-    kind: 'new_home',
-    title: '新房毛坯模板',
-    desc: '50万 · 20%首付 · 公积金直付 · 含契税/维修资金/装修/家具/应急金',
-  },
-  {
-    kind: 'second_hand',
-    title: '二手带装模板',
-    desc: '55万 · 20%首付 · 20年 · 含契税/中介费/家具补充/应急金，不含维修资金与硬装',
-  },
-] as const
+const templateOptions = computed<readonly TemplateOption[]>(() => {
+  const policy = props.policy
+  const deedTaxText = formatDeedTaxLabel(policy?.deedTaxRate)
+  if (policy) {
+    const downPct = (policy.minDownRatio * 100).toFixed(1).replace(/\.0$/, '')
+    const fundDirectText = policy.directDownPaymentNewHome ? '支持公积金直付 · ' : ''
+    return [
+      {
+        kind: 'current',
+        title: '基于当前参数',
+        desc: '沿用此刻工作台里的价格 / 首付 / 费用项',
+      },
+      {
+        kind: 'new_home',
+        title: '标准新房预设',
+        desc: `沿用当前房价 · ${downPct}% 首付 · 最长 ${policy.maxYearsNew} 年 · ${fundDirectText}含${deedTaxText}/维修资金/装修/家具/应急金`,
+      },
+      {
+        kind: 'second_hand',
+        title: '标准二手房预设',
+        desc: `沿用当前房价 · ${downPct}% 首付 · 最长 ${policy.maxYearsSecondHand} 年 · 含${deedTaxText}/中介费/家具补充/应急金，不含维修资金与硬装`,
+      },
+    ]
+  }
+  return [
+    {
+      kind: 'current',
+      title: '基于当前参数',
+      desc: '沿用此刻工作台里的价格 / 首付 / 费用项',
+    },
+    {
+      kind: 'new_home',
+      title: '标准新房预设',
+      desc: '沿用当前房价，按政策首付比例与新房贷款年限生成 · 含契税/维修资金/装修/家具/应急金',
+    },
+    {
+      kind: 'second_hand',
+      title: '标准二手房预设',
+      desc: '沿用当前房价，按政策首付比例与二手房贷款年限生成 · 含契税/中介费/家具补充/应急金，不含维修资金与硬装',
+    },
+  ]
+})
 
 const modalTitle = computed(() => {
   if (props.mode === 'create') return '新建自建购房方案'
@@ -131,7 +158,7 @@ watch(
             <span class="block font-medium text-ink-secondary">选择初始模板</span>
             <div class="grid grid-cols-1 gap-2">
               <button
-                v-for="tpl in TEMPLATE_OPTIONS"
+                v-for="tpl in templateOptions"
                 :key="tpl.kind"
                 type="button"
                 class="group relative flex items-start gap-2.5 rounded-lg border p-3 text-left transition-colors cursor-pointer"
@@ -195,7 +222,7 @@ watch(
               type="text"
               maxlength="48"
               required
-              placeholder="例如：50万新房 · 家里出装修"
+              placeholder="例如：标准新房 · 精简装修方案"
               class="w-full rounded-lg border bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-muted/70 focus:outline-none focus:border-pine transition-colors"
               :class="validationError ? 'border-rust' : 'border-border'"
               @input="validationError = null"

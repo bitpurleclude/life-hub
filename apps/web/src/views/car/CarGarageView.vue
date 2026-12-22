@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed } from 'vue'
 import {
   Calculator,
   CalendarClock,
@@ -18,12 +17,17 @@ import StageChecklistBoard, {
   type StagePayload,
   type StageRecord,
 } from '@/framework/components/StageChecklistBoard.vue'
+import WorkspaceSectionTabs, {
+  type WorkspaceSectionTab,
+} from '@/framework/components/WorkspaceSectionTabs.vue'
+import { useRouteQueryState } from '@/framework/composables/useRouteQueryState'
+import { useWorkspaceCrud } from '@/framework/composables/useWorkspaceCrud'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import { QUERY_KEYS } from '@/api/queryKeys'
-import { useConfirm } from '@/composables/useConfirm'
-import { useNotice } from '@/composables/useNotice'
-import GarageCostSandbox from '@/components/garage/GarageCostSandbox.vue'
+import GarageCostSandbox, {
+  toCarGarageProfileIn,
+} from '@/components/garage/GarageCostSandbox.vue'
 import GarageAccessoriesPanel, {
   type GarageAccessoryPayload,
 } from '@/components/garage/GarageAccessoriesPanel.vue'
@@ -34,7 +38,6 @@ import {
   createCarGarageEntry,
   deleteCarGarageEntry,
   fetchCarGarage,
-  getErrorMessage,
   resetCarGarage,
   saveCarGarageProfile,
   updateCarGarageEntry,
@@ -49,7 +52,10 @@ import { formatCurrency } from '@/utils/format'
 
 type GarageTabKey = 'sandbox' | 'pitfalls' | 'delivery' | 'schedules'
 
-const QUERY_KEY = QUERY_KEYS.car.garage
+function parseGarageTab(raw: unknown): GarageTabKey {
+  if (raw === 'pitfalls' || raw === 'delivery' || raw === 'schedules') return raw
+  return 'sandbox'
+}
 
 const PITFALL_CATEGORIES: PitfallCategoryOption[] = [
   { key: 'delivery', label: '提车验车' },
@@ -71,60 +77,47 @@ const MODE_LABEL: Record<CarGarageProfileOut['mode'], string> = {
   owned: '已提车持有',
 }
 
-const queryClient = useQueryClient()
-const activeTab = ref<GarageTabKey>('sandbox')
-const { notice, showNotice, dismissNotice } = useNotice()
-const { confirm } = useConfirm()
-
-const { data, isLoading, error, refetch } = useQuery({
-  queryKey: QUERY_KEY,
-  queryFn: ({ signal }) => fetchCarGarage(signal),
+const { state: activeTab, setState: setActiveTab } = useRouteQueryState<GarageTabKey>('tab', {
+  defaultValue: 'sandbox',
+  parse: parseGarageTab,
+  omitDefault: true,
 })
 
-function applyWorkspace(next: CarGarageWorkspaceOut, msg: string) {
-  queryClient.setQueryData<CarGarageWorkspaceOut>(QUERY_KEY, next)
-  showNotice('pine', msg)
-}
-
-const saveProfileMutation = useMutation({
-  mutationFn: (payload: CarGarageProfileIn) => saveCarGarageProfile(payload),
-  onSuccess: (next) => applyWorkspace(next, '车辆档案与养车成本已保存并重算'),
-  onError: (err) => showNotice('rust', getErrorMessage(err)),
+const {
+  data,
+  isLoading,
+  error,
+  refetch,
+  notice,
+  dismissNotice,
+  isBusy,
+  saveProfile,
+  createEntry,
+  updateEntry,
+  deleteEntry,
+  reset: handleResetTemplate,
+} = useWorkspaceCrud<CarGarageWorkspaceOut, CarGarageProfileIn, CarGarageEntryUpsertIn>({
+  queryKey: QUERY_KEYS.car.garage,
+  fetchWorkspace: fetchCarGarage,
+  saveProfile: saveCarGarageProfile,
+  createEntry: createCarGarageEntry,
+  updateEntry: updateCarGarageEntry,
+  deleteEntry: deleteCarGarageEntry,
+  resetWorkspace: resetCarGarage,
+  resetConfirm: {
+    title: '恢复默认用车手账模板',
+    message: '确定恢复默认用车手账模板吗？当前自定义的档案参数与所有条目将被覆盖重置。',
+    confirmText: '确认恢复',
+    tone: 'rust',
+  },
+  messages: {
+    saveProfileSuccess: '车辆档案与养车成本已保存并重算',
+    createEntrySuccess: '条目已新增并保存',
+    updateEntrySuccess: '条目更新已保存',
+    deleteEntrySuccess: '条目已删除',
+    resetSuccess: '已恢复默认用车筹备模板',
+  },
 })
-
-const createEntryMutation = useMutation({
-  mutationFn: (body: CarGarageEntryUpsertIn) => createCarGarageEntry(body),
-  onSuccess: (next) => applyWorkspace(next, '条目已新增并保存'),
-  onError: (err) => showNotice('rust', getErrorMessage(err)),
-})
-
-const updateEntryMutation = useMutation({
-  mutationFn: ({ entryId, body }: { entryId: string; body: CarGarageEntryUpsertIn }) =>
-    updateCarGarageEntry(entryId, body),
-  onSuccess: (next) => applyWorkspace(next, '条目更新已保存'),
-  onError: (err) => showNotice('rust', getErrorMessage(err)),
-})
-
-const deleteEntryMutation = useMutation({
-  mutationFn: (entryId: string) => deleteCarGarageEntry(entryId),
-  onSuccess: (next) => applyWorkspace(next, '条目已删除'),
-  onError: (err) => showNotice('rust', getErrorMessage(err)),
-})
-
-const resetMutation = useMutation({
-  mutationFn: () => resetCarGarage(),
-  onSuccess: (next) => applyWorkspace(next, '已恢复默认用车筹备模板'),
-  onError: (err) => showNotice('rust', getErrorMessage(err)),
-})
-
-const isBusy = computed(
-  () =>
-    saveProfileMutation.isPending.value ||
-    createEntryMutation.isPending.value ||
-    updateEntryMutation.isPending.value ||
-    deleteEntryMutation.isPending.value ||
-    resetMutation.isPending.value,
-)
 
 const subtitleText = computed(() => {
   const p = data.value?.profile
@@ -138,55 +131,17 @@ const subtitleText = computed(() => {
   return parts.join(' · ')
 })
 
-function extractProfileIn(p: CarGarageProfileOut): CarGarageProfileIn {
-  return {
-    mode: p.mode,
-    vehicleName: p.vehicleName,
-    powerKind: p.powerKind,
-    purchasePriceYuan: p.purchasePriceYuan,
-    purchaseDate: p.purchaseDate,
-    plateRegion: p.plateRegion,
-    odometerKm: p.odometerKm,
-    annualKm: p.annualKm,
-    energyPer100Km: p.energyPer100Km,
-    homeChargeRatio: p.homeChargeRatio,
-    homeElecPriceYuan: p.homeElecPriceYuan,
-    publicElecPriceYuan: p.publicElecPriceYuan,
-    fuelPriceYuan: p.fuelPriceYuan,
-    phevEvRatio: p.phevEvRatio,
-    phevFuelPer100Km: p.phevFuelPer100Km,
-    annualInsuranceYuan: p.annualInsuranceYuan,
-    monthlyParkingYuan: p.monthlyParkingYuan,
-    annualMaintenanceYuan: p.annualMaintenanceYuan,
-    annualTollWashYuan: p.annualTollWashYuan,
-    decisionUpkeepBaselineYuan: p.decisionUpkeepBaselineYuan,
-    warrantyNotes: p.warrantyNotes,
-    usageNotes: p.usageNotes,
-  }
-}
-
 function switchMode(nextMode: CarGarageProfileIn['mode']) {
   const profile = data.value?.profile
   if (!profile || profile.mode === nextMode || isBusy.value) return
-  saveProfileMutation.mutate({
-    ...extractProfileIn(profile),
+  saveProfile({
+    ...toCarGarageProfileIn(profile),
     mode: nextMode,
   })
 }
 
 function handleSaveProfile(payload: CarGarageProfileIn) {
-  saveProfileMutation.mutate(payload)
-}
-
-async function handleResetTemplate() {
-  const ok = await confirm({
-    title: '恢复默认用车手账模板',
-    message: '确定恢复默认用车手账模板吗？当前自定义的档案参数与所有条目将被覆盖重置。',
-    confirmText: '确认恢复',
-    tone: 'rust',
-  })
-  if (!ok) return
-  resetMutation.mutate()
+  saveProfile(payload)
 }
 
 // 适配通用组件类型（补齐可选数组字段默认值）
@@ -227,20 +182,17 @@ function findStageSortOrder(id: string): number | undefined {
 
 // ---- 避坑条目 CRUD ----
 function handleCreatePitfall(payload: PitfallPayload) {
-  createEntryMutation.mutate({
+  createEntry({
     kind: 'pitfall',
     payload: { ...payload },
   })
 }
 
 function handleUpdatePitfall(id: string, payload: PitfallPayload) {
-  updateEntryMutation.mutate({
-    entryId: id,
-    body: {
-      kind: 'pitfall',
-      sortOrder: findPitfallSortOrder(id),
-      payload: { ...payload },
-    },
+  updateEntry(id, {
+    kind: 'pitfall',
+    sortOrder: findPitfallSortOrder(id),
+    payload: { ...payload },
   })
 }
 
@@ -260,63 +212,54 @@ function handleTogglePitfall(item: PitfallRecord) {
 
 // ---- 提车阶段检查清单 CRUD ----
 function handleCreateStage(payload: StagePayload) {
-  createEntryMutation.mutate({
+  createEntry({
     kind: 'checklist',
     payload: { ...payload },
   })
 }
 
 function handleUpdateStage(id: string, payload: StagePayload) {
-  updateEntryMutation.mutate({
-    entryId: id,
-    body: {
-      kind: 'checklist',
-      sortOrder: findStageSortOrder(id),
-      payload: { ...payload },
-    },
+  updateEntry(id, {
+    kind: 'checklist',
+    sortOrder: findStageSortOrder(id),
+    payload: { ...payload },
   })
 }
 
 // ---- 随车配件 CRUD ----
 function handleCreateAccessory(payload: GarageAccessoryPayload) {
-  createEntryMutation.mutate({
+  createEntry({
     kind: 'accessory',
     payload: { ...payload },
   })
 }
 
 function handleUpdateAccessory(id: string, payload: GarageAccessoryPayload, sortOrder?: number) {
-  updateEntryMutation.mutate({
-    entryId: id,
-    body: {
-      kind: 'accessory',
-      sortOrder,
-      payload: { ...payload },
-    },
+  updateEntry(id, {
+    kind: 'accessory',
+    sortOrder,
+    payload: { ...payload },
   })
 }
 
 // ---- 周期维保提醒 CRUD ----
 function handleCreateSchedule(payload: GarageSchedulePayload) {
-  createEntryMutation.mutate({
+  createEntry({
     kind: 'schedule',
     payload: { ...payload },
   })
 }
 
 function handleUpdateSchedule(id: string, payload: GarageSchedulePayload, sortOrder?: number) {
-  updateEntryMutation.mutate({
-    entryId: id,
-    body: {
-      kind: 'schedule',
-      sortOrder,
-      payload: { ...payload },
-    },
+  updateEntry(id, {
+    kind: 'schedule',
+    sortOrder,
+    payload: { ...payload },
   })
 }
 
 function handleDeleteEntry(id: string) {
-  deleteEntryMutation.mutate(id)
+  deleteEntry(id)
 }
 
 // KPI 卡片：与选车基准对比文案及语义色
@@ -342,32 +285,32 @@ const baselineCompare = computed(() => {
   }
 })
 
-const tabs = computed(() => {
+const tabs = computed<WorkspaceSectionTab[]>(() => {
   const s = data.value?.summary
   return [
     {
-      key: 'sandbox' as const,
+      key: 'sandbox',
       label: '养车成本与档案',
       icon: Calculator,
       badge: s ? `${formatCurrency(s.monthlyAvgYuan, { decimals: 0 })}/月` : '',
-      badgeTone: 'slate' as const,
+      badgeTone: 'slate',
     },
     {
-      key: 'pitfalls' as const,
+      key: 'pitfalls',
       label: '用车避坑与攻略',
       icon: ShieldAlert,
       badge: s ? `${s.pitfallCheckedCount}/${s.pitfallTotal}` : '',
-      badgeTone: s && s.pitfallRedlineCount > 0 ? ('rust' as const) : ('slate' as const),
+      badgeTone: s && s.pitfallRedlineCount > 0 ? 'rust' : 'slate',
     },
     {
-      key: 'delivery' as const,
+      key: 'delivery',
       label: '提车验收与配件',
       icon: ClipboardCheck,
       badge: s ? `${s.checklistCheckedCount}/${s.checklistTotal}` : '',
-      badgeTone: 'pine' as const,
+      badgeTone: 'pine',
     },
     {
-      key: 'schedules' as const,
+      key: 'schedules',
       label: '周期维保与提醒',
       icon: CalendarClock,
       badge: s
@@ -375,7 +318,7 @@ const tabs = computed(() => {
           ? `${s.upcomingScheduleCount} 待关注`
           : `${s.scheduleTotal} 项`
         : '',
-      badgeTone: s && s.upcomingScheduleCount > 0 ? ('amber' as const) : ('slate' as const),
+      badgeTone: s && s.upcomingScheduleCount > 0 ? 'amber' : 'slate',
     },
   ]
 })
@@ -490,43 +433,12 @@ const tabs = computed(() => {
       </section>
 
       <!-- 4 个子模块标签导航 -->
-      <nav
-        class="flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-xl border border-border bg-surface p-1.5 shadow-[var(--shadow-card)]"
+      <WorkspaceSectionTabs
+        :tabs="tabs"
+        :model-value="activeTab"
         aria-label="用车手账功能分区"
-      >
-        <button
-          v-for="tab in tabs"
-          :key="tab.key"
-          type="button"
-          class="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0"
-          :class="
-            activeTab === tab.key
-              ? 'bg-pine text-surface shadow-2xs'
-              : 'text-ink-secondary hover:text-ink hover:bg-surface-muted/70'
-          "
-          @click="activeTab = tab.key"
-        >
-          <component :is="tab.icon" class="h-3.5 w-3.5 shrink-0" />
-          <span>{{ tab.label }}</span>
-          <span
-            v-if="tab.badge"
-            class="num rounded-md px-1.5 py-0.5 text-[11px] leading-none"
-            :class="
-              activeTab === tab.key
-                ? 'bg-surface/20 text-surface'
-                : tab.badgeTone === 'rust'
-                  ? 'bg-rust-soft text-rust'
-                  : tab.badgeTone === 'amber'
-                    ? 'bg-amber-soft text-amber'
-                    : tab.badgeTone === 'pine'
-                      ? 'bg-pine-soft text-pine'
-                      : 'bg-surface-muted text-ink-muted'
-            "
-          >
-            {{ tab.badge }}
-          </span>
-        </button>
-      </nav>
+        @update:model-value="setActiveTab(parseGarageTab($event))"
+      />
 
       <!-- 分区 1：养车成本与档案 -->
       <GarageCostSandbox

@@ -518,3 +518,66 @@ def test_api_endpoints_and_cli_dry_run(tmp_path: Path):
     eml_file.write_bytes(cmb_eml)
     rc = cli_main(["sync-statements", "--eml", str(eml_file), "--dry-run"])
     assert rc == 0
+
+
+def test_icbc_multicurrency_balance_statement_and_fx_conversion():
+    html = """
+    <html><body>
+      <table>
+        <tr><td>信用卡对账单</td></tr>
+        <tr><td>尊敬的示例客户,您好!</td></tr>
+        <tr><td>贷记卡到期还款日</td></tr>
+        <tr><td>2027年1月10日</td></tr>
+        <tr><td>账单周期 2026年11月23日—2026年12月22日</td><td>对账单生成日 2026年12月22日</td></tr>
+        <tr><td>本期交易汇总</td></tr>
+        <tr><td>卡号后四位</td><td>上期余额</td><td>本期收入</td><td>本期支出</td><td>本期余额</td></tr>
+        <tr><td>---人民币(本位币)---</td></tr>
+        <tr><td>2222</td><td>10.00/RMB</td><td>200.00/RMB</td><td>150.00/RMB</td><td>60.00/RMB</td></tr>
+        <tr><td>合计</td><td>10.00/RMB</td><td>200.00/RMB</td><td>150.00/RMB</td><td>60.00/RMB</td></tr>
+        <tr><td>---美元---</td></tr>
+        <tr><td>2222</td><td>5.00/USD</td><td>20.00/USD</td><td>10.00/USD</td><td>15.00/USD</td></tr>
+        <tr><td>合计</td><td>5.00/USD</td><td>20.00/USD</td><td>10.00/USD</td><td>15.00/USD</td></tr>
+        <tr><td>---欧元---</td></tr>
+        <tr><td>2222</td><td>1.00/EUR</td><td>0.00/EUR</td><td>0.00/EUR</td><td>1.00/EUR</td></tr>
+        <tr><td>合计</td><td>1.00/EUR</td><td>0.00/EUR</td><td>0.00/EUR</td><td>1.00/EUR</td></tr>
+        <tr><td>人民币(本位币) 交易明细</td></tr>
+        <tr><td>卡号后四位</td><td>交易日</td><td>记账日</td><td>交易类型</td><td>商户名称/城市</td><td>交易金额/币种</td><td>记账金额/币种</td></tr>
+        <tr><td>---主卡明细---</td></tr>
+        <tr><td>1111</td><td>2026-11-30</td><td>2026-11-30</td><td>他行汇入</td><td>示例支行</td><td>200.00/RMB</td><td>200.00/RMB(存入)</td></tr>
+        <tr><td>2222</td><td>2026-11-30</td><td>2026-11-30</td><td>个人购汇</td><td>手机银行</td><td>150.00/RMB</td><td>150.00/RMB(支出)</td></tr>
+        <tr><td>外币交易明细</td></tr>
+        <tr><td>卡号后四位</td><td>交易日</td><td>记账日</td><td>交易类型</td><td>商户名称/城市</td><td>交易金额/币种</td><td>记账金额/币种</td></tr>
+        <tr><td>---主卡明细---</td></tr>
+        <tr><td>美元</td></tr>
+        <tr><td>2222</td><td>2026-11-30</td><td>2026-11-30</td><td>个人购汇</td><td>手机银行</td><td>20.00/USD</td><td>20.00/USD(存入)</td></tr>
+        <tr><td>2222</td><td>2026-11-30</td><td>2026-11-30</td><td>境外消费</td><td>ACME CLOUD SERVICE</td><td>10.00/USD</td><td>10.00/USD(支出)</td></tr>
+      </table>
+    </body></html>
+    """
+    eml = _make_eml(
+        subject="中国工商银行客户对账单(ICBC Peony Card Bank Statement)",
+        sender="webmaster@icbc.com.cn",
+        html_body=html,
+    )
+    doc = parse_eml_bytes(eml)
+    stmt, recon = parse_statement_document(doc)
+    assert stmt.bank_code == "icbc_credit"
+    assert stmt.bill_period == "2026-12"
+    assert stmt.due_date == "2027-01-10"
+    assert stmt.statement_total_yuan == -60.0
+    assert recon.ok is True
+    assert recon.diff_yuan == 0.0
+    assert len(stmt.transactions) == 4
+
+    by_desc = {(t.orig_currency, t.summary): t for t in stmt.transactions}
+    assert by_desc[("CNY", "他行汇入")].tx_kind == "deposit"
+    assert by_desc[("CNY", "他行汇入")].amount_yuan == 200.0
+    assert by_desc[("CNY", "个人购汇")].tx_kind == "transfer"
+    assert by_desc[("CNY", "个人购汇")].amount_yuan == -150.0
+    assert by_desc[("USD", "个人购汇")].tx_kind == "transfer"
+    assert by_desc[("USD", "个人购汇")].amount_yuan == 150.0
+    fx_exp = by_desc[("USD", "境外消费")]
+    assert fx_exp.tx_kind == "expense"
+    assert fx_exp.orig_amount == 10.0
+    assert fx_exp.amount_yuan == -75.0  # 同日真实购汇汇率 150 / 20 = 7.50
+    assert fx_exp.raw_row["fx_rate_source"] == "same_day_exchange"

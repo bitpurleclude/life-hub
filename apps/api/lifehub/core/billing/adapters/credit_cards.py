@@ -50,6 +50,9 @@ def parsed_statement_to_batch(stmt: ParsedStatement) -> ParsedBatch:
         if t.tx_kind in {"repayment", "deposit"}:
             direction = "transfer"
             signed = abs(round_fen(t.amount_yuan))
+        elif t.tx_kind == "transfer":
+            direction = "transfer"
+            signed = round_fen(t.amount_yuan)
         elif t.tx_kind == "refund":
             direction = "expense"
             signed = abs(round_fen(t.amount_yuan))

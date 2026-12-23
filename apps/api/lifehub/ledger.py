@@ -1354,10 +1354,23 @@ class Ledger(BaseSQLiteStore):
                 note_auto = ""
                 if tx.orig_currency and tx.orig_currency.upper() != "CNY" and tx.orig_amount is not None:
                     note_auto = f"原币种 {tx.orig_currency} {tx.orig_amount:.2f}"
+                    fx_rate = tx.raw_row.get("fx_rate")
+                    fx_src = tx.raw_row.get("fx_rate_source")
+                    if fx_rate:
+                        src_label = "同日购汇汇率" if fx_src == "same_day_exchange" else "账单购汇均价"
+                        note_auto += f"（按{src_label} {float(fx_rate):.4f} 折算）"
+                    elif tx.raw_row.get("fx_unconverted"):
+                        note_auto += "（待补充折算汇率）"
+                        if tx.tx_kind not in {"repayment", "deposit", "transfer"}:
+                            flags["fx_unconverted"] = 1
+                            flags["pending"] = 1
 
                 if tx.tx_kind in {"repayment", "deposit"}:
                     cat_auto = self._ensure_category_locked("信用卡还款", "transfer")
                     classify_by = f"statement:{tx.tx_kind}"
+                elif tx.tx_kind == "transfer":
+                    cat_auto = self._ensure_category_locked("内部划转", "transfer")
+                    classify_by = "statement:transfer"
                 elif tx.tx_kind == "fee":
                     cat_auto = self._ensure_category_locked("银行费用", "expense")
                     classify_by = "statement:fee"
@@ -1978,6 +1991,16 @@ class Ledger(BaseSQLiteStore):
                 note_auto = ""
                 if tx.orig_currency and tx.orig_currency.upper() != "CNY" and tx.orig_amount is not None:
                     note_auto = f"原币种 {tx.orig_currency} {tx.orig_amount:.2f}"
+                    fx_rate = tx.raw_row.get("fx_rate")
+                    fx_src = tx.raw_row.get("fx_rate_source")
+                    if fx_rate:
+                        src_label = "同日购汇汇率" if fx_src == "same_day_exchange" else "账单购汇均价"
+                        note_auto += f"（按{src_label} {float(fx_rate):.4f} 折算）"
+                    elif tx.raw_row.get("fx_unconverted"):
+                        note_auto += "（待补充折算汇率）"
+                        if tx.direction == "expense":
+                            flags["fx_unconverted"] = 1
+                            flags["pending"] = 1
 
                 if tx.direction == "transfer":
                     cat_name = "信用卡还款" if tx.tx_kind in {"repayment", "deposit"} else "内部划转"

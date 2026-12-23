@@ -345,3 +345,72 @@ def test_demo_bill_center_api_endpoints():
 
     r_del = client.delete(f"/api/v1/ledger/secrets/{sec_id}")
     assert r_del.status_code == 204
+
+
+def test_cmb_debit_alert_parsing_and_pipeline_ingest(tmp_path: Path):
+    from email.message import EmailMessage
+
+    from lifehub.bill_pipeline import BillPipeline
+    from lifehub.core.billing.registry import parse_bill_payload
+
+    def _build_alert(body: str, date_hdr: str = "Wed, 23 Dec 2026 20:30:00 +0800") -> bytes:
+        msg = EmailMessage()
+        msg["From"] = "95555@message.cmbchina.com"
+        msg["To"] = "user@example.com"
+        msg["Subject"] = "一卡通账户变动通知"
+        msg["Date"] = date_hdr
+        msg.set_content(body, subtype="html", charset="utf-8")
+        return msg.as_bytes()
+
+    # 1. 微信零钱充值（识别为内部划转）
+    topup_eml = _build_alert("您账户3333于12月23日20:23在财付通-微信支付-微信零钱充值账户快捷支付0.50元，余额1234.50")
+    batch, recon = parse_bill_payload(file_format="eml", raw_bytes=topup_eml, filename="topup.eml")
+    assert batch.channel == "bank_debit"
+    assert batch.account_key == "debit:cmb:3333"
+    assert batch.opening_balance_yuan == 1235.0
+    assert batch.closing_balance_yuan == 1234.5
+    assert recon.ok is True
+    assert recon.diff_yuan == 0.0
+    tx = batch.transactions[0]
+    assert tx.tx_time == "2026-12-23 20:23:00"
+    assert tx.amount_yuan == -0.5
+    assert tx.direction == "transfer"
+    assert tx.pay_channel == "微信支付"
+    assert tx.counterparty == "微信零钱充值账户"
+
+    # 2. 普通消费与跨年年份推断（2027-01-01 收到 12月31日 通知）
+    cross_year_eml = _build_alert(
+        "您账户3333于12月31日23:59在示例便利店快捷支付12.30元，余额1222.20",
+        date_hdr="Fri, 01 Jan 2027 00:01:00 +0800",
+    )
+    b2, r2 = parse_bill_payload(file_format="eml", raw_bytes=cross_year_eml, filename="exp.eml")
+    assert r2.ok is True
+    assert b2.transactions[0].tx_time == "2026-12-31 23:59:00"
+    assert b2.transactions[0].direction == "expense"
+    assert b2.transactions[0].amount_yuan == -12.3
+
+    # 3. 写入真实 SQLite 账本验证幂等
+    db_path = tmp_path / "ledger.db"
+    led = connect(db_path)
+    try:
+        settings = Settings(
+            data_root=DEMO_ROOT,
+            demo=False,
+            state_db=tmp_path / "state.db",
+            web_dist=None,
+            ledger_db=db_path,
+            statement_dir=tmp_path / "statements",
+            radar_scheduler_enabled=False,
+            statement_sync_scheduler_enabled=False,
+        )
+        pipe = BillPipeline(settings=settings, ledger_provider=lambda: led)
+        res1 = pipe.ingest_file(topup_eml, filename="mail_1.eml", source_type="mail_imap", require_recognized=True)
+        assert res1["status"] == "imported"
+        assert res1["rows_new"] == 1
+        res_dup = pipe.ingest_file(topup_eml, filename="mail_1.eml", source_type="mail_imap", require_recognized=True)
+        assert res_dup["status"] == "duplicate"
+        res2 = pipe.ingest_file(cross_year_eml, filename="mail_2.eml", source_type="mail_imap", require_recognized=True)
+        assert res2["status"] == "imported"
+        assert res2["rows_new"] == 1
+    finally:
+        led.conn.close()

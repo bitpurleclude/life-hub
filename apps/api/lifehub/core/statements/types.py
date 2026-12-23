@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 BankCode = Literal["cmb_credit", "icbc_credit"]
-TxKind = Literal["expense", "refund", "repayment", "installment", "fee", "deposit", "other"]
+TxKind = Literal["expense", "refund", "repayment", "installment", "fee", "deposit", "transfer", "other"]
 
 
 @dataclass(frozen=True)
@@ -59,6 +59,7 @@ class ParsedStatement:
     min_payment_yuan: float | None
     parser_version: str
     transactions: tuple[ParsedTx, ...]
+    currency_summaries: dict[str, dict[str, float]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

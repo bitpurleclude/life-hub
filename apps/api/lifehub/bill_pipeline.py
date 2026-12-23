@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
+from lifehub.core.billing.adapters.cmb_debit_alert import is_cmb_debit_alert
 from lifehub.core.billing.registry import parse_bill_payload
 from lifehub.core.billing.types import BillParseError
 from lifehub.core.statements import detect_bank, parse_eml_bytes, parse_statement_document
@@ -418,18 +419,22 @@ class BillPipeline:
         if probe.file_format == "eml":
             doc = parse_eml_bytes(raw_bytes)
             bank = detect_bank(doc)
+            is_cmb_alert = is_cmb_debit_alert(doc)
             email_meta = {
                 "message_id": doc.message_id or None,
                 "subject": doc.normalized_subject or doc.subject,
                 "sender": doc.sender,
                 "date": doc.date_header or None,
             }
-            if bank is None and not doc.attachments:
+            if bank is None and not is_cmb_alert and not doc.attachments:
                 if require_recognized:
                     raise BillPipelineError(f"未识别为支持的银行对账单邮件：{filename or doc.normalized_subject or '无主题'}")
                 return {"status": "ignored", "filename": filename, "channel": "unknown", "message": "非银行对账单邮件"}
 
-            if bank is not None:
+            if is_cmb_alert and bank is None:
+                channel_hint = "bank_debit"
+                inst_hint = "招商"
+            elif bank is not None:
                 channel_hint = bank
                 inst_hint = "招商" if bank == "cmb_credit" else "工商"
                 # 先尝试正文 HTML 直接解析；若正文缺表且带 PDF/ZIP 附件，则转入附件解密通道

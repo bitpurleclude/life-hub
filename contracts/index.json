@@ -250,6 +250,27 @@
       "file": "examples/ledger-secrets.json"
     },
     {
+      "name": "ledger-trips",
+      "method": "GET",
+      "path": "/api/v1/ledger/trips",
+      "exampleUrl": null,
+      "file": "examples/ledger-trips.json"
+    },
+    {
+      "name": "ledger-trip",
+      "method": "GET",
+      "path": "/api/v1/ledger/trips/{trip_id}",
+      "exampleUrl": "/api/v1/ledger/trips/1",
+      "file": "examples/ledger-trip.json"
+    },
+    {
+      "name": "ledger-trip-candidates",
+      "method": "GET",
+      "path": "/api/v1/ledger/trips/{trip_id}/candidates",
+      "exampleUrl": "/api/v1/ledger/trips/1/candidates",
+      "file": "examples/ledger-trip-candidates.json"
+    },
+    {
       "name": "agent-status",
       "method": "GET",
       "path": "/api/v1/agent/status",

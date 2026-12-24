@@ -22,7 +22,7 @@ from lifehub.agent.db import seed_demo_agent
 from lifehub.api.common import ApiError
 from lifehub.api.ledger_manager import LedgerManager
 from lifehub.api.routes import agent as agent_routes
-from lifehub.api.routes import auth, car, car_garage, car_radar, house, house_renovation, im, ledger, overview, system
+from lifehub.api.routes import auth, car, car_garage, car_radar, house, house_renovation, im, ledger, overview, system, trips
 from lifehub.api.routes.auth import LOOPBACK_HOSTS, authenticate_request
 from lifehub.auth import LoginRateLimiter
 from lifehub.backup import backup_real_databases
@@ -342,6 +342,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         house.router,
         house_renovation.router,
         ledger.router,
+        trips.router,
         agent_routes.router,
         im.router,
     ):

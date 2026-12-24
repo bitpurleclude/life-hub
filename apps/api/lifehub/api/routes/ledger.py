@@ -59,11 +59,23 @@ def _month(day: str) -> str:
     return day[:7]
 
 
-def _month_groups(led: Ledger, col: str, labels: dict, like: str, prev_month: str, spend: float) -> list[MonthGroupOut]:
+def _month_groups(
+    led: Ledger,
+    col: str,
+    labels: dict,
+    like: str,
+    prev_month: str,
+    spend: float,
+    *,
+    exclude_trips: bool = False,
+) -> list[MonthGroupOut]:
     """本月的分组，带 上月同组金额 与 环比。"""
-    prev_rows = {r["k"]: r["amt"] for r in led.by(col, "AND t.tx_time LIKE ?", (f"{prev_month}-%",))}
+    prev_rows = {
+        r["k"]: r["amt"]
+        for r in led.by(col, "AND t.tx_time LIKE ?", (f"{prev_month}-%",), exclude_trips=exclude_trips)
+    }
     out = []
-    for r in led.by(col, "AND t.tx_time LIKE ?", (like,)):
+    for r in led.by(col, "AND t.tx_time LIKE ?", (like,), exclude_trips=exclude_trips):
         key = r["k"] or "未分类"
         p = prev_rows.get(r["k"])
         out.append(MonthGroupOut(key=key, label=labels.get(r["k"], key), count=r["n"], amount_yuan=round_fen(r["amt"]),
@@ -79,10 +91,11 @@ def _prev_month(month: str) -> str:
 
 
 # ================================================================ 读
-@router.get("/overview", response_model=LedgerOverviewOut, summary="总览：核心数字、分类汇总、逐月收支")
-def overview(led: Ledger = Depends(deps.ledger)):
+@router.get("/overview", response_model=LedgerOverviewOut, summary="总览：核心数字、分类汇总、逐月收支（支持 excludeTrips 切换日常稳态口径）")
+def overview(excludeTrips: bool = False, led: Ledger = Depends(deps.ledger)):
     months = led.months()
-    totals = led.totals()
+    totals = led.totals(exclude_trips=excludeTrips)
+    trip_exp, trip_cnt = led.trip_expense_stats()
     bank = led.q("SELECT balance FROM transactions WHERE platform='bank' AND balance IS NOT NULL ORDER BY tx_time, id")
     spend = float(totals["spend"])
     income = float(totals["income"])
@@ -98,12 +111,15 @@ def overview(led: Ledger = Depends(deps.ledger)):
             balance_opening_yuan=bank[0]["balance"] if bank else None,
             balance_closing_yuan=bank[-1]["balance"] if bank else None,
         ),
-        by_platform=_group(led.by("platform"), PLATFORM_LABELS),
-        by_category=_group(led.by("category")),
+        by_platform=_group(led.by("platform", exclude_trips=excludeTrips), PLATFORM_LABELS),
+        by_category=_group(led.by("category", exclude_trips=excludeTrips)),
         monthly=[dict(month=r["k"], income_yuan=round_fen(r["income"]), expense_yuan=round_fen(r["expense"]),
                       net_yuan=round_fen(r["income"] - r["expense"]), tx_count=r["n"])
-                 for r in led.flow("month")],
+                 for r in led.flow("month", exclude_trips=excludeTrips)],
         pending_count=led.pending_count(),
+        exclude_trips=excludeTrips,
+        excluded_trip_expense_yuan=trip_exp,
+        excluded_trip_count=trip_cnt,
     )
 
 
@@ -160,8 +176,8 @@ def day(day: str, query: q(DayQuery), led: Ledger | None = Depends(deps.ledger_o
                   items=[TransactionOut(**r) for r in rows])
 
 
-@router.get("/months/{month}", response_model=MonthOut, summary="月度：单月收支、环比、分类与平台构成（与总控台统一采用迟发工资归月口径）")
-def month_detail(month: str, led: Ledger = Depends(deps.ledger)):
+@router.get("/months/{month}", response_model=MonthOut, summary="月度：单月收支、环比、分类与平台构成（与总控台统一采用迟发工资归月口径，支持 excludeTrips）")
+def month_detail(month: str, excludeTrips: bool = False, led: Ledger = Depends(deps.ledger)):
     if not re.fullmatch(r"\d{4}-\d{2}", month):
         raise ApiError(422, "validation_failed", "月份格式应为 YYYY-MM")
     months = led.months()
@@ -171,16 +187,23 @@ def month_detail(month: str, led: Ledger = Depends(deps.ledger)):
     # 统一采用迟发工资归月口径（不截断半月、不丢弃入职前月份），使总控台/买车/月度三处同月口径一致
     aligned = {
         r["k"]: r
-        for r in led.aligned_monthly_flow(limit=None, drop_incomplete_tail=False, trim_before_first_salary=False)
+        for r in led.aligned_monthly_flow(
+            limit=None,
+            drop_incomplete_tail=False,
+            trim_before_first_salary=False,
+            exclude_trips=excludeTrips,
+        )
     }
+    trip_exp, trip_cnt = led.trip_expense_stats("AND t.tx_time LIKE ?", (like,))
     cur_raw = aligned.get(month, {"income": 0.0, "expense": 0.0})
     prev_raw = aligned.get(prev_month, {"income": 0.0, "expense": 0.0})
     cur_income = float(cur_raw["income"])
     cur_expense = float(cur_raw["expense"])
     prev_income = float(prev_raw["income"])
     prev_expense = float(prev_raw["expense"])
+    trip_where = "AND tr.id IS NULL" if excludeTrips else ""
     top = led.scoped(
-        f"{EFF_DIRECTION}='expense' AND t.tx_time LIKE ?",
+        f"{EFF_DIRECTION}='expense' AND t.tx_time LIKE ? {trip_where}",
         (like,),
         order=f"{EFF_EXPENSE_YUAN} DESC, t.id DESC",
         limit=5,
@@ -195,9 +218,12 @@ def month_detail(month: str, led: Ledger = Depends(deps.ledger)):
         prev_income_yuan=round_fen(prev_income),
         expense_mom_ratio=mom_ratio(cur_expense, prev_expense),
         income_mom_ratio=mom_ratio(cur_income, prev_income),
-        by_category=_month_groups(led, "category", {None: "未分类"}, like, prev_month, cur_expense),
-        by_platform=_month_groups(led, "platform", PLATFORM_LABELS, like, prev_month, cur_expense),
+        by_category=_month_groups(led, "category", {None: "未分类"}, like, prev_month, cur_expense, exclude_trips=excludeTrips),
+        by_platform=_month_groups(led, "platform", PLATFORM_LABELS, like, prev_month, cur_expense, exclude_trips=excludeTrips),
         top_expenses=[TransactionOut(**r) for r in top],
+        exclude_trips=excludeTrips,
+        excluded_trip_expense_yuan=trip_exp,
+        excluded_trip_count=trip_cnt,
     )
 
 

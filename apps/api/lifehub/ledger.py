@@ -18,7 +18,7 @@ from lifehub.core.finance import align_monthly_flow, round_fen
 from lifehub.infra.db import BaseSQLiteStore, json_dumps, json_loads, open_sqlite
 
 logger = logging.getLogger(__name__)
-LEDGER_SCHEMA_VERSION = 4
+LEDGER_SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -232,6 +232,30 @@ CREATE TABLE IF NOT EXISTS tx_links (
   confidence TEXT NOT NULL DEFAULT 'high',
   UNIQUE(parent_id, child_id, kind)
 );
+CREATE TABLE IF NOT EXISTS trips (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL DEFAULT 'trip',
+  name TEXT NOT NULL,
+  destination TEXT DEFAULT '',
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  budget_yuan REAL,
+  companions INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'planning',
+  note TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS trip_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  trip_id INTEGER NOT NULL,
+  content_key TEXT NOT NULL UNIQUE,
+  role TEXT NOT NULL DEFAULT 'expense',
+  bucket TEXT DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'manual',
+  note TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_tx_plat_time ON transactions(platform, tx_time);
 CREATE INDEX IF NOT EXISTS idx_tx_direction ON transactions(direction);
 CREATE INDEX IF NOT EXISTS idx_tx_order_no ON transactions(order_no);
@@ -239,6 +263,7 @@ CREATE INDEX IF NOT EXISTS idx_bill_stmt_bank_period ON bill_statements(bank_cod
 CREATE INDEX IF NOT EXISTS idx_bill_docs_channel_status ON bill_documents(channel, status);
 CREATE INDEX IF NOT EXISTS idx_tx_links_parent_kind ON tx_links(parent_id, kind);
 CREATE INDEX IF NOT EXISTS idx_tx_links_child_kind ON tx_links(child_id, kind);
+CREATE INDEX IF NOT EXISTS idx_trip_items_trip_id ON trip_items(trip_id);
 """
 
 PLATFORM_LABELS = {
@@ -269,7 +294,9 @@ TX_JOIN = (
     "LEFT JOIN ("
     "  SELECT l.child_id AS tx_id, MIN(l.parent_id) AS aa_parent_id "
     "  FROM tx_links l WHERE l.kind = 'aa_offset' GROUP BY l.child_id"
-    ") aa_c ON aa_c.tx_id = t.id"
+    ") aa_c ON aa_c.tx_id = t.id "
+    "LEFT JOIN trip_items ti ON ti.content_key = t.content_key AND ti.role <> 'excluded' "
+    "LEFT JOIN trips tr ON tr.id = ti.trip_id"
 )
 EFF_DUP_OF = (
     "CASE WHEN m.duplicate_of_key IS NOT NULL THEN dup.id "
@@ -302,7 +329,8 @@ EFF = (
     f"{EFF_CONFIRMED} AS eff_confirmed, {EFF_DUP_OF} AS eff_duplicate_of, {EFF_STATUS} AS eff_status, "
     "COALESCE(aa_p.aa_offset_yuan, 0.0) AS eff_aa_offset_yuan, "
     "COALESCE(aa_p.aa_count, 0) AS eff_aa_offset_count, "
-    "aa_c.aa_parent_id AS eff_aa_parent_id"
+    "aa_c.aa_parent_id AS eff_aa_parent_id, "
+    "tr.id AS eff_trip_id, tr.name AS eff_trip_name"
 )
 
 
@@ -514,6 +542,8 @@ class Ledger(BaseSQLiteStore):
             "manually_confirmed": bool(row.get("eff_confirmed", row["confirmed"])),
             "duplicate_of": dup_of,
             "source": row["source"],
+            "trip_id": int(row["eff_trip_id"]) if row.get("eff_trip_id") is not None else None,
+            "trip_name": row.get("eff_trip_name") or None,
         }
 
     def get(self, tx_id: int, with_links: bool = True) -> dict | None:
@@ -542,26 +572,42 @@ class Ledger(BaseSQLiteStore):
                         "other_amount_yuan": oamount, "other_counterparty": ocp or "", "other_item": oitem or ""})
         return out
 
-    def totals(self, where: str = "", params: tuple = ()) -> dict:
+    def totals(self, where: str = "", params: tuple = (), *, exclude_trips: bool = False) -> dict:
+        if exclude_trips:
+            clause = f"{where} AND tr.id IS NULL" if where.strip() else "WHERE tr.id IS NULL"
+        else:
+            clause = where
         return self.q1(
             f"SELECT COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='expense' THEN {EFF_EXPENSE_YUAN} END),0) AS spend, "
             f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='income' THEN t.amount END),0) AS income, "
             f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='transfer' AND t.amount<0 THEN -t.amount END),0) AS transfer_out, "
             f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='transfer' AND t.amount>0 THEN t.amount END),0) AS transfer_in "
-            f"FROM transactions t {TX_JOIN} {where}", params)
+            f"FROM transactions t {TX_JOIN} {clause}", params)
 
-    def flow(self, by: str, where: str = "", params: tuple = ()) -> list[dict]:
+    def trip_expense_stats(self, where: str = "", params: tuple = ()) -> tuple[float, int]:
+        """返回指定过滤条件下已归属行程的有效净支出总额与笔数（用于剔除旅行口径提示）。"""
+        row = self.q1(
+            f"SELECT COALESCE(SUM({EFF_EXPENSE_YUAN}), 0.0) AS amt, COUNT(*) AS cnt "
+            f"FROM transactions t {TX_JOIN} "
+            f"WHERE {EFF_DIRECTION}='expense' AND tr.id IS NOT NULL {where}",
+            params,
+        )
+        return round_fen(float(row["amt"])), int(row["cnt"])
+
+    def flow(self, by: str, where: str = "", params: tuple = (), *, exclude_trips: bool = False) -> list[dict]:
         key = "substr(t.tx_time,1,7)" if by == "month" else "substr(t.tx_time,1,10)"
+        trip_filter = "AND tr.id IS NULL" if exclude_trips else ""
         return self.q(
             f"SELECT {key} AS k, "
             f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='income' THEN t.amount END),0) AS income, "
             f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='expense' THEN {EFF_EXPENSE_YUAN} END),0) AS expense, COUNT(*) AS n "
-            f"FROM transactions t {TX_JOIN} WHERE {EFF_DIRECTION} IN ('expense','income') {where} GROUP BY k ORDER BY k", params)
+            f"FROM transactions t {TX_JOIN} WHERE {EFF_DIRECTION} IN ('expense','income') {trip_filter} {where} GROUP BY k ORDER BY k", params)
 
-    def by(self, col: str, where: str = "", params: tuple = ()) -> list[dict]:
+    def by(self, col: str, where: str = "", params: tuple = (), *, exclude_trips: bool = False) -> list[dict]:
         target = EFF_CATEGORY if col == "category" else f"t.{col}"
+        trip_filter = "AND tr.id IS NULL" if exclude_trips else ""
         return self.q(f"SELECT {target} AS k, COUNT(*) AS n, SUM({EFF_EXPENSE_YUAN}) AS amt FROM transactions t {TX_JOIN} "
-                      f"WHERE {EFF_DIRECTION}='expense' {where} GROUP BY k ORDER BY amt DESC", params)
+                      f"WHERE {EFF_DIRECTION}='expense' {trip_filter} {where} GROUP BY k ORDER BY amt DESC", params)
 
     def months(self) -> list[str]:
         return [r["m"] for r in self.q(
@@ -574,14 +620,16 @@ class Ledger(BaseSQLiteStore):
         min_complete_day: int = 25,
         drop_incomplete_tail: bool = False,
         trim_before_first_salary: bool = False,
+        exclude_trips: bool = False,
     ) -> list[dict]:
         """按发薪周期对齐迟发工资/社保补贴归属月（委托 core.finance.align_monthly_flow）。"""
+        trip_filter = "AND tr.id IS NULL" if exclude_trips else ""
         rows = self.q(
             f"SELECT substr(t.tx_time,1,7) AS k, "
             f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='income' THEN t.amount END),0) AS income, "
             f"COALESCE(SUM(CASE WHEN {EFF_DIRECTION}='expense' THEN {EFF_EXPENSE_YUAN} END),0) AS expense, "
             f"MAX(CAST(substr(t.tx_time,9,2) AS INTEGER)) AS max_day, COUNT(*) AS n "
-            f"FROM transactions t {TX_JOIN} WHERE {EFF_DIRECTION} IN ('expense','income') GROUP BY k ORDER BY k"
+            f"FROM transactions t {TX_JOIN} WHERE {EFF_DIRECTION} IN ('expense','income') {trip_filter} GROUP BY k ORDER BY k"
         )
         salary_rows = self.q(
             f"SELECT substr(t.tx_time,1,7) AS m, CAST(substr(t.tx_time,9,2) AS INTEGER) AS d, "
@@ -2473,6 +2521,7 @@ def migrate_ledger_schema(conn: sqlite3.Connection) -> dict:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_bill_docs_channel_status ON bill_documents(channel, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_links_parent_kind ON tx_links(parent_id, kind)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_links_child_kind ON tx_links(child_id, kind)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_trip_items_trip_id ON trip_items(trip_id)")
 
     # v3 -> v4 迁移：将历史 bill_statements 无损回填进统一 bill_documents，并关联 transactions.document_id
     legacy_stmts = conn.execute("SELECT * FROM bill_statements ORDER BY id").fetchall()

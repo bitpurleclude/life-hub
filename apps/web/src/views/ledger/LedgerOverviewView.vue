@@ -31,9 +31,12 @@ watch(selectedMonth, () => {
   if (hasInitialQuery) hasUserPicked.value = true
 })
 
+const excludeTrips = ref(false)
+
 const { data, isLoading, error, refetch } = useQuery({
-  queryKey: LEDGER_QUERY_KEYS.overview,
-  queryFn: fetchLedgerOverview,
+  queryKey: computed(() => LEDGER_QUERY_KEYS.overviewWithTrips(excludeTrips.value)),
+  queryFn: () => fetchLedgerOverview({ excludeTrips: excludeTrips.value }),
+  placeholderData: keepPreviousData,
 })
 
 const {
@@ -43,8 +46,8 @@ const {
   error: monthError,
   refetch: refetchMonth,
 } = useQuery({
-  queryKey: computed(() => LEDGER_QUERY_KEYS.month(selectedMonth.value)),
-  queryFn: () => fetchLedgerMonth(selectedMonth.value),
+  queryKey: computed(() => LEDGER_QUERY_KEYS.month(selectedMonth.value, excludeTrips.value)),
+  queryFn: () => fetchLedgerMonth(selectedMonth.value, { excludeTrips: excludeTrips.value }),
   placeholderData: keepPreviousData,
 })
 
@@ -102,7 +105,13 @@ function selectMonth(month: string, scrollIntoView = false) {
     title="收支总览与月度分析"
     :subtitle="
       data
-        ? `统计区间：${data.fromMonth ?? '—'} 至 ${data.toMonth ?? '—'} · 点击任意月份柱状图或表格行即可原地切换下方单月深度分析`
+        ? `统计区间：${data.fromMonth ?? '—'} 至 ${data.toMonth ?? '—'}${
+            (data.excludedTripCount ?? 0) > 0
+              ? excludeTrips
+                ? ` · 已剔除旅行 ${data.excludedTripCount} 笔 / ${formatCurrency(data.excludedTripExpenseYuan ?? 0)}（日常稳态口径）`
+                : ` · 含旅行 ${data.excludedTripCount} 笔 / ${formatCurrency(data.excludedTripExpenseYuan ?? 0)}`
+              : ''
+          } · 点击任意月份柱状图或表格行即可原地切换下方单月深度分析`
         : '正在加载收支总览…'
     "
     :loading="isLoading && !data"
@@ -110,6 +119,35 @@ function selectMonth(month: string, scrollIntoView = false) {
     @retry="refetch()"
   >
     <template #actions>
+      <div
+        class="inline-flex items-center rounded-lg border border-border bg-surface p-0.5 text-xs"
+        role="group"
+        aria-label="旅行口径切换"
+      >
+        <button
+          type="button"
+          class="rounded-md px-2.5 py-1.5 font-medium transition-colors cursor-pointer"
+          :class="!excludeTrips ? 'bg-pine text-surface' : 'text-ink-secondary hover:text-ink'"
+          @click="excludeTrips = false"
+        >
+          含旅行
+        </button>
+        <button
+          type="button"
+          class="rounded-md px-2.5 py-1.5 font-medium transition-colors cursor-pointer"
+          :class="excludeTrips ? 'bg-pine text-surface' : 'text-ink-secondary hover:text-ink'"
+          @click="excludeTrips = true"
+        >
+          剔除旅行
+        </button>
+      </div>
+      <button
+        type="button"
+        class="rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover cursor-pointer"
+        @click="router.push(MODULE_PATHS.ledgerTrips)"
+      >
+        旅行账本
+      </button>
       <button
         type="button"
         class="rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover cursor-pointer"

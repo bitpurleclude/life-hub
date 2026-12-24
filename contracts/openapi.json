@@ -2583,8 +2583,20 @@
         "tags": [
           "ledger"
         ],
-        "summary": "总览：核心数字、分类汇总、逐月收支",
+        "summary": "总览：核心数字、分类汇总、逐月收支（支持 excludeTrips 切换日常稳态口径）",
         "operationId": "overview_api_v1_ledger_overview_get",
+        "parameters": [
+          {
+            "name": "excludeTrips",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Excludetrips"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2592,6 +2604,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LedgerOverviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -2761,7 +2783,7 @@
         "tags": [
           "ledger"
         ],
-        "summary": "月度：单月收支、环比、分类与平台构成（与总控台统一采用迟发工资归月口径）",
+        "summary": "月度：单月收支、环比、分类与平台构成（与总控台统一采用迟发工资归月口径，支持 excludeTrips）",
         "operationId": "month_detail_api_v1_ledger_months__month__get",
         "parameters": [
           {
@@ -2771,6 +2793,16 @@
             "schema": {
               "type": "string",
               "title": "Month"
+            }
+          },
+          {
+            "name": "excludeTrips",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Excludetrips"
             }
           }
         ],
@@ -4163,6 +4195,392 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/trips": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "旅行账本汇总列表与总览 KPI",
+        "operationId": "trips_list_api_v1_ledger_trips_get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "trip",
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripListOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "新建行程",
+        "operationId": "trips_create_api_v1_ledger_trips_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TripCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/trips/{trip_id}": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "行程详情：成本结构与明细",
+        "operationId": "trips_detail_api_v1_ledger_trips__trip_id__get",
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Trip Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "编辑行程信息",
+        "operationId": "trips_patch_api_v1_ledger_trips__trip_id__patch",
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Trip Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TripPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "删除行程（仅解除关联，不删除原始交易）",
+        "operationId": "trips_delete_api_v1_ledger_trips__trip_id__delete",
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Trip Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/trips/{trip_id}/candidates": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "行程候选流水智能推荐",
+        "operationId": "trips_candidates_api_v1_ledger_trips__trip_id__candidates_get",
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Trip Id"
+            }
+          },
+          {
+            "name": "daysBefore",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 0,
+              "title": "Days Before",
+              "default": 14
+            }
+          },
+          {
+            "name": "daysAfter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 60,
+              "minimum": 0,
+              "title": "Days After",
+              "default": 5
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "title": "Q",
+              "default": ""
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripCandidatesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/trips/{trip_id}/items": {
+      "post": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "批量将交易归入行程",
+        "operationId": "trips_add_items_api_v1_ledger_trips__trip_id__items_post",
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Trip Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TripItemsAdd"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripItemsAddOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/trips/{trip_id}/items/{tx_id}": {
+      "delete": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "将某笔交易移出行程",
+        "operationId": "trips_remove_item_api_v1_ledger_trips__trip_id__items__tx_id__delete",
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Trip Id"
+            }
+          },
+          {
+            "name": "tx_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tx Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripDetailOut"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -14382,6 +14800,21 @@
           "pendingCount": {
             "type": "integer",
             "title": "Pending Count"
+          },
+          "excludeTrips": {
+            "type": "boolean",
+            "title": "Exclude Trips",
+            "default": false
+          },
+          "excludedTripExpenseYuan": {
+            "type": "number",
+            "title": "Excluded Trip Expense Yuan",
+            "default": 0.0
+          },
+          "excludedTripCount": {
+            "type": "integer",
+            "title": "Excluded Trip Count",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -15034,6 +15467,21 @@
             },
             "type": "array",
             "title": "Top Expenses"
+          },
+          "excludeTrips": {
+            "type": "boolean",
+            "title": "Exclude Trips",
+            "default": false
+          },
+          "excludedTripExpenseYuan": {
+            "type": "number",
+            "title": "Excluded Trip Expense Yuan",
+            "default": 0.0
+          },
+          "excludedTripCount": {
+            "type": "integer",
+            "title": "Excluded Trip Count",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -17815,6 +18263,30 @@
             "type": "string",
             "title": "Source"
           },
+          "tripId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Id",
+            "description": "归属的行程 ID（未归属为 None）"
+          },
+          "tripName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Name",
+            "description": "归属的行程名称"
+          },
           "links": {
             "items": {
               "$ref": "#/components/schemas/LinkOut"
@@ -17940,6 +18412,1046 @@
           "items"
         ],
         "title": "TransfersOut"
+      },
+      "TripBucketOut": {
+        "properties": {
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "transport",
+              "stay",
+              "food",
+              "activity",
+              "shopping",
+              "other"
+            ],
+            "title": "Bucket"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "amountYuan": {
+            "type": "number",
+            "title": "Amount Yuan"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "ratio": {
+            "type": "number",
+            "title": "Ratio"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bucket",
+          "label",
+          "amountYuan",
+          "count",
+          "ratio"
+        ],
+        "title": "TripBucketOut"
+      },
+      "TripCandidateOut": {
+        "properties": {
+          "tx": {
+            "$ref": "#/components/schemas/TransactionOut",
+            "title": "Tx"
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score"
+          },
+          "recommended": {
+            "type": "boolean",
+            "title": "Recommended"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "suggestedRole": {
+            "type": "string",
+            "enum": [
+              "expense",
+              "refund",
+              "excluded"
+            ],
+            "title": "Suggested Role",
+            "default": "expense"
+          },
+          "suggestedBucket": {
+            "type": "string",
+            "enum": [
+              "transport",
+              "stay",
+              "food",
+              "activity",
+              "shopping",
+              "other"
+            ],
+            "title": "Suggested Bucket",
+            "default": "other"
+          },
+          "assignedTripId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Trip Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tx",
+          "score",
+          "recommended"
+        ],
+        "title": "TripCandidateOut"
+      },
+      "TripCandidatesOut": {
+        "properties": {
+          "tripId": {
+            "type": "integer",
+            "title": "Trip Id"
+          },
+          "daysBefore": {
+            "type": "integer",
+            "title": "Days Before"
+          },
+          "daysAfter": {
+            "type": "integer",
+            "title": "Days After"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TripCandidateOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tripId",
+          "daysBefore",
+          "daysAfter"
+        ],
+        "title": "TripCandidatesOut"
+      },
+      "TripCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Destination",
+            "default": ""
+          },
+          "startDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "title": "Start Date"
+          },
+          "endDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "title": "End Date"
+          },
+          "budgetYuan": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Yuan"
+          },
+          "companions": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Companions",
+            "default": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planning",
+              "active",
+              "settled"
+            ],
+            "title": "Status",
+            "default": "planning"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Note",
+            "default": ""
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 24,
+            "title": "Kind",
+            "default": "trip"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "startDate",
+          "endDate"
+        ],
+        "title": "TripCreate"
+      },
+      "TripDetailOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "default": "trip"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "destination": {
+            "type": "string",
+            "title": "Destination",
+            "default": ""
+          },
+          "startDate": {
+            "type": "string",
+            "title": "Start Date"
+          },
+          "endDate": {
+            "type": "string",
+            "title": "End Date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planning",
+              "active",
+              "settled"
+            ],
+            "title": "Status",
+            "default": "planning"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "companions": {
+            "type": "integer",
+            "title": "Companions"
+          },
+          "txCount": {
+            "type": "integer",
+            "title": "Tx Count"
+          },
+          "grossExpenseYuan": {
+            "type": "number",
+            "title": "Gross Expense Yuan"
+          },
+          "refundYuan": {
+            "type": "number",
+            "title": "Refund Yuan"
+          },
+          "aaOffsetYuan": {
+            "type": "number",
+            "title": "Aa Offset Yuan"
+          },
+          "netExpenseYuan": {
+            "type": "number",
+            "title": "Net Expense Yuan"
+          },
+          "dailyAvgYuan": {
+            "type": "number",
+            "title": "Daily Avg Yuan"
+          },
+          "perPersonYuan": {
+            "type": "number",
+            "title": "Per Person Yuan"
+          },
+          "budgetYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Yuan"
+          },
+          "budgetDiffYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Diff Yuan"
+          },
+          "budgetRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Ratio"
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/TripBucketOut"
+            },
+            "type": "array",
+            "title": "Buckets"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "transactions": {
+            "items": {
+              "$ref": "#/components/schemas/TripTransactionOut"
+            },
+            "type": "array",
+            "title": "Transactions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "startDate",
+          "endDate",
+          "days",
+          "companions",
+          "txCount",
+          "grossExpenseYuan",
+          "refundYuan",
+          "aaOffsetYuan",
+          "netExpenseYuan",
+          "dailyAvgYuan",
+          "perPersonYuan",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "TripDetailOut"
+      },
+      "TripItemsAdd": {
+        "properties": {
+          "txIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Tx Ids"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "expense",
+              "refund",
+              "excluded"
+            ],
+            "title": "Role",
+            "default": "expense"
+          },
+          "bucket": {
+            "type": "string",
+            "title": "Bucket",
+            "default": ""
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": "manual"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Note",
+            "default": ""
+          },
+          "reassign": {
+            "type": "boolean",
+            "title": "Reassign",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "txIds"
+        ],
+        "title": "TripItemsAdd"
+      },
+      "TripItemsAddOut": {
+        "properties": {
+          "addedCount": {
+            "type": "integer",
+            "title": "Added Count"
+          },
+          "trip": {
+            "$ref": "#/components/schemas/TripDetailOut",
+            "title": "Trip"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "addedCount",
+          "trip"
+        ],
+        "title": "TripItemsAddOut"
+      },
+      "TripListOut": {
+        "properties": {
+          "rollup": {
+            "$ref": "#/components/schemas/TripRollupOut",
+            "title": "Rollup"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TripSummaryOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rollup"
+        ],
+        "title": "TripListOut"
+      },
+      "TripPatch": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          },
+          "startDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "endDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "budgetYuan": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Yuan"
+          },
+          "companions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 50.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Companions"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "planning",
+                  "active",
+                  "settled"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TripPatch"
+      },
+      "TripRollupOut": {
+        "properties": {
+          "tripCount": {
+            "type": "integer",
+            "title": "Trip Count"
+          },
+          "totalGrossYuan": {
+            "type": "number",
+            "title": "Total Gross Yuan"
+          },
+          "totalRefundYuan": {
+            "type": "number",
+            "title": "Total Refund Yuan"
+          },
+          "totalAaOffsetYuan": {
+            "type": "number",
+            "title": "Total Aa Offset Yuan"
+          },
+          "totalNetYuan": {
+            "type": "number",
+            "title": "Total Net Yuan"
+          },
+          "avgNetPerTripYuan": {
+            "type": "number",
+            "title": "Avg Net Per Trip Yuan"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tripCount",
+          "totalGrossYuan",
+          "totalRefundYuan",
+          "totalAaOffsetYuan",
+          "totalNetYuan",
+          "avgNetPerTripYuan"
+        ],
+        "title": "TripRollupOut"
+      },
+      "TripSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "default": "trip"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "destination": {
+            "type": "string",
+            "title": "Destination",
+            "default": ""
+          },
+          "startDate": {
+            "type": "string",
+            "title": "Start Date"
+          },
+          "endDate": {
+            "type": "string",
+            "title": "End Date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planning",
+              "active",
+              "settled"
+            ],
+            "title": "Status",
+            "default": "planning"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "companions": {
+            "type": "integer",
+            "title": "Companions"
+          },
+          "txCount": {
+            "type": "integer",
+            "title": "Tx Count"
+          },
+          "grossExpenseYuan": {
+            "type": "number",
+            "title": "Gross Expense Yuan"
+          },
+          "refundYuan": {
+            "type": "number",
+            "title": "Refund Yuan"
+          },
+          "aaOffsetYuan": {
+            "type": "number",
+            "title": "Aa Offset Yuan"
+          },
+          "netExpenseYuan": {
+            "type": "number",
+            "title": "Net Expense Yuan"
+          },
+          "dailyAvgYuan": {
+            "type": "number",
+            "title": "Daily Avg Yuan"
+          },
+          "perPersonYuan": {
+            "type": "number",
+            "title": "Per Person Yuan"
+          },
+          "budgetYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Yuan"
+          },
+          "budgetDiffYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Diff Yuan"
+          },
+          "budgetRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Ratio"
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/TripBucketOut"
+            },
+            "type": "array",
+            "title": "Buckets"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "startDate",
+          "endDate",
+          "days",
+          "companions",
+          "txCount",
+          "grossExpenseYuan",
+          "refundYuan",
+          "aaOffsetYuan",
+          "netExpenseYuan",
+          "dailyAvgYuan",
+          "perPersonYuan",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "TripSummaryOut"
+      },
+      "TripTransactionOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "platformLabel": {
+            "type": "string",
+            "title": "Platform Label"
+          },
+          "accountKey": {
+            "type": "string",
+            "title": "Account Key",
+            "default": ""
+          },
+          "txTime": {
+            "type": "string",
+            "title": "Tx Time"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "time": {
+            "type": "string",
+            "title": "Time"
+          },
+          "amountYuan": {
+            "type": "number",
+            "title": "Amount Yuan",
+            "description": "带符号：支出为负、收入为正"
+          },
+          "netAmountYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Amount Yuan",
+            "description": "存在 AA 回款冲抵时的带符号净金额（支出为负）；无冲抵时为 None"
+          },
+          "aaOffsetYuan": {
+            "type": "number",
+            "title": "Aa Offset Yuan",
+            "description": "主单已关联的 AA 回款冲抵总额（元）",
+            "default": 0.0
+          },
+          "aaOffsetCount": {
+            "type": "integer",
+            "title": "Aa Offset Count",
+            "description": "主单已关联的 AA 回款笔数",
+            "default": 0
+          },
+          "aaParentId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aa Parent Id",
+            "description": "作为 AA 回款子单时指向的支出主单 ID"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "expense",
+              "income",
+              "transfer",
+              "net0",
+              "excluded"
+            ],
+            "title": "Direction",
+            "description": "生效方向，人工改过的优先；收支统计只算 expense 和 income"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "counterparty": {
+            "type": "string",
+            "title": "Counterparty"
+          },
+          "item": {
+            "type": "string",
+            "title": "Item"
+          },
+          "payMethod": {
+            "type": "string",
+            "title": "Pay Method"
+          },
+          "orderNo": {
+            "type": "string",
+            "title": "Order No"
+          },
+          "balanceYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Yuan"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "categoryAuto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Auto"
+          },
+          "categoryUser": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category User"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "classifyBy": {
+            "type": "string",
+            "title": "Classify By"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "pending",
+              "duplicate"
+            ],
+            "title": "Status",
+            "description": "界面状态：标了重复算重复，带待确认标记算待确认，其余算已确认"
+          },
+          "manuallyConfirmed": {
+            "type": "boolean",
+            "title": "Manually Confirmed",
+            "description": "人工动过这一笔（改过类目、点过确认）；不等于 status"
+          },
+          "duplicateOf": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duplicate Of"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "tripId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Id",
+            "description": "归属的行程 ID（未归属为 None）"
+          },
+          "tripName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Name",
+            "description": "归属的行程名称"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/LinkOut"
+            },
+            "type": "array",
+            "title": "Links"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "expense",
+              "refund",
+              "excluded"
+            ],
+            "title": "Role",
+            "default": "expense"
+          },
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "transport",
+              "stay",
+              "food",
+              "activity",
+              "shopping",
+              "other"
+            ],
+            "title": "Bucket",
+            "default": "other"
+          },
+          "bucketLabel": {
+            "type": "string",
+            "title": "Bucket Label",
+            "default": "其他"
+          },
+          "linkSource": {
+            "type": "string",
+            "title": "Link Source",
+            "default": "manual"
+          },
+          "linkNote": {
+            "type": "string",
+            "title": "Link Note",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "platform",
+          "platformLabel",
+          "txTime",
+          "date",
+          "time",
+          "amountYuan",
+          "direction",
+          "summary",
+          "counterparty",
+          "item",
+          "payMethod",
+          "orderNo",
+          "balanceYuan",
+          "category",
+          "categoryAuto",
+          "categoryUser",
+          "note",
+          "classifyBy",
+          "status",
+          "manuallyConfirmed",
+          "duplicateOf",
+          "source"
+        ],
+        "title": "TripTransactionOut"
       },
       "ValidationError": {
         "properties": {

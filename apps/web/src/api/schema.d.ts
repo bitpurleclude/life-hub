@@ -645,7 +645,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 总览：核心数字、分类汇总、逐月收支 */
+        /** 总览：核心数字、分类汇总、逐月收支（支持 excludeTrips 切换日常稳态口径） */
         get: operations["overview_api_v1_ledger_overview_get"];
         put?: never;
         post?: never;
@@ -713,7 +713,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 月度：单月收支、环比、分类与平台构成（与总控台统一采用迟发工资归月口径） */
+        /** 月度：单月收支、环比、分类与平台构成（与总控台统一采用迟发工资归月口径，支持 excludeTrips） */
         get: operations["month_detail_api_v1_ledger_months__month__get"];
         put?: never;
         post?: never;
@@ -1200,6 +1200,94 @@ export interface paths {
         post?: never;
         /** 删除密码簿条目 */
         delete: operations["delete_secret_api_v1_ledger_secrets__secret_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/trips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 旅行账本汇总列表与总览 KPI */
+        get: operations["trips_list_api_v1_ledger_trips_get"];
+        put?: never;
+        /** 新建行程 */
+        post: operations["trips_create_api_v1_ledger_trips_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/trips/{trip_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 行程详情：成本结构与明细 */
+        get: operations["trips_detail_api_v1_ledger_trips__trip_id__get"];
+        put?: never;
+        post?: never;
+        /** 删除行程（仅解除关联，不删除原始交易） */
+        delete: operations["trips_delete_api_v1_ledger_trips__trip_id__delete"];
+        options?: never;
+        head?: never;
+        /** 编辑行程信息 */
+        patch: operations["trips_patch_api_v1_ledger_trips__trip_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/ledger/trips/{trip_id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 行程候选流水智能推荐 */
+        get: operations["trips_candidates_api_v1_ledger_trips__trip_id__candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/trips/{trip_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批量将交易归入行程 */
+        post: operations["trips_add_items_api_v1_ledger_trips__trip_id__items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ledger/trips/{trip_id}/items/{tx_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 将某笔交易移出行程 */
+        delete: operations["trips_remove_item_api_v1_ledger_trips__trip_id__items__tx_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5410,6 +5498,21 @@ export interface components {
             monthly: components["schemas"]["CashflowPointOut"][];
             /** Pending Count */
             pendingCount: number;
+            /**
+             * Exclude Trips
+             * @default false
+             */
+            excludeTrips: boolean;
+            /**
+             * Excluded Trip Expense Yuan
+             * @default 0
+             */
+            excludedTripExpenseYuan: number;
+            /**
+             * Excluded Trip Count
+             * @default 0
+             */
+            excludedTripCount: number;
         };
         /** LinkOut */
         LinkOut: {
@@ -5664,6 +5767,21 @@ export interface components {
             byPlatform: components["schemas"]["MonthGroupOut"][];
             /** Top Expenses */
             topExpenses: components["schemas"]["TransactionOut"][];
+            /**
+             * Exclude Trips
+             * @default false
+             */
+            excludeTrips: boolean;
+            /**
+             * Excluded Trip Expense Yuan
+             * @default 0
+             */
+            excludedTripExpenseYuan: number;
+            /**
+             * Excluded Trip Count
+             * @default 0
+             */
+            excludedTripCount: number;
         };
         /** NoteOut */
         NoteOut: {
@@ -6769,6 +6887,16 @@ export interface components {
             duplicateOf: number | null;
             /** Source */
             source: string;
+            /**
+             * Trip Id
+             * @description 归属的行程 ID（未归属为 None）
+             */
+            tripId?: number | null;
+            /**
+             * Trip Name
+             * @description 归属的行程名称
+             */
+            tripName?: string | null;
             /** Links */
             links?: components["schemas"]["LinkOut"][];
         };
@@ -6801,6 +6929,429 @@ export interface components {
             inYuan: number;
             /** Items */
             items: components["schemas"]["TransactionOut"][];
+        };
+        /** TripBucketOut */
+        TripBucketOut: {
+            /**
+             * Bucket
+             * @enum {string}
+             */
+            bucket: "transport" | "stay" | "food" | "activity" | "shopping" | "other";
+            /** Label */
+            label: string;
+            /** Amount Yuan */
+            amountYuan: number;
+            /** Count */
+            count: number;
+            /** Ratio */
+            ratio: number;
+        };
+        /** TripCandidateOut */
+        TripCandidateOut: {
+            /** Tx */
+            tx: components["schemas"]["TransactionOut"];
+            /** Score */
+            score: number;
+            /** Recommended */
+            recommended: boolean;
+            /** Reasons */
+            reasons?: string[];
+            /**
+             * Suggested Role
+             * @default expense
+             * @enum {string}
+             */
+            suggestedRole: "expense" | "refund" | "excluded";
+            /**
+             * Suggested Bucket
+             * @default other
+             * @enum {string}
+             */
+            suggestedBucket: "transport" | "stay" | "food" | "activity" | "shopping" | "other";
+            /** Assigned Trip Id */
+            assignedTripId?: number | null;
+        };
+        /** TripCandidatesOut */
+        TripCandidatesOut: {
+            /** Trip Id */
+            tripId: number;
+            /** Days Before */
+            daysBefore: number;
+            /** Days After */
+            daysAfter: number;
+            /** Items */
+            items?: components["schemas"]["TripCandidateOut"][];
+        };
+        /** TripCreate */
+        TripCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Destination
+             * @default
+             */
+            destination: string;
+            /** Start Date */
+            startDate: string;
+            /** End Date */
+            endDate: string;
+            /** Budget Yuan */
+            budgetYuan?: number | null;
+            /**
+             * Companions
+             * @default 1
+             */
+            companions: number;
+            /**
+             * Status
+             * @default planning
+             * @enum {string}
+             */
+            status: "planning" | "active" | "settled";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Kind
+             * @default trip
+             */
+            kind: string;
+        };
+        /** TripDetailOut */
+        TripDetailOut: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @default trip
+             */
+            kind: string;
+            /** Name */
+            name: string;
+            /**
+             * Destination
+             * @default
+             */
+            destination: string;
+            /** Start Date */
+            startDate: string;
+            /** End Date */
+            endDate: string;
+            /**
+             * Status
+             * @default planning
+             * @enum {string}
+             */
+            status: "planning" | "active" | "settled";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Days */
+            days: number;
+            /** Companions */
+            companions: number;
+            /** Tx Count */
+            txCount: number;
+            /** Gross Expense Yuan */
+            grossExpenseYuan: number;
+            /** Refund Yuan */
+            refundYuan: number;
+            /** Aa Offset Yuan */
+            aaOffsetYuan: number;
+            /** Net Expense Yuan */
+            netExpenseYuan: number;
+            /** Daily Avg Yuan */
+            dailyAvgYuan: number;
+            /** Per Person Yuan */
+            perPersonYuan: number;
+            /** Budget Yuan */
+            budgetYuan?: number | null;
+            /** Budget Diff Yuan */
+            budgetDiffYuan?: number | null;
+            /** Budget Ratio */
+            budgetRatio?: number | null;
+            /** Buckets */
+            buckets?: components["schemas"]["TripBucketOut"][];
+            /** Created At */
+            createdAt: string;
+            /** Updated At */
+            updatedAt: string;
+            /** Transactions */
+            transactions?: components["schemas"]["TripTransactionOut"][];
+        };
+        /** TripItemsAdd */
+        TripItemsAdd: {
+            /** Tx Ids */
+            txIds: number[];
+            /**
+             * Role
+             * @default expense
+             * @enum {string}
+             */
+            role: "expense" | "refund" | "excluded";
+            /**
+             * Bucket
+             * @default
+             */
+            bucket: string;
+            /**
+             * Source
+             * @default manual
+             */
+            source: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Reassign
+             * @default true
+             */
+            reassign: boolean;
+        };
+        /** TripItemsAddOut */
+        TripItemsAddOut: {
+            /** Added Count */
+            addedCount: number;
+            /** Trip */
+            trip: components["schemas"]["TripDetailOut"];
+        };
+        /** TripListOut */
+        TripListOut: {
+            /** Rollup */
+            rollup: components["schemas"]["TripRollupOut"];
+            /** Items */
+            items?: components["schemas"]["TripSummaryOut"][];
+        };
+        /** TripPatch */
+        TripPatch: {
+            /** Name */
+            name?: string | null;
+            /** Destination */
+            destination?: string | null;
+            /** Start Date */
+            startDate?: string | null;
+            /** End Date */
+            endDate?: string | null;
+            /** Budget Yuan */
+            budgetYuan?: number | null;
+            /** Companions */
+            companions?: number | null;
+            /** Status */
+            status?: ("planning" | "active" | "settled") | null;
+            /** Note */
+            note?: string | null;
+        };
+        /** TripRollupOut */
+        TripRollupOut: {
+            /** Trip Count */
+            tripCount: number;
+            /** Total Gross Yuan */
+            totalGrossYuan: number;
+            /** Total Refund Yuan */
+            totalRefundYuan: number;
+            /** Total Aa Offset Yuan */
+            totalAaOffsetYuan: number;
+            /** Total Net Yuan */
+            totalNetYuan: number;
+            /** Avg Net Per Trip Yuan */
+            avgNetPerTripYuan: number;
+        };
+        /** TripSummaryOut */
+        TripSummaryOut: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @default trip
+             */
+            kind: string;
+            /** Name */
+            name: string;
+            /**
+             * Destination
+             * @default
+             */
+            destination: string;
+            /** Start Date */
+            startDate: string;
+            /** End Date */
+            endDate: string;
+            /**
+             * Status
+             * @default planning
+             * @enum {string}
+             */
+            status: "planning" | "active" | "settled";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Days */
+            days: number;
+            /** Companions */
+            companions: number;
+            /** Tx Count */
+            txCount: number;
+            /** Gross Expense Yuan */
+            grossExpenseYuan: number;
+            /** Refund Yuan */
+            refundYuan: number;
+            /** Aa Offset Yuan */
+            aaOffsetYuan: number;
+            /** Net Expense Yuan */
+            netExpenseYuan: number;
+            /** Daily Avg Yuan */
+            dailyAvgYuan: number;
+            /** Per Person Yuan */
+            perPersonYuan: number;
+            /** Budget Yuan */
+            budgetYuan?: number | null;
+            /** Budget Diff Yuan */
+            budgetDiffYuan?: number | null;
+            /** Budget Ratio */
+            budgetRatio?: number | null;
+            /** Buckets */
+            buckets?: components["schemas"]["TripBucketOut"][];
+            /** Created At */
+            createdAt: string;
+            /** Updated At */
+            updatedAt: string;
+        };
+        /** TripTransactionOut */
+        TripTransactionOut: {
+            /** Id */
+            id: number;
+            /** Platform */
+            platform: string;
+            /** Platform Label */
+            platformLabel: string;
+            /**
+             * Account Key
+             * @default
+             */
+            accountKey: string;
+            /** Tx Time */
+            txTime: string;
+            /** Date */
+            date: string;
+            /** Time */
+            time: string;
+            /**
+             * Amount Yuan
+             * @description 带符号：支出为负、收入为正
+             */
+            amountYuan: number;
+            /**
+             * Net Amount Yuan
+             * @description 存在 AA 回款冲抵时的带符号净金额（支出为负）；无冲抵时为 None
+             */
+            netAmountYuan?: number | null;
+            /**
+             * Aa Offset Yuan
+             * @description 主单已关联的 AA 回款冲抵总额（元）
+             * @default 0
+             */
+            aaOffsetYuan: number;
+            /**
+             * Aa Offset Count
+             * @description 主单已关联的 AA 回款笔数
+             * @default 0
+             */
+            aaOffsetCount: number;
+            /**
+             * Aa Parent Id
+             * @description 作为 AA 回款子单时指向的支出主单 ID
+             */
+            aaParentId?: number | null;
+            /**
+             * Direction
+             * @description 生效方向，人工改过的优先；收支统计只算 expense 和 income
+             * @enum {string}
+             */
+            direction: "expense" | "income" | "transfer" | "net0" | "excluded";
+            /** Summary */
+            summary: string;
+            /** Counterparty */
+            counterparty: string;
+            /** Item */
+            item: string;
+            /** Pay Method */
+            payMethod: string;
+            /** Order No */
+            orderNo: string;
+            /** Balance Yuan */
+            balanceYuan: number | null;
+            /** Category */
+            category: string | null;
+            /** Category Auto */
+            categoryAuto: string | null;
+            /** Category User */
+            categoryUser: string | null;
+            /** Note */
+            note: string;
+            /** Classify By */
+            classifyBy: string;
+            /**
+             * Status
+             * @description 界面状态：标了重复算重复，带待确认标记算待确认，其余算已确认
+             * @enum {string}
+             */
+            status: "confirmed" | "pending" | "duplicate";
+            /**
+             * Manually Confirmed
+             * @description 人工动过这一笔（改过类目、点过确认）；不等于 status
+             */
+            manuallyConfirmed: boolean;
+            /** Duplicate Of */
+            duplicateOf: number | null;
+            /** Source */
+            source: string;
+            /**
+             * Trip Id
+             * @description 归属的行程 ID（未归属为 None）
+             */
+            tripId?: number | null;
+            /**
+             * Trip Name
+             * @description 归属的行程名称
+             */
+            tripName?: string | null;
+            /** Links */
+            links?: components["schemas"]["LinkOut"][];
+            /**
+             * Role
+             * @default expense
+             * @enum {string}
+             */
+            role: "expense" | "refund" | "excluded";
+            /**
+             * Bucket
+             * @default other
+             * @enum {string}
+             */
+            bucket: "transport" | "stay" | "food" | "activity" | "shopping" | "other";
+            /**
+             * Bucket Label
+             * @default 其他
+             */
+            bucketLabel: string;
+            /**
+             * Link Source
+             * @default manual
+             */
+            linkSource: string;
+            /**
+             * Link Note
+             * @default
+             */
+            linkNote: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -8314,7 +8865,9 @@ export interface operations {
     };
     overview_api_v1_ledger_overview_get: {
         parameters: {
-            query?: never;
+            query?: {
+                excludeTrips?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8328,6 +8881,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LedgerOverviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -8430,7 +8992,9 @@ export interface operations {
     };
     month_detail_api_v1_ledger_months__month__get: {
         parameters: {
-            query?: never;
+            query?: {
+                excludeTrips?: boolean;
+            };
             header?: never;
             path: {
                 month: string;
@@ -9400,6 +9964,267 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trips_list_api_v1_ledger_trips_get: {
+        parameters: {
+            query?: {
+                kind?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trips_create_api_v1_ledger_trips_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TripCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trips_detail_api_v1_ledger_trips__trip_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trip_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trips_delete_api_v1_ledger_trips__trip_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trip_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trips_patch_api_v1_ledger_trips__trip_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trip_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TripPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trips_candidates_api_v1_ledger_trips__trip_id__candidates_get: {
+        parameters: {
+            query?: {
+                daysBefore?: number;
+                daysAfter?: number;
+                q?: string;
+            };
+            header?: never;
+            path: {
+                trip_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripCandidatesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trips_add_items_api_v1_ledger_trips__trip_id__items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trip_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TripItemsAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripItemsAddOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trips_remove_item_api_v1_ledger_trips__trip_id__items__tx_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trip_id: number;
+                tx_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripDetailOut"];
+                };
             };
             /** @description Validation Error */
             422: {

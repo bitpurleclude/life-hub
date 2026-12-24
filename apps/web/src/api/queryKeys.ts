@@ -35,9 +35,13 @@ export const QUERY_KEYS = {
   ledger: {
     all: ['ledger'] as const,
     overview: ['ledger', 'overview'] as const,
+    overviewWithTrips: (excludeTrips: boolean) => ['ledger', 'overview', excludeTrips] as const,
     panorama: (demo: boolean) => ['ledger', 'panorama', demo] as const,
     day: (dateStr: string | null, demo: boolean) => ['ledger', 'day', dateStr, demo] as const,
-    month: (month: string) => ['ledger', 'month', month] as const,
+    month: (month: string, excludeTrips = false) => ['ledger', 'month', month, excludeTrips] as const,
+    trips: (kind = 'trip') => ['ledger', 'trips', kind] as const,
+    tripDetail: (tripId: number | null) => ['ledger', 'trip-detail', tripId] as const,
+    tripCandidates: (tripId: number | null, q = '') => ['ledger', 'trip-candidates', tripId, q] as const,
     transactions: (query: unknown) => ['ledger', 'transactions', query] as const,
     txDetail: (txId: number | null) => ['ledger', 'tx-detail', txId] as const,
     aaCandidates: (txId: number | null, windowDays = 7, q = '') =>

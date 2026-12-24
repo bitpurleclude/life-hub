@@ -11,4 +11,5 @@ from lifehub.api.schemas.car import *  # noqa: F401,F403
 from lifehub.api.schemas.common import *  # noqa: F401,F403
 from lifehub.api.schemas.house import *  # noqa: F401,F403
 from lifehub.api.schemas.ledger import *  # noqa: F401,F403
+from lifehub.api.schemas.trips import *  # noqa: F401,F403
 from lifehub.api.schemas.workspace import *  # noqa: F401,F403

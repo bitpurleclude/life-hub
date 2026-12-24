@@ -185,5 +185,8 @@
       "txCount": 103
     }
   ],
-  "pendingCount": 8
+  "pendingCount": 8,
+  "excludeTrips": false,
+  "excludedTripExpenseYuan": 0.0,
+  "excludedTripCount": 0
 }

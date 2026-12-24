@@ -33,6 +33,8 @@
       "manuallyConfirmed": false,
       "duplicateOf": null,
       "source": "import",
+      "tripId": null,
+      "tripName": null,
       "links": []
     },
     {
@@ -64,6 +66,8 @@
       "manuallyConfirmed": false,
       "duplicateOf": null,
       "source": "import",
+      "tripId": null,
+      "tripName": null,
       "links": []
     }
   ]

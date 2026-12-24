@@ -100,6 +100,13 @@ import type {
   VaultDocumentOut,
   VaultOverviewOut,
   VaultSearchOut,
+  TripCandidatesOut,
+  TripCreate,
+  TripDetailOut,
+  TripItemsAdd,
+  TripItemsAddOut,
+  TripListOut,
+  TripPatch,
 } from '@/types'
 
 import { parseSseBuffer } from '@/components/agent/agentHelpers'
@@ -336,8 +343,16 @@ export type LedgerTransactionQuery = NonNullable<
   operations['transactions_api_v1_ledger_transactions_get']['parameters']['query']
 >
 
-export function fetchLedgerOverview(signal?: SignalInput): Promise<LedgerOverviewOut> {
-  return api.GET('/api/v1/ledger/overview', { signal: resolveSignal(signal) })
+export function fetchLedgerOverview(
+  signalOrOpts?: SignalInput | { excludeTrips?: boolean; signal?: SignalInput },
+): Promise<LedgerOverviewOut> {
+  if (signalOrOpts && typeof signalOrOpts === 'object' && 'excludeTrips' in signalOrOpts) {
+    return api.GET('/api/v1/ledger/overview', {
+      query: signalOrOpts.excludeTrips ? { excludeTrips: true } : undefined,
+      signal: resolveSignal(signalOrOpts.signal),
+    })
+  }
+  return api.GET('/api/v1/ledger/overview', { signal: resolveSignal(signalOrOpts as SignalInput) })
 }
 
 export async function fetchLedgerPanorama(demo = false, signal?: AbortSignal): Promise<PanoramaOut> {
@@ -367,10 +382,99 @@ export function fetchLedgerDay(dateStr: string, demo = false, signal?: AbortSign
   })
 }
 
-export function fetchLedgerMonth(month: string, signal?: AbortSignal): Promise<MonthOut> {
+export function fetchLedgerMonth(
+  month: string,
+  signalOrOpts?: AbortSignal | { excludeTrips?: boolean; signal?: AbortSignal },
+): Promise<MonthOut> {
+  if (signalOrOpts && typeof signalOrOpts === 'object' && !('aborted' in signalOrOpts)) {
+    return api.GET('/api/v1/ledger/months/{month}', {
+      params: { month },
+      query: signalOrOpts.excludeTrips ? { excludeTrips: true } : undefined,
+      signal: signalOrOpts.signal,
+    })
+  }
   return api.GET('/api/v1/ledger/months/{month}', {
     params: { month },
+    signal: signalOrOpts as AbortSignal | undefined,
+  })
+}
+
+export function fetchLedgerTrips(kind = 'trip', signal?: SignalInput): Promise<TripListOut> {
+  return api.GET('/api/v1/ledger/trips', {
+    query: kind === 'trip' ? undefined : { kind },
+    signal: resolveSignal(signal),
+  })
+}
+
+export function fetchLedgerTripDetail(tripId: number, signal?: AbortSignal): Promise<TripDetailOut> {
+  return api.GET('/api/v1/ledger/trips/{trip_id}', {
+    params: { trip_id: tripId },
     signal,
+  })
+}
+
+export function createLedgerTrip(body: Partial<TripCreate> & Pick<TripCreate, 'name' | 'startDate' | 'endDate'>): Promise<TripDetailOut> {
+  return api.POST('/api/v1/ledger/trips', {
+    body: {
+      destination: '',
+      companions: 1,
+      status: 'planning',
+      note: '',
+      kind: 'trip',
+      ...body,
+    },
+  })
+}
+
+export function patchLedgerTrip(tripId: number, body: Partial<TripPatch>): Promise<TripDetailOut> {
+  return api.PATCH('/api/v1/ledger/trips/{trip_id}', {
+    params: { trip_id: tripId },
+    body,
+  })
+}
+
+export function deleteLedgerTrip(tripId: number): Promise<void> {
+  return api.DELETE('/api/v1/ledger/trips/{trip_id}', {
+    params: { trip_id: tripId },
+  })
+}
+
+export function fetchLedgerTripCandidates(
+  tripId: number,
+  query?: { daysBefore?: number; daysAfter?: number; q?: string },
+  signal?: AbortSignal,
+): Promise<TripCandidatesOut> {
+  return api.GET('/api/v1/ledger/trips/{trip_id}/candidates', {
+    params: { trip_id: tripId },
+    query: {
+      daysBefore: query?.daysBefore,
+      daysAfter: query?.daysAfter,
+      q: query?.q?.trim() || undefined,
+    },
+    signal,
+  })
+}
+
+export function addLedgerTripItems(
+  tripId: number,
+  body: Partial<TripItemsAdd> & Pick<TripItemsAdd, 'txIds'>,
+): Promise<TripItemsAddOut> {
+  return api.POST('/api/v1/ledger/trips/{trip_id}/items', {
+    params: { trip_id: tripId },
+    body: {
+      role: 'expense',
+      bucket: '',
+      source: 'manual',
+      note: '',
+      reassign: true,
+      ...body,
+    },
+  })
+}
+
+export function removeLedgerTripItem(tripId: number, txId: number): Promise<TripDetailOut> {
+  return api.DELETE('/api/v1/ledger/trips/{trip_id}/items/{tx_id}', {
+    params: { trip_id: tripId, tx_id: txId },
   })
 }
 

@@ -168,8 +168,50 @@ def seed_demo(ledger: Ledger) -> Ledger:
         ledger.files = [{"name": "统一收支报表_演示_20261201.xlsx", "size_bytes": 194_560, "kind": "excel", "demo": True}]
         migrate_ledger_schema(conn)
         conn.commit()
+    # 补充 100% 虚构的演示旅行行程（挂载若干虚构交易，支持体验旅行账本与剔除旅行口径）
+    _seed_demo_trips(ledger)
     ledger.demo_recon(ts=f"{DEMO_END} 12:05:00")
     return ledger
+
+
+def _seed_demo_trips(ledger: Ledger) -> None:
+    from lifehub.ledger_trips import add_trip_items, create_trip
+
+    fixed_ts = f"{DEMO_END}T12:00:00"
+    trip1 = create_trip(
+        ledger,
+        name="示例周末自驾",
+        destination="示例海滨",
+        start_date="2026-10-02",
+        end_date="2026-10-04",
+        budget_yuan=2000.0,
+        companions=2,
+        status="settled",
+        note="演示行程：周末短途自驾",
+        now_ts=fixed_ts,
+    )
+    trip2 = create_trip(
+        ledger,
+        name="示例跨年短途游",
+        destination="示例山城",
+        start_date="2026-12-26",
+        end_date="2026-12-28",
+        budget_yuan=3000.0,
+        companions=3,
+        status="planning",
+        note="演示行程：筹备中",
+        now_ts=fixed_ts,
+    )
+    oct_rows = ledger.q(
+        "SELECT id FROM transactions WHERE direction='expense' AND tx_time >= '2026-10-01' AND tx_time <= '2026-10-05' ORDER BY tx_time LIMIT 4"
+    )
+    if oct_rows:
+        add_trip_items(ledger, int(trip1["id"]), [int(r["id"]) for r in oct_rows], source="auto_candidate", now_ts=fixed_ts)
+    dec_rows = ledger.q(
+        "SELECT id FROM transactions WHERE direction='expense' AND tx_time >= '2026-12-01' AND tx_time <= '2026-12-08' ORDER BY amount ASC LIMIT 2"
+    )
+    if dec_rows:
+        add_trip_items(ledger, int(trip2["id"]), [int(r["id"]) for r in dec_rows], source="manual", now_ts=fixed_ts)
 
 
 # ================================================================ 多年全景演示预览

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/vue-query'
 import {
   ArrowLeftRight,
@@ -44,6 +44,9 @@ import LedgerTxDetailDrawer from '@/components/ledger/LedgerTxDetailDrawer.vue'
 import { formatCurrency } from '@/utils/format'
 import { buildLedgerCategoryGroups } from '@/utils/ledgerCategoryGroups'
 import { buildPaginationItems, getPageRange } from '@/utils/pagination'
+import { MODULE_PATHS } from '@/framework/modules'
+
+const router = useRouter()
 
 type TxViewMode = 'all' | 'pending' | 'transfers'
 
@@ -477,6 +480,14 @@ const viewTabs = computed(() => [
                       </span>
                       <StatusBadge v-if="tx.status === 'pending'" tone="amber">待确认</StatusBadge>
                       <StatusBadge v-if="tx.status === 'duplicate'" tone="rust">重复</StatusBadge>
+                      <button
+                        v-if="tx.tripId && tx.tripName"
+                        type="button"
+                        class="cursor-pointer"
+                        @click="router.push({ path: MODULE_PATHS.ledgerTrips, query: { tripId: String(tx.tripId) } })"
+                      >
+                        <StatusBadge tone="indigo">{{ tx.tripName }}</StatusBadge>
+                      </button>
                       <StatusBadge v-if="(tx.aaOffsetCount ?? 0) > 0" tone="pine">
                         AA实付 · 回款{{ tx.aaOffsetCount }}笔
                       </StatusBadge>

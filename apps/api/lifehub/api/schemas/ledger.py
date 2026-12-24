@@ -54,6 +54,8 @@ class TransactionOut(CamelModel):
     manually_confirmed: bool = Field(description="人工动过这一笔（改过类目、点过确认）；不等于 status")
     duplicate_of: int | None            # 是哪一笔的重复
     source: str
+    trip_id: int | None = Field(default=None, description="归属的行程 ID（未归属为 None）")
+    trip_name: str | None = Field(default=None, description="归属的行程名称")
     links: list[LinkOut] = Field(default_factory=list)
 
 
@@ -84,6 +86,9 @@ class LedgerOverviewOut(CamelModel):
     by_category: list[GroupOut]
     monthly: list[CashflowPointOut]
     pending_count: int
+    exclude_trips: bool = False
+    excluded_trip_expense_yuan: float = 0.0
+    excluded_trip_count: int = 0
 
 
 class CalendarQuery(CamelModel):
@@ -210,6 +215,9 @@ class MonthOut(CamelModel):
     by_category: list[MonthGroupOut]
     by_platform: list[MonthGroupOut]
     top_expenses: list[TransactionOut]
+    exclude_trips: bool = False
+    excluded_trip_expense_yuan: float = 0.0
+    excluded_trip_count: int = 0
 
 
 class TransactionQuery(CamelModel):

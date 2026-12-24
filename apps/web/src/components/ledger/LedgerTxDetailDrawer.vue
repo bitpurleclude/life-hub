@@ -6,9 +6,12 @@ import DetailDrawer from '@/framework/components/DetailDrawer.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import {
   addLedgerAaOffsets,
+  addLedgerTripItems,
   fetchLedgerAaCandidates,
+  fetchLedgerTrips,
   getErrorMessage,
   removeLedgerAaOffset,
+  removeLedgerTripItem,
 } from '@/api'
 import { LEDGER_QUERY_KEYS, useLedgerMutations } from '@/composables/useLedgerMutations'
 import type { AaCandidateOut, TransactionOut } from '@/types'
@@ -189,6 +192,42 @@ function submitNote() {
   if (!props.tx) return
   emit('saveNote', props.tx.id, noteDraft.value)
 }
+
+const { data: tripsData } = useQuery({
+  queryKey: LEDGER_QUERY_KEYS.trips('trip'),
+  queryFn: () => fetchLedgerTrips('trip'),
+  enabled: computed(() => props.open),
+})
+
+const tripAssignMutation = useMutation({
+  mutationFn: async ({ txId, nextTripId, prevTripId }: { txId: number; nextTripId: number | null; prevTripId: number | null }) => {
+    if (nextTripId === null) {
+      if (prevTripId !== null) return removeLedgerTripItem(prevTripId, txId)
+      return null
+    }
+    return addLedgerTripItems(nextTripId, { txIds: [txId], source: 'manual', reassign: true })
+  },
+  onSuccess: async (_res, vars) => {
+    await invalidateLedger()
+    const msg = vars.nextTripId === null ? '已从行程中移出' : '已归入行程账本'
+    aaFeedback.value = { kind: 'success', text: msg }
+    emit('aaChanged', msg)
+  },
+  onError: (err) => {
+    aaFeedback.value = { kind: 'error', text: getErrorMessage(err, '更新行程归属失败') }
+  },
+})
+
+function onTripSelectChange(event: Event) {
+  if (!props.tx) return
+  const raw = (event.target as HTMLSelectElement).value
+  const nextTripId = raw ? Number(raw) : null
+  tripAssignMutation.mutate({
+    txId: props.tx.id,
+    nextTripId,
+    prevTripId: props.tx.tripId ?? null,
+  })
+}
 </script>
 
 <template>
@@ -283,6 +322,24 @@ function submitNote() {
           <dd class="num text-rust">#{{ tx.duplicateOf }}</dd>
         </div>
       </dl>
+
+      <div v-if="editableNote && tx.direction !== 'transfer'" class="pt-3 border-t border-border space-y-2">
+        <label class="block text-xs font-semibold text-ink">所属行程（旅行账本）</label>
+        <div class="flex items-center gap-2">
+          <select
+            :value="tx.tripId ? String(tx.tripId) : ''"
+            :disabled="tripAssignMutation.isPending.value"
+            class="flex-1 rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs text-ink focus:outline-none focus:border-pine cursor-pointer"
+            @change="onTripSelectChange"
+          >
+            <option value="">未归属任何行程</option>
+            <option v-for="tr in tripsData?.items ?? []" :key="tr.id" :value="String(tr.id)">
+              {{ tr.name }}（{{ tr.startDate }} ~ {{ tr.endDate }}）
+            </option>
+          </select>
+          <StatusBadge v-if="tx.tripName" tone="indigo">已归入</StatusBadge>
+        </div>
+      </div>
 
       <div v-if="editableNote" class="pt-3 border-t border-border space-y-2">
         <label class="block text-xs font-semibold text-ink">人工备注</label>

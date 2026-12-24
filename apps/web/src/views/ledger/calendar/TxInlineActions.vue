@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Check, Link2 } from 'lucide-vue-next'
+import GroupedSelect from '@/framework/components/GroupedSelect.vue'
 import type { CategoryOut, TransactionOut } from '@/types'
+import { buildLedgerCategoryGroups } from '@/utils/ledgerCategoryGroups'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     tx: TransactionOut
     categories: CategoryOut[]
@@ -19,20 +22,25 @@ const emit = defineEmits<{
   (e: 'confirm', txId: number): void
   (e: 'open-detail', txId: number): void
 }>()
+
+const categoryGroups = computed(() => buildLedgerCategoryGroups(props.categories))
 </script>
 
 <template>
   <template v-if="!demoMode && tx.id > 0">
     <div v-if="!compact" class="flex flex-wrap items-center justify-between gap-2">
-      <select
-        :value="tx.category || ''"
+      <GroupedSelect
+        :model-value="tx.category || ''"
+        :groups="categoryGroups"
+        layout="dual"
+        size="xs"
+        recent-key="ledger-category"
         aria-label="修改交易分类"
-        class="rounded-md border border-border bg-canvas px-2 py-1 text-[11.5px] text-ink focus:outline-none focus:border-pine cursor-pointer max-w-[160px]"
-        @change="emit('change-category', tx.id, ($event.target as HTMLSelectElement).value)"
-      >
-        <option v-if="!tx.category" value="">未分类</option>
-        <option v-for="cat in categories" :key="cat.name" :value="cat.name">{{ cat.name }}</option>
-      </select>
+        placeholder="未分类"
+        :title="`修改分类 · ${tx.counterparty || tx.summary}`"
+        trigger-class="max-w-[168px]"
+        @update:model-value="emit('change-category', tx.id, String($event ?? ''))"
+      />
 
       <div class="inline-flex items-center gap-1.5">
         <button
@@ -56,15 +64,18 @@ const emit = defineEmits<{
     </div>
 
     <template v-else>
-      <select
-        :value="tx.category || ''"
+      <GroupedSelect
+        :model-value="tx.category || ''"
+        :groups="categoryGroups"
+        layout="dual"
+        size="xs"
+        recent-key="ledger-category"
         aria-label="修改交易分类"
-        class="rounded-md border border-border bg-canvas px-1.5 py-0.5 text-[11px] text-ink focus:outline-none focus:border-pine cursor-pointer max-w-[128px]"
-        @change="emit('change-category', tx.id, ($event.target as HTMLSelectElement).value)"
-      >
-        <option v-if="!tx.category" value="">未分类</option>
-        <option v-for="cat in categories" :key="cat.name" :value="cat.name">{{ cat.name }}</option>
-      </select>
+        placeholder="未分类"
+        :title="`修改分类 · ${tx.counterparty || tx.summary}`"
+        trigger-class="max-w-[136px]"
+        @update:model-value="emit('change-category', tx.id, String($event ?? ''))"
+      />
 
       <button
         v-if="tx.status === 'pending'"

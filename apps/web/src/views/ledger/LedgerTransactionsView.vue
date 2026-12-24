@@ -36,11 +36,13 @@ import { useNotice } from '@/composables/useNotice'
 import { useRouteQueryState } from '@/framework/composables/useRouteQueryState'
 import PageFrame from '@/framework/components/PageFrame.vue'
 import FilterBar, { type FilterFieldDef } from '@/framework/components/FilterBar.vue'
+import GroupedSelect from '@/framework/components/GroupedSelect.vue'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import LedgerTxDetailDrawer from '@/components/ledger/LedgerTxDetailDrawer.vue'
 import { formatCurrency } from '@/utils/format'
+import { buildLedgerCategoryGroups } from '@/utils/ledgerCategoryGroups'
 import { buildPaginationItems, getPageRange } from '@/utils/pagination'
 
 type TxViewMode = 'all' | 'pending' | 'transfers'
@@ -172,6 +174,7 @@ const { data: selectedTxDetail, isLoading: detailLoading } = useQuery({
 })
 
 const categories = computed(() => catData.value?.items ?? [])
+const categoryGroups = computed(() => buildLedgerCategoryGroups(categories.value))
 const monthOptions = computed(() =>
   [...(overviewData.value?.monthly ?? [])].reverse().map((m) => ({ value: m.month, label: m.month })),
 )
@@ -185,8 +188,12 @@ const filterFields = computed<FilterFieldDef[]>(() => [
   },
   {
     key: 'category',
-    type: 'select',
-    options: [{ value: '', label: '全部类目' }, ...categories.value.map((c) => ({ value: c.name, label: c.name }))],
+    type: 'grouped-select',
+    placeholder: '筛选类目',
+    clearLabel: '全部类目',
+    layout: 'dual',
+    recentKey: 'ledger-category',
+    groups: categoryGroups.value,
   },
   {
     key: 'platform',
@@ -485,21 +492,22 @@ const viewTabs = computed(() => [
                     <div class="text-xs text-ink-muted truncate mt-0.5">{{ tx.item || tx.summary }}</div>
                   </td>
                   <td class="py-2.5 px-3">
-                    <select
-                      :value="tx.category || ''"
-                      class="rounded-md border border-border bg-canvas px-2 py-1 text-xs text-ink focus:outline-none focus:border-pine cursor-pointer max-w-[150px]"
-                      @change="
+                    <GroupedSelect
+                      :model-value="tx.category || ''"
+                      :groups="categoryGroups"
+                      layout="dual"
+                      size="xs"
+                      recent-key="ledger-category"
+                      placeholder="未分类"
+                      :title="`修改类目 · ${tx.counterparty || tx.summary}`"
+                      trigger-class="max-w-[164px]"
+                      @update:model-value="
                         patchMutation.mutate({
                           txId: tx.id,
-                          body: { category: ($event.target as HTMLSelectElement).value },
+                          body: { category: String($event ?? '') },
                         })
                       "
-                    >
-                      <option v-if="!tx.category" value="">未分类</option>
-                      <option v-for="cat in categories" :key="cat.name" :value="cat.name">
-                        {{ cat.name }}
-                      </option>
-                    </select>
+                    />
                   </td>
                   <td class="py-2.5 px-3 text-xs text-ink-secondary whitespace-nowrap">
                     <div>{{ tx.platformLabel }}</div>
@@ -696,15 +704,18 @@ const viewTabs = computed(() => [
           </div>
 
           <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <select
-              :value="selectedCatFor(tx.id, tx.category || '')"
-              class="rounded-lg border border-border bg-canvas px-3 py-2 text-xs font-medium text-ink focus:outline-none focus:border-pine cursor-pointer"
-              @change="draftCategory[tx.id] = ($event.target as HTMLSelectElement).value"
-            >
-              <option v-for="cat in categories" :key="cat.name" :value="cat.name">
-                {{ cat.name }}
-              </option>
-            </select>
+            <GroupedSelect
+              :model-value="selectedCatFor(tx.id, tx.category || '')"
+              :groups="categoryGroups"
+              layout="dual"
+              size="sm"
+              recent-key="ledger-category"
+              show-group-in-trigger
+              placeholder="选择类目"
+              :title="`选择类目 · ${tx.counterparty || tx.summary}`"
+              trigger-class="min-w-[156px]"
+              @update:model-value="draftCategory[tx.id] = String($event ?? '')"
+            />
 
             <button
               type="button"

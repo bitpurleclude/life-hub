@@ -53,6 +53,8 @@ import { useConfirm } from '@/composables/useConfirm'
 import { useNotice } from '@/composables/useNotice'
 import { useRouteQueryState } from '@/framework/composables/useRouteQueryState'
 import PageFrame from '@/framework/components/PageFrame.vue'
+import GroupedSelect from '@/framework/components/GroupedSelect.vue'
+import { buildLedgerCategoryGroups } from '@/utils/ledgerCategoryGroups'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { MODULE_PATHS } from '@/framework/modules'
@@ -1424,17 +1426,21 @@ function retryActive() {
             />
           </label>
 
-          <label class="space-y-1 lg:col-span-2">
-            <span class="text-ink-secondary">目标类目</span>
-            <select
-              v-model="newRule.category"
-              class="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs text-ink focus:outline-none focus:border-pine"
-            >
-              <option v-for="c in catData.items" :key="c.name" :value="c.name">
-                {{ c.name }}（{{ kindLabel(c.kind) }}）
-              </option>
-            </select>
-          </label>
+          <div class="space-y-1 lg:col-span-2">
+            <span class="text-ink-secondary block">目标类目</span>
+            <GroupedSelect
+              :model-value="newRule.category"
+              :groups="buildLedgerCategoryGroups(catData.items)"
+              layout="dual"
+              size="md"
+              recent-key="ledger-category"
+              show-group-in-trigger
+              title="选择规则目标类目"
+              placeholder="选择目标类目"
+              trigger-class="w-full"
+              @update:model-value="newRule.category = String($event ?? '')"
+            />
+          </div>
 
           <label class="space-y-1">
             <span class="text-ink-secondary">优先级（小先匹配）</span>

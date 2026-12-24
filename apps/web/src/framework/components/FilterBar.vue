@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Search, RotateCcw } from 'lucide-vue-next'
 import SurfaceCard from '@/components/ui/SurfaceCard.vue'
+import GroupedSelect from '@/framework/components/GroupedSelect.vue'
+import type { GroupedSelectLayout, SelectGroup } from '@/framework/types/select'
 
 export interface FilterFieldOption {
   value: string
@@ -9,9 +11,13 @@ export interface FilterFieldOption {
 
 export interface FilterFieldDef {
   key: string
-  type: 'search' | 'select' | 'month'
+  type: 'search' | 'select' | 'grouped-select' | 'month'
   placeholder?: string
   options?: FilterFieldOption[]
+  groups?: SelectGroup[]
+  layout?: GroupedSelectLayout
+  clearLabel?: string
+  recentKey?: string
   span?: 1 | 2
 }
 
@@ -61,6 +67,21 @@ function updateField(current: Record<string, string>, key: string, value: string
             {{ opt.label }}
           </option>
         </select>
+
+        <GroupedSelect
+          v-else-if="field.type === 'grouped-select'"
+          :model-value="modelValue[field.key] ?? ''"
+          :groups="field.groups ?? []"
+          :layout="field.layout ?? 'dual'"
+          clearable
+          :clear-label="field.clearLabel ?? field.placeholder ?? '全部'"
+          :recent-key="field.recentKey"
+          :title="field.placeholder ?? field.clearLabel ?? '筛选选项'"
+          size="sm"
+          trigger-class="w-full"
+          :class="field.span === 2 ? 'sm:col-span-2' : ''"
+          @update:model-value="updateField(modelValue, field.key, String($event ?? ''))"
+        />
 
         <input
           v-else

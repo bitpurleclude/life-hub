@@ -2,12 +2,20 @@
 import { computed, ref } from 'vue'
 import type { CashflowPointOut } from '@/types'
 import { useHoverDwell } from '@/framework/composables/useHoverIntent'
-import { formatCurrency, formatShortMonth } from '@/utils/format'
+import { formatCurrency } from '@/utils/format'
+import {
+  formatCashflowAxisLabel,
+  formatCashflowTooltipLabel,
+  seriesSpansMultipleYears,
+  shouldShowAxisLabel,
+} from './cashflowAxis'
 
 const props = defineProps<{
   data: CashflowPointOut[]
   height?: number
   clickable?: boolean
+  activeMonth?: string
+  clickHint?: string
 }>()
 
 const emit = defineEmits<{
@@ -46,14 +54,38 @@ function yPos(val: number): number {
 }
 
 const slotWidth = computed(() => (props.data.length > 0 ? plotWidth.value / props.data.length : plotWidth.value))
-const barWidth = computed(() => Math.min(22, Math.max(10, slotWidth.value * 0.28)))
+const barGap = computed(() => (slotWidth.value < 20 ? 1.5 : 3))
+const barWidth = computed(() => {
+  const innerPad = Math.min(8, slotWidth.value * 0.16)
+  const perBar = (slotWidth.value - innerPad - barGap.value) / 2
+  return Math.min(22, Math.max(2, perBar))
+})
+const highlightInset = computed(() => Math.min(4, slotWidth.value * 0.1))
+const spansMultipleYears = computed(() => seriesSpansMultipleYears(props.data))
 
 const activePoint = computed(() => (hoveredIndex.value !== null ? props.data[hoveredIndex.value] : null))
+
+function axisLabel(idx: number): string {
+  const item = props.data[idx]
+  if (!item) return ''
+  const prev = idx > 0 ? props.data[idx - 1]?.month ?? null : null
+  return formatCashflowAxisLabel(item.month, prev, spansMultipleYears.value, props.data.length)
+}
+
+function isSelected(month: string): boolean {
+  return Boolean(props.activeMonth && props.activeMonth === month)
+}
+
+function slotFill(idx: number, month: string): string {
+  if (hoveredIndex.value === idx) return 'var(--color-surface-muted)'
+  if (isSelected(month)) return 'var(--color-pine-soft)'
+  return 'transparent'
+}
 </script>
 
 <template>
   <div class="relative w-full">
-    <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div class="mb-2.5 min-h-[24px] flex flex-wrap items-center justify-between gap-2 text-xs">
       <div class="flex items-center gap-4 text-ink-secondary">
         <span class="inline-flex items-center gap-1.5">
           <span class="h-2.5 w-2.5 rounded-xs bg-pine" />
@@ -63,10 +95,10 @@ const activePoint = computed(() => (hoveredIndex.value !== null ? props.data[hov
           <span class="h-2.5 w-2.5 rounded-xs bg-rust/85" />
           支出
         </span>
-        <span v-if="clickable" class="text-ink-muted hidden sm:inline">点击月份柱可钻取月度分析</span>
+        <span v-if="clickable && !activePoint" class="text-ink-muted hidden sm:inline">{{ clickHint ?? '点击月份柱可钻取月度分析' }}</span>
       </div>
-      <div v-if="activePoint" class="num flex items-center gap-3 text-xs bg-surface-muted px-2.5 py-1 rounded-md">
-        <span class="font-medium text-ink">{{ activePoint.month }}</span>
+      <div v-if="activePoint" class="num flex items-center gap-2.5 text-xs bg-surface-muted px-2.5 py-0.5 rounded-md">
+        <span class="font-medium text-ink">{{ formatCashflowTooltipLabel(activePoint.month) }}</span>
         <span class="text-pine">收 {{ formatCurrency(activePoint.incomeYuan, { decimals: 0 }) }}</span>
         <span class="text-rust">支 {{ formatCurrency(activePoint.expenseYuan, { decimals: 0 }) }}</span>
         <span class="text-ink-secondary">净 {{ formatCurrency(activePoint.netYuan, { decimals: 0, showSign: true }) }}</span>
@@ -115,17 +147,18 @@ const activePoint = computed(() => (hoveredIndex.value !== null ? props.data[hov
         @click="clickable && emit('selectMonth', item.month)"
       >
         <rect
-          :x="padLeft + idx * slotWidth + 4"
+          :x="padLeft + idx * slotWidth + highlightInset"
           :y="padTop"
-          :width="Math.max(0, slotWidth - 8)"
+          :width="Math.max(0, slotWidth - highlightInset * 2)"
           :height="plotHeight"
           rx="6"
-          :fill="hoveredIndex === idx ? 'var(--color-surface-muted)' : 'transparent'"
+          :fill="slotFill(idx, item.month)"
+          :opacity="hoveredIndex === idx ? 1 : 0.72"
           class="transition-colors duration-150"
         />
 
         <rect
-          :x="padLeft + idx * slotWidth + slotWidth / 2 - barWidth - 2"
+          :x="padLeft + idx * slotWidth + slotWidth / 2 - barWidth - barGap / 2"
           :y="yPos(item.incomeYuan)"
           :width="barWidth"
           :height="Math.max(1, padTop + plotHeight - yPos(item.incomeYuan))"
@@ -136,7 +169,7 @@ const activePoint = computed(() => (hoveredIndex.value !== null ? props.data[hov
         />
 
         <rect
-          :x="padLeft + idx * slotWidth + slotWidth / 2 + 2"
+          :x="padLeft + idx * slotWidth + slotWidth / 2 + barGap / 2"
           :y="yPos(item.expenseYuan)"
           :width="barWidth"
           :height="Math.max(1, padTop + plotHeight - yPos(item.expenseYuan))"
@@ -147,15 +180,16 @@ const activePoint = computed(() => (hoveredIndex.value !== null ? props.data[hov
         />
 
         <text
+          v-if="shouldShowAxisLabel(idx, data.length)"
           :x="padLeft + idx * slotWidth + slotWidth / 2"
           :y="chartHeight - 8"
           text-anchor="middle"
-          :fill="hoveredIndex === idx ? 'var(--color-ink)' : 'var(--color-ink-secondary)'"
-          :font-weight="hoveredIndex === idx ? '600' : '400'"
-          font-size="11"
+          :fill="isSelected(item.month) ? 'var(--color-pine)' : hoveredIndex === idx ? 'var(--color-ink)' : 'var(--color-ink-secondary)'"
+          :font-weight="isSelected(item.month) || hoveredIndex === idx ? '600' : '400'"
+          :font-size="spansMultipleYears && data.length > 10 ? 10 : 11"
           class="num"
         >
-          {{ formatShortMonth(item.month) }}
+          {{ axisLabel(idx) }}
         </text>
       </g>
     </svg>

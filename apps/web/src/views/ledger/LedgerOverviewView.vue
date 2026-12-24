@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
-import { ArrowRight, ArrowUpRight, TrendingDown, TrendingUp } from 'lucide-vue-next'
+import { ArrowRight, ArrowUpRight, BarChart3, ChevronDown, ChevronUp, Table2, TrendingDown, TrendingUp } from 'lucide-vue-next'
 import { fetchLedgerMonth, fetchLedgerOverview } from '@/api'
 import { LEDGER_QUERY_KEYS } from '@/composables/useLedgerMutations'
 import { useRouteQueryState } from '@/framework/composables/useRouteQueryState'
@@ -14,6 +14,16 @@ import StatusBadge from '@/components/ui/StatusBadge.vue'
 import CashflowBarChart from '@/components/charts/CashflowBarChart.vue'
 import CategoryDonutChart from '@/components/charts/CategoryDonutChart.vue'
 import { formatCurrency, formatMonthLabel, formatPercent, getCurrentYearMonth } from '@/utils/format'
+import {
+  CATEGORY_PREVIEW_LIMIT,
+  DEFAULT_RECENT_MONTHS,
+  extractYears,
+  resolveCashflowWindow,
+  shouldShowRangeControls,
+  splitCategories,
+  type CashflowRangeMode,
+  type YearlyCashflowPoint,
+} from './overviewUtils'
 
 const router = useRouter()
 
@@ -71,8 +81,54 @@ watch(monthData, (val) => {
 
 const chartColors = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5', '--chart-6']
 
+const cashflowViewMode = ref<'chart' | 'table'>('chart')
+const cashflowRangeMode = ref<CashflowRangeMode>({ kind: 'recent' })
+const categoriesExpanded = ref(false)
+
 const netSavings = computed(() => data.value?.totals.netYuan ?? 0)
 const savingsRate = computed(() => data.value?.totals.savingsRate ?? null)
+
+const allMonthly = computed(() => data.value?.monthly ?? [])
+const availableYears = computed(() => extractYears(allMonthly.value))
+const showRangeControls = computed(() => shouldShowRangeControls(allMonthly.value))
+const recentLabel = computed(() =>
+  allMonthly.value.length > DEFAULT_RECENT_MONTHS ? `近 ${DEFAULT_RECENT_MONTHS} 月` : '全部月份',
+)
+
+const cashflowWindow = computed(() => {
+  const mode = cashflowRangeMode.value
+  if (mode.kind === 'year' && !availableYears.value.includes(mode.year)) {
+    return resolveCashflowWindow(allMonthly.value, { kind: 'recent' })
+  }
+  return resolveCashflowWindow(allMonthly.value, mode)
+})
+
+const selectedYearFilter = computed(() => {
+  const mode = cashflowRangeMode.value
+  return mode.kind === 'year' && availableYears.value.includes(mode.year) ? String(mode.year) : ''
+})
+
+const chartActiveKey = computed(() =>
+  cashflowWindow.value.isYearly ? selectedMonth.value.slice(0, 4) : selectedMonth.value,
+)
+
+const tableRows = computed(() => [...cashflowWindow.value.points].reverse())
+
+const cashflowFooterNote = computed(() => {
+  const win = cashflowWindow.value
+  if (win.totalMonths === 0) return ''
+  if (win.isYearly) {
+    return `按自然年汇总（共 ${win.points.length} 年 / ${win.totalMonths} 个月）· 点击年份可钻取该年逐月`
+  }
+  if (win.truncated) {
+    return `当前展示 ${win.rangeLabel}（共 ${win.totalMonths} 个月），切换「按年汇总」或选年份可回看历史`
+  }
+  return `当前展示 ${win.rangeLabel} · 共 ${win.points.length} 个月`
+})
+
+const categorySplit = computed(() =>
+  splitCategories(data.value?.byCategory ?? [], categoriesExpanded.value),
+)
 
 const availableMonths = computed(() => {
   if (monthData.value?.availableMonths?.length) return monthData.value.availableMonths
@@ -96,6 +152,32 @@ function selectMonth(month: string, scrollIntoView = false) {
   if (scrollIntoView) {
     monthlySectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
+}
+
+function handleCashflowSelect(key: string) {
+  if (cashflowWindow.value.isYearly) {
+    const year = Number(key)
+    if (Number.isInteger(year)) {
+      cashflowRangeMode.value = { kind: 'year', year }
+    }
+    return
+  }
+  selectMonth(key, true)
+}
+
+function handleYearFilterChange(val: string) {
+  if (!val) {
+    cashflowRangeMode.value = { kind: 'recent' }
+    return
+  }
+  const year = Number(val)
+  if (Number.isInteger(year)) {
+    cashflowRangeMode.value = { kind: 'year', year }
+  }
+}
+
+function rowMonthCount(row: (typeof tableRows.value)[number]): number | null {
+  return 'monthCount' in row ? (row as YearlyCashflowPoint).monthCount : null
 }
 </script>
 
@@ -206,65 +288,147 @@ function selectMonth(month: string, scrollIntoView = false) {
         </MetricCard>
       </div>
 
-      <!-- 2. 全区间月度趋势 + 分类汇总 -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- 2. 全区间月度趋势 + 分类汇总（items-start 避免单侧展开拉空另一侧） -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <SurfaceCard class="lg:col-span-7">
-          <div class="flex items-center justify-between mb-3">
+          <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
             <div>
               <h2 class="text-[15px] font-semibold text-ink">月度收支对照</h2>
-              <p class="text-xs text-ink-muted mt-0.5">点击任意月份柱子或行，原地联动下方单月分析</p>
+              <p class="text-xs text-ink-muted mt-0.5">
+                {{ cashflowWindow.isYearly ? '点击年份柱或行，钻取该年逐月对照' : '点击任意月份柱子或行，原地联动下方单月分析' }}
+              </p>
             </div>
             <StatusBadge tone="pine">当前：{{ selectedMonth }}</StatusBadge>
           </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div v-if="showRangeControls" class="flex flex-wrap items-center gap-1.5">
+              <div class="inline-flex rounded-lg bg-surface-muted p-0.5 text-xs">
+                <button
+                  type="button"
+                  class="rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer"
+                  :class="cashflowRangeMode.kind === 'recent' ? 'bg-surface text-ink shadow-xs' : 'text-ink-secondary hover:text-ink'"
+                  :aria-pressed="cashflowRangeMode.kind === 'recent'"
+                  @click="cashflowRangeMode = { kind: 'recent' }"
+                >
+                  {{ recentLabel }}
+                </button>
+                <button
+                  type="button"
+                  class="rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer"
+                  :class="cashflowRangeMode.kind === 'yearly' ? 'bg-surface text-ink shadow-xs' : 'text-ink-secondary hover:text-ink'"
+                  :aria-pressed="cashflowRangeMode.kind === 'yearly'"
+                  @click="cashflowRangeMode = { kind: 'yearly' }"
+                >
+                  按年汇总
+                </button>
+              </div>
+              <select
+                :value="selectedYearFilter"
+                aria-label="按年份筛选"
+                class="num rounded-lg border px-2 py-1 text-xs font-medium focus:outline-none focus:border-pine cursor-pointer transition-colors"
+                :class="selectedYearFilter ? 'border-pine bg-pine-soft/45 text-pine' : 'border-border bg-surface text-ink-secondary hover:text-ink'"
+                @change="handleYearFilterChange(($event.target as HTMLSelectElement).value)"
+              >
+                <option value="">按年份…</option>
+                <option v-for="y in availableYears" :key="y" :value="String(y)">
+                  {{ y }} 年
+                </option>
+              </select>
+            </div>
+            <div v-else class="num text-xs text-ink-muted">
+              {{ availableYears[0] ? `${availableYears[0]} 年 · ` : '' }}共 {{ allMonthly.length }} 个月
+            </div>
+
+            <div class="inline-flex rounded-lg bg-surface-muted p-0.5 text-xs shrink-0">
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer"
+                :class="cashflowViewMode === 'chart' ? 'bg-surface text-ink shadow-xs' : 'text-ink-secondary hover:text-ink'"
+                :aria-pressed="cashflowViewMode === 'chart'"
+                @click="cashflowViewMode = 'chart'"
+              >
+                <BarChart3 class="h-3.5 w-3.5" />
+                柱图
+              </button>
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer"
+                :class="cashflowViewMode === 'table' ? 'bg-surface text-ink shadow-xs' : 'text-ink-secondary hover:text-ink'"
+                :aria-pressed="cashflowViewMode === 'table'"
+                @click="cashflowViewMode = 'table'"
+              >
+                <Table2 class="h-3.5 w-3.5" />
+                明细
+              </button>
+            </div>
+          </div>
+
           <CashflowBarChart
-            :data="data.monthly"
+            v-if="cashflowViewMode === 'chart'"
+            :data="cashflowWindow.points"
             :height="240"
+            :active-month="chartActiveKey"
+            :click-hint="cashflowWindow.isYearly ? '点击年份柱查看该年各月' : '点击月份柱可钻取月度分析'"
             clickable
-            @select-month="selectMonth($event, true)"
+            @select-month="handleCashflowSelect"
           />
 
-          <div class="mt-4 pt-3 border-t border-border overflow-x-auto">
+          <div v-else class="max-h-[288px] overflow-auto rounded-lg border border-border/70">
             <table class="w-full min-w-[440px] text-xs border-collapse">
-              <thead>
-                <tr class="text-ink-muted border-b border-border">
-                  <th class="py-1.5 text-left font-medium">月份</th>
-                  <th class="py-1.5 text-right font-medium">收入</th>
-                  <th class="py-1.5 text-right font-medium">支出</th>
-                  <th class="py-1.5 text-right font-medium">净结余</th>
-                  <th class="py-1.5 text-right font-medium">笔数</th>
+              <thead class="sticky top-0 z-10 bg-surface-muted/95 text-ink-muted border-b border-border">
+                <tr>
+                  <th class="py-2 pl-3 pr-2 text-left font-medium">{{ cashflowWindow.isYearly ? '年份' : '月份' }}</th>
+                  <th class="py-2 px-2 text-right font-medium">收入</th>
+                  <th class="py-2 px-2 text-right font-medium">支出</th>
+                  <th class="py-2 px-2 text-right font-medium">净结余</th>
+                  <th class="py-2 pl-2 pr-3 text-right font-medium">笔数</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-border/70">
                 <tr
-                  v-for="row in [...data.monthly].reverse()"
+                  v-for="row in tableRows"
                   :key="row.month"
                   class="cursor-pointer transition-colors"
-                  :class="row.month === selectedMonth ? 'bg-pine-soft/45' : 'hover:bg-surface-hover'"
-                  @click="selectMonth(row.month, true)"
+                  :class="row.month === chartActiveKey ? 'bg-pine-soft/45' : 'hover:bg-surface-hover'"
+                  @click="handleCashflowSelect(row.month)"
                 >
-                  <td class="py-2 num font-medium text-ink">
-                    {{ row.month }}
-                    <span v-if="row.month === selectedMonth" class="ml-1 text-[10px] text-pine">●</span>
+                  <td class="py-2.5 pl-3 pr-2 num font-medium text-ink">
+                    {{ cashflowWindow.isYearly ? `${row.month} 年` : row.month }}
+                    <span v-if="rowMonthCount(row) !== null" class="ml-1 text-[10px] font-normal text-ink-muted">
+                      {{ rowMonthCount(row) }} 月
+                    </span>
+                    <span v-if="row.month === chartActiveKey" class="ml-1 text-[10px] text-pine">●</span>
                   </td>
-                  <td class="py-2 num text-right text-pine">{{ formatCurrency(row.incomeYuan, { decimals: 0 }) }}</td>
-                  <td class="py-2 num text-right text-rust">{{ formatCurrency(row.expenseYuan, { decimals: 0 }) }}</td>
-                  <td class="py-2 num text-right font-medium text-ink">{{ formatCurrency(row.netYuan, { decimals: 0, showSign: true }) }}</td>
-                  <td class="py-2 num text-right text-ink-muted">{{ row.txCount }}</td>
+                  <td class="py-2.5 px-2 num text-right text-pine">{{ formatCurrency(row.incomeYuan, { decimals: 0 }) }}</td>
+                  <td class="py-2.5 px-2 num text-right text-rust">{{ formatCurrency(row.expenseYuan, { decimals: 0 }) }}</td>
+                  <td class="py-2.5 px-2 num text-right font-medium text-ink">{{ formatCurrency(row.netYuan, { decimals: 0, showSign: true }) }}</td>
+                  <td class="py-2.5 pl-2 pr-3 num text-right text-ink-muted">{{ row.txCount }}</td>
                 </tr>
               </tbody>
             </table>
           </div>
+
+          <p v-if="cashflowFooterNote" class="num mt-3 pt-2.5 border-t border-border/70 text-[11px] text-ink-muted">
+            {{ cashflowFooterNote }}
+          </p>
         </SurfaceCard>
 
-        <SurfaceCard class="lg:col-span-5 space-y-5">
-          <div>
-            <h2 class="text-[15px] font-semibold text-ink">区间分类支出汇总</h2>
-            <p class="text-xs text-ink-muted mt-0.5">按支出金额降序，点击可筛选该类明细</p>
+        <SurfaceCard class="lg:col-span-5">
+          <div class="flex items-start justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-[15px] font-semibold text-ink">区间分类支出汇总</h2>
+              <p class="text-xs text-ink-muted mt-0.5">按支出金额降序，点击可筛选该类明细</p>
+            </div>
+            <span class="num text-xs text-ink-muted shrink-0">共 {{ data.byCategory.length }} 类</span>
           </div>
 
-          <ul class="space-y-3">
+          <ul
+            class="space-y-2.5"
+            :class="categoriesExpanded && categorySplit.collapsible ? 'max-h-[460px] overflow-y-auto pr-1' : ''"
+          >
             <li
-              v-for="(cat, idx) in data.byCategory"
+              v-for="(cat, idx) in categorySplit.visible"
               :key="cat.key"
               class="group cursor-pointer"
               @click="router.push({ path: MODULE_PATHS.ledgerTransactions, query: { category: cat.key } })"
@@ -276,7 +440,7 @@ function selectMonth(month: string, scrollIntoView = false) {
                     :style="{ backgroundColor: `var(${chartColors[idx % chartColors.length]})` }"
                   />
                   <span class="font-medium text-ink group-hover:text-pine transition-colors truncate">{{ cat.label }}</span>
-                  <span class="num text-ink-muted">{{ cat.count }} 笔</span>
+                  <span class="num text-ink-muted shrink-0">{{ cat.count }} 笔</span>
                 </div>
                 <div class="num flex items-center gap-2.5 shrink-0">
                   <span class="text-ink-muted">{{ formatPercent(cat.ratio) }}</span>
@@ -294,6 +458,49 @@ function selectMonth(month: string, scrollIntoView = false) {
               </div>
             </li>
           </ul>
+
+          <button
+            v-if="categorySplit.collapsible && !categoriesExpanded"
+            type="button"
+            class="mt-3 pt-2.5 border-t border-dashed border-border w-full text-left group cursor-pointer"
+            :aria-expanded="categoriesExpanded"
+            @click="categoriesExpanded = true"
+          >
+            <div class="flex items-center justify-between gap-2 text-xs mb-1">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="h-2.5 w-2.5 rounded-xs shrink-0 bg-ink-muted/50" />
+                <span class="font-medium text-ink-secondary group-hover:text-pine transition-colors truncate">
+                  其余 {{ categorySplit.hiddenCount }} 类
+                </span>
+                <span class="num text-ink-muted shrink-0">{{ categorySplit.hiddenTxCount }} 笔</span>
+              </div>
+              <div class="num flex items-center gap-2.5 shrink-0">
+                <span class="text-ink-muted">{{ formatPercent(categorySplit.hiddenRatio) }}</span>
+                <span class="font-medium text-ink-secondary">{{ formatCurrency(categorySplit.hiddenAmountYuan) }}</span>
+              </div>
+            </div>
+            <div class="h-1.5 w-full rounded-full bg-surface-muted overflow-hidden">
+              <div
+                class="h-full rounded-full bg-ink-muted/45 transition-all duration-200"
+                :style="{ width: `${Math.max(2, categorySplit.hiddenRatio * 100)}%` }"
+              />
+            </div>
+            <div class="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-pine group-hover:underline">
+              展开全部 {{ data.byCategory.length }} 类
+              <ChevronDown class="h-3.5 w-3.5" />
+            </div>
+          </button>
+
+          <button
+            v-else-if="categorySplit.collapsible"
+            type="button"
+            class="mt-3 pt-2.5 border-t border-border/70 w-full flex items-center justify-center gap-1 text-xs font-medium text-pine hover:underline cursor-pointer"
+            :aria-expanded="categoriesExpanded"
+            @click="categoriesExpanded = false"
+          >
+            收起至前 {{ CATEGORY_PREVIEW_LIMIT }} 类
+            <ChevronUp class="h-3.5 w-3.5" />
+          </button>
         </SurfaceCard>
       </div>
 

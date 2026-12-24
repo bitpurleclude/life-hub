@@ -60,3 +60,4 @@ LIFEHUB_LEDGER_DB=<你的私有数据仓路径>/.lifehub/ledger.db \
 - 提交前确保 `.githooks/pre-commit`（`check --demo`、`pytest`、以及涉及前端/契约时的 `pnpm typecheck` 与 `pnpm test`）全部通过。
 - 每个逻辑变更一次提交，严禁 `git add -A`，提交前务必用 `git diff --cached` 确认未混入 `.deploy.env`、`.lifehub.local.md` 或任何个人隐私信息。
 - **默认一站式交付（直接推送并部署）**：完成需求且通过全部检查、契约同步与单测后，直接按逻辑提交、`git pull --rebase && git push origin main`；若本机已配置 `deploy/.deploy.env`，直接顺手执行 `bash deploy/deploy.sh` 完成同步上线与冒烟验收，无需分开停顿询问（除非用户明确要求暂不推送或暂不部署）。
+- **工作树（worktree）自动合并**：若任务在独立 `git worktree` 中完成，无需等待人工检查即可直接基于最新 `origin/main` 变基、跑通全部检查与单测后提交并推送到 `main`；若主仓正被并行会话修改，勿覆盖主仓改动，直接在工作树完成校验、提交与推送后再同步主仓与部署。

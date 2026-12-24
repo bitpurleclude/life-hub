@@ -203,3 +203,8 @@ def test_complete_monthly_flow_aligns_delayed_end_of_month_salaries():
     assert by_m["2026-09"] == 7500.0
     assert by_m["2026-10"] == 7500.0
     assert by_m["2026-11"] == 8200.0
+
+    progress = led.latest_month_progress(flow[-1]["k"])
+    assert progress == {"month": "2026-12", "expense_yuan": 50.0, "last_date": "2026-12-04"}
+    assert led.latest_month_progress("2026-12") is None
+    assert led.latest_month_progress(None) is None

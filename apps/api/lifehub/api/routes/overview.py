@@ -160,6 +160,7 @@ def overview(
         points = ledger_points(led, 6)
         cur = points[-1] if points else None
         prev = points[-2] if len(points) > 1 else None
+        progress = led.latest_month_progress(cur.month if cur else None) if led is not None else None
         cash = CashflowOut(
             as_of=p.as_of, income_monthly_yuan=p.income.monthly_net_yuan.value,
             living_full_monthly_yuan=p.living.full_monthly_yuan.value, living_narrow_monthly_yuan=p.living.narrow_monthly_yuan.value,
@@ -172,6 +173,9 @@ def overview(
             month_expense_yuan=cur.expense_yuan if cur else None, month_net_yuan=cur.net_yuan if cur else None,
             expense_mom_ratio=mom_ratio(cur.expense_yuan if cur else None, prev.expense_yuan if prev else None),
             avg_monthly_savings_yuan=(round_fen(sum(x.net_yuan for x in points) / len(points)) if points else None),
+            in_progress_month=progress["month"] if progress else None,
+            in_progress_expense_yuan=progress["expense_yuan"] if progress else None,
+            in_progress_last_date=progress["last_date"] if progress else None,
             recent_months=points,
         )
 

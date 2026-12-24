@@ -139,6 +139,9 @@ class CashflowOut(CamelModel):
     month_net_yuan: float | None
     expense_mom_ratio: float | None
     avg_monthly_savings_yuan: float | None       # 近 6 个月月均净结余
+    in_progress_month: str | None = None         # 满月口径之外、尚在进行中的最新收支月（YYYY-MM）
+    in_progress_expense_yuan: float | None = None
+    in_progress_last_date: str | None = None     # 进行中月份的最新收支交易日期（YYYY-MM-DD）
     recent_months: list[CashflowPointOut]
 
 

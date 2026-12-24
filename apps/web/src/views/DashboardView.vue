@@ -57,17 +57,25 @@ const toggleDecisionMutation = useMutation({
 const kpiItems = computed<KpiItem[]>(() => {
   if (!data.value) return []
   const c = data.value.cashflow
+  const hasCurrentMonth = Boolean(c.currentMonth)
+  const monthLabel = c.currentMonth ? formatMonthLabel(c.currentMonth) : ''
+  const completeMonthBadge =
+    hasCurrentMonth && c.inProgressMonth ? { text: '完整月', tone: 'slate' as const } : undefined
+  const actualNetYuan =
+    hasCurrentMonth && c.monthNetYuan !== null && c.monthNetYuan !== undefined ? c.monthNetYuan : null
+
   return [
     {
       key: 'inc',
-      label: c.currentMonth ? `${formatMonthLabel(c.currentMonth)} 实测收入` : '画像月到手',
+      label: hasCurrentMonth ? `${monthLabel} 实测收入` : '画像月到手',
       value: formatCurrency(c.monthIncomeYuan ?? c.incomeMonthlyYuan),
       valueClass: 'text-pine',
       hint: `画像月到手 ${formatCurrency(c.incomeMonthlyYuan, { decimals: 0 })}`,
+      badge: completeMonthBadge,
     },
     {
       key: 'exp',
-      label: c.currentMonth ? `${formatMonthLabel(c.currentMonth)} 实测支出` : '画像月生活支出',
+      label: hasCurrentMonth ? `${monthLabel} 实测支出` : '画像月生活支出',
       value: formatCurrency(c.monthExpenseYuan ?? c.livingFullMonthlyYuan),
       valueClass: 'text-rust',
       hint: `画像全口径生活费 ${formatCurrency(c.livingFullMonthlyYuan, { decimals: 0 })}/月`,
@@ -77,16 +85,34 @@ const kpiItems = computed<KpiItem[]>(() => {
               text: `环比 ${formatPercent(c.expenseMomRatio, { showSign: true })}`,
               tone: c.expenseMomRatio <= 0 ? 'pine' : 'rust',
             }
-          : undefined,
+          : completeMonthBadge,
     },
     {
       key: 'free',
-      label: '计划月自由结余',
-      value: formatCurrency(c.freeMonthlyYuan, { decimals: 0 }),
-      hint:
-        c.afterCarMonthlyYuan !== null && c.afterCarMonthlyYuan !== undefined
+      label: actualNetYuan !== null ? `${monthLabel} 实测结余` : '计划月自由结余',
+      value:
+        actualNetYuan !== null
+          ? formatCurrency(actualNetYuan)
+          : formatCurrency(c.freeMonthlyYuan, { decimals: 0 }),
+      valueClass: actualNetYuan !== null && actualNetYuan < 0 ? 'text-rust' : undefined,
+      hint: (() => {
+        if (actualNetYuan !== null) {
+          const parts: string[] = []
+          if (c.freeMonthlyYuan !== null && c.freeMonthlyYuan !== undefined) {
+            parts.push(`计划 ${formatCurrency(c.freeMonthlyYuan, { decimals: 0 })}`)
+          }
+          if (c.afterCarMonthlyYuan !== null && c.afterCarMonthlyYuan !== undefined) {
+            parts.push(`购车后 ${formatCurrency(c.afterCarMonthlyYuan, { decimals: 0 })}/月`)
+          } else {
+            parts.push('未计购车月支出')
+          }
+          return parts.join(' · ')
+        }
+        return c.afterCarMonthlyYuan !== null && c.afterCarMonthlyYuan !== undefined
           ? `购车后余 ${formatCurrency(c.afterCarMonthlyYuan, { decimals: 0 })}/月`
-          : '未计购车月支出',
+          : '未计购车月支出'
+      })(),
+      badge: completeMonthBadge,
     },
     {
       key: 'save',
@@ -214,7 +240,31 @@ function goMonth(month: string) {
       </div>
 
       <!-- KPI -->
-      <KpiGrid :items="kpiItems" :cols="4" />
+      <div class="space-y-2.5">
+        <KpiGrid :items="kpiItems" :cols="4" />
+        <div
+          v-if="data.cashflow.inProgressMonth"
+          class="rounded-lg border border-border bg-surface-muted/60 px-3.5 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 text-xs text-ink-secondary"
+        >
+          <div class="flex items-start sm:items-center gap-2 min-w-0">
+            <Clock3 class="h-3.5 w-3.5 text-ink-muted shrink-0 mt-0.5 sm:mt-0" />
+            <span class="min-w-0 break-words">
+              {{ formatMonthLabel(data.cashflow.inProgressMonth) }}进行中（{{
+                data.cashflow.inProgressLastDate ? `账单截至 ${data.cashflow.inProgressLastDate.slice(5)}` : '尚未满月'
+              }}<template v-if="data.cashflow.inProgressExpenseYuan !== null && data.cashflow.inProgressExpenseYuan !== undefined">
+                · 累计支出 <span class="num font-medium text-ink">{{ formatCurrency(data.cashflow.inProgressExpenseYuan) }}</span>
+              </template>），前 3 卡按最近完整月统计以避免发薪未齐影响环比与结余
+            </span>
+          </div>
+          <button
+            type="button"
+            class="text-xs font-medium text-pine hover:underline shrink-0 self-start sm:self-auto cursor-pointer"
+            @click="goMonth(data.cashflow.inProgressMonth)"
+          >
+            查看 {{ formatMonthLabel(data.cashflow.inProgressMonth) }} →
+          </button>
+        </div>
+      </div>
 
       <!-- 各事项状态卡 -->
       <section class="min-w-0">

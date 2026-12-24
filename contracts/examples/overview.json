@@ -193,6 +193,9 @@
     "monthNetYuan": 3622.63,
     "expenseMomRatio": -0.1873,
     "avgMonthlySavingsYuan": 1210.17,
+    "inProgressMonth": "2026-12",
+    "inProgressExpenseYuan": 11248.95,
+    "inProgressLastDate": "2026-12-16",
     "recentMonths": [
       {
         "month": "2026-06",

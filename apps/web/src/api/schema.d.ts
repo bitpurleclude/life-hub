@@ -4610,6 +4610,12 @@ export interface components {
             expenseMomRatio: number | null;
             /** Avg Monthly Savings Yuan */
             avgMonthlySavingsYuan: number | null;
+            /** In Progress Month */
+            inProgressMonth?: string | null;
+            /** In Progress Expense Yuan */
+            inProgressExpenseYuan?: number | null;
+            /** In Progress Last Date */
+            inProgressLastDate?: string | null;
             /** Recent Months */
             recentMonths: components["schemas"]["CashflowPointOut"][];
         };

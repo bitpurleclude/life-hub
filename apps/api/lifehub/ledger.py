@@ -656,6 +656,26 @@ class Ledger(BaseSQLiteStore):
             trim_before_first_salary=True,
         )
 
+    def latest_month_progress(self, after_month: str | None) -> dict | None:
+        """若账本最新收支月晚于 after_month（即被满月口径剔除的进行中月），返回其累计支出与末笔日期。"""
+        if not after_month:
+            return None
+        months = self.months()
+        if not months or months[-1] <= after_month:
+            return None
+        ym = months[-1]
+        t = self.totals("WHERE t.tx_time LIKE ?", (f"{ym}-%",))
+        last_row = self.q1(
+            f"SELECT MAX(substr(t.tx_time, 1, 10)) AS d FROM transactions t {TX_JOIN} "
+            f"WHERE {EFF_DIRECTION} IN ('expense','income') AND t.tx_time LIKE ?",
+            (f"{ym}-%",),
+        )
+        return {
+            "month": ym,
+            "expense_yuan": round_fen(float(t["spend"])),
+            "last_date": str(last_row["d"]) if (last_row and last_row["d"]) else None,
+        }
+
     def pending_count(self) -> int:
         return self.q1(f"SELECT COUNT(*) AS n FROM transactions t {TX_JOIN} WHERE {PENDING_SQL}")["n"]
 

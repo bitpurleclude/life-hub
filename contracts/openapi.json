@@ -12493,6 +12493,39 @@
             ],
             "title": "Avg Monthly Savings Yuan"
           },
+          "inProgressMonth": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Progress Month"
+          },
+          "inProgressExpenseYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Progress Expense Yuan"
+          },
+          "inProgressLastDate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Progress Last Date"
+          },
           "recentMonths": {
             "items": {
               "$ref": "#/components/schemas/CashflowPointOut"

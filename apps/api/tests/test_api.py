@@ -114,6 +114,10 @@ def test_meta_and_overview(client):
     assert {m["status"] for m in o["matters"]} <= {"on_track", "attention", "urgent"}
     assert o["pendingConfirmCount"] > 0 and len(o["decisions"]) >= 2 and o["deadlines"]
     assert o["cashflow"]["recentMonths"] and o["cashflow"]["monthExpenseYuan"] > 0
+    assert o["cashflow"]["currentMonth"] == "2026-11"
+    assert o["cashflow"]["inProgressMonth"] == "2026-12"
+    assert o["cashflow"]["inProgressLastDate"].startswith("2026-12-")
+    assert o["cashflow"]["inProgressExpenseYuan"] >= 0
     assert all(f["level"] in {"fresh", "stale"} for f in o["freshness"])
 
 

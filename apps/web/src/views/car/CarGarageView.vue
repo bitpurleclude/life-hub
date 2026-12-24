@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
   Calculator,
   CalendarClock,
   ClipboardCheck,
+  ReceiptText,
   RotateCcw,
   ShieldAlert,
 } from 'lucide-vue-next'
@@ -22,12 +24,16 @@ import WorkspaceSectionTabs, {
 } from '@/framework/components/WorkspaceSectionTabs.vue'
 import { useRouteQueryState } from '@/framework/composables/useRouteQueryState'
 import { useWorkspaceCrud } from '@/framework/composables/useWorkspaceCrud'
+import { useNotice } from '@/composables/useNotice'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import { QUERY_KEYS } from '@/api/queryKeys'
 import GarageCostSandbox, {
   toCarGarageProfileIn,
 } from '@/components/garage/GarageCostSandbox.vue'
+import GarageCurrentLedgerPanel, {
+  type CarExpenseRange,
+} from '@/components/garage/GarageCurrentLedgerPanel.vue'
 import GarageAccessoriesPanel, {
   type GarageAccessoryPayload,
 } from '@/components/garage/GarageAccessoriesPanel.vue'
@@ -36,13 +42,20 @@ import GarageSchedulePanel, {
 } from '@/components/garage/GarageSchedulePanel.vue'
 import {
   createCarGarageEntry,
+  deleteCarExpenseOverride,
   deleteCarGarageEntry,
+  fetchCarExpenses,
   fetchCarGarage,
+  getErrorMessage,
   resetCarGarage,
+  saveCarExpenseConfig,
   saveCarGarageProfile,
   updateCarGarageEntry,
+  upsertCarExpenseOverride,
 } from '@/api'
 import type {
+  CarExpenseConfigIn,
+  CarExpenseOverrideIn,
   CarGarageEntryUpsertIn,
   CarGarageProfileIn,
   CarGarageProfileOut,
@@ -50,10 +63,10 @@ import type {
 } from '@/types'
 import { formatCurrency } from '@/utils/format'
 
-type GarageTabKey = 'sandbox' | 'pitfalls' | 'delivery' | 'schedules'
+type GarageTabKey = 'sandbox' | 'current' | 'pitfalls' | 'delivery' | 'schedules'
 
 function parseGarageTab(raw: unknown): GarageTabKey {
-  if (raw === 'pitfalls' || raw === 'delivery' || raw === 'schedules') return raw
+  if (raw === 'current' || raw === 'pitfalls' || raw === 'delivery' || raw === 'schedules') return raw
   return 'sandbox'
 }
 
@@ -142,6 +155,7 @@ function switchMode(nextMode: CarGarageProfileIn['mode']) {
 
 function handleSaveProfile(payload: CarGarageProfileIn) {
   saveProfile(payload)
+  invalidateExpenses()
 }
 
 // 适配通用组件类型（补齐可选数组字段默认值）
@@ -262,6 +276,77 @@ function handleDeleteEntry(id: string) {
   deleteEntry(id)
 }
 
+// ---- 现用车手账（从收支账本自动汇总） ----
+const queryClient = useQueryClient()
+const { notice: expenseNotice, showNotice: showExpenseNotice, dismissNotice: dismissExpenseNotice } = useNotice()
+const expenseRange = ref<CarExpenseRange>('all')
+const expenseYear = ref<number | null>(null)
+
+const expenseQuery = useQuery({
+  queryKey: computed(() =>
+    QUERY_KEYS.car.garageExpenses({ range: expenseRange.value, year: expenseYear.value }),
+  ),
+  queryFn: ({ signal }) =>
+    fetchCarExpenses(
+      {
+        range: expenseRange.value,
+        year: expenseRange.value === 'year' && expenseYear.value ? expenseYear.value : undefined,
+      },
+      signal,
+    ),
+})
+
+const expenseError = computed(() =>
+  expenseQuery.error.value ? getErrorMessage(expenseQuery.error.value) : '',
+)
+
+function invalidateExpenses() {
+  return queryClient.invalidateQueries({ queryKey: QUERY_KEYS.car.garageExpensesPrefix })
+}
+
+const saveExpenseConfigMutation = useMutation({
+  mutationFn: (payload: CarExpenseConfigIn) => saveCarExpenseConfig(payload),
+  onSuccess: async () => {
+    await invalidateExpenses()
+    showExpenseNotice('pine', '现用车设置已保存并重新汇总')
+  },
+  onError: (err) => showExpenseNotice('rust', getErrorMessage(err)),
+})
+
+const upsertExpenseOverrideMutation = useMutation({
+  mutationFn: (payload: CarExpenseOverrideIn) => upsertCarExpenseOverride(payload),
+  onSuccess: async (_res, vars) => {
+    await invalidateExpenses()
+    showExpenseNotice(
+      'pine',
+      vars.action === 'exclude' ? '已将该笔流水从现用车手账排除' : '已更新该笔流水的用车分类',
+    )
+  },
+  onError: (err) => showExpenseNotice('rust', getErrorMessage(err)),
+})
+
+const deleteExpenseOverrideMutation = useMutation({
+  mutationFn: (overrideId: string) => deleteCarExpenseOverride(overrideId),
+  onSuccess: async () => {
+    await invalidateExpenses()
+    showExpenseNotice('pine', '已恢复该笔流水的默认自动识别')
+  },
+  onError: (err) => showExpenseNotice('rust', getErrorMessage(err)),
+})
+
+const expenseBusy = computed(
+  () =>
+    saveExpenseConfigMutation.isPending.value ||
+    upsertExpenseOverrideMutation.isPending.value ||
+    deleteExpenseOverrideMutation.isPending.value,
+)
+
+const activeNotice = computed(() => expenseNotice.value || notice.value)
+function dismissActiveNotice() {
+  if (expenseNotice.value) dismissExpenseNotice()
+  else dismissNotice()
+}
+
 // KPI 卡片：与选车基准对比文案及语义色
 const baselineCompare = computed(() => {
   const summary = data.value?.summary
@@ -287,6 +372,7 @@ const baselineCompare = computed(() => {
 
 const tabs = computed<WorkspaceSectionTab[]>(() => {
   const s = data.value?.summary
+  const exp = expenseQuery.data.value
   return [
     {
       key: 'sandbox',
@@ -294,6 +380,17 @@ const tabs = computed<WorkspaceSectionTab[]>(() => {
       icon: Calculator,
       badge: s ? `${formatCurrency(s.monthlyAvgYuan, { decimals: 0 })}/月` : '',
       badgeTone: 'slate',
+    },
+    {
+      key: 'current',
+      label: '现用车手账',
+      icon: ReceiptText,
+      badge: exp
+        ? exp.ledgerConnected
+          ? `${formatCurrency(exp.monthlyAvgYuan, { decimals: 0 })}/月`
+          : '待接入'
+        : '',
+      badgeTone: exp && exp.reviewCount > 0 ? 'amber' : 'pine',
     },
     {
       key: 'pitfalls',
@@ -331,9 +428,9 @@ const tabs = computed<WorkspaceSectionTab[]>(() => {
     :subtitle="subtitleText"
     :loading="isLoading"
     :error="error"
-    :notice="notice"
+    :notice="activeNotice"
     @retry="refetch()"
-    @dismiss-notice="dismissNotice"
+    @dismiss-notice="dismissActiveNotice"
   >
     <template #actions>
       <!-- 模式切换胶囊 -->
@@ -449,7 +546,24 @@ const tabs = computed<WorkspaceSectionTab[]>(() => {
         @save="handleSaveProfile"
       />
 
-      <!-- 分区 2：用车避坑与攻略 -->
+      <!-- 分区 2：现用车手账（从收支账本汇总实际花销） -->
+      <GarageCurrentLedgerPanel
+        v-else-if="activeTab === 'current'"
+        :data="expenseQuery.data.value ?? null"
+        :loading="expenseQuery.isLoading.value"
+        :busy="expenseBusy"
+        :error="expenseError"
+        :range="expenseRange"
+        :year="expenseYear"
+        @update:range="expenseRange = $event"
+        @update:year="expenseYear = $event"
+        @retry="expenseQuery.refetch()"
+        @save-config="saveExpenseConfigMutation.mutate($event)"
+        @upsert-override="upsertExpenseOverrideMutation.mutate($event)"
+        @delete-override="deleteExpenseOverrideMutation.mutate($event)"
+      />
+
+      <!-- 分区 3：用车避坑与攻略 -->
       <PitfallBoard
         v-else-if="activeTab === 'pitfalls'"
         :items="pitfallRecords"
@@ -464,7 +578,7 @@ const tabs = computed<WorkspaceSectionTab[]>(() => {
         @toggle-check="handleTogglePitfall"
       />
 
-      <!-- 分区 3：提车验收与配件 -->
+      <!-- 分区 4：提车验收与配件 -->
       <div v-else-if="activeTab === 'delivery'" class="space-y-6">
         <StageChecklistBoard
           :stages="stageRecords"
@@ -488,7 +602,7 @@ const tabs = computed<WorkspaceSectionTab[]>(() => {
         />
       </div>
 
-      <!-- 分区 4：周期维保与提醒 -->
+      <!-- 分区 5：周期维保与提醒 -->
       <GarageSchedulePanel
         v-else-if="activeTab === 'schedules'"
         :items="data.schedules"

@@ -43,7 +43,7 @@
         {
           "label": "最早落地",
           "kind": "month",
-          "value": "2028-10"
+          "value": "2029-02"
         },
         {
           "label": "月供",
@@ -71,7 +71,7 @@
         {
           "label": "2026-12 支出",
           "kind": "money",
-          "value": 11128.95
+          "value": 11248.95
         },
         {
           "label": "待确认",
@@ -189,52 +189,52 @@
     "afterCarMonthlyYuan": 4434.99,
     "currentMonth": "2026-11",
     "monthIncomeYuan": 12345.0,
-    "monthExpenseYuan": 8657.37,
-    "monthNetYuan": 3687.63,
-    "expenseMomRatio": -0.1866,
-    "avgMonthlySavingsYuan": 1965.42,
+    "monthExpenseYuan": 8722.37,
+    "monthNetYuan": 3622.63,
+    "expenseMomRatio": -0.1873,
+    "avgMonthlySavingsYuan": 1210.17,
     "recentMonths": [
       {
         "month": "2026-06",
         "incomeYuan": 12579.5,
-        "expenseYuan": 8423.29,
-        "netYuan": 4156.21,
-        "txCount": 102
+        "expenseYuan": 8461.29,
+        "netYuan": 4118.21,
+        "txCount": 103
       },
       {
         "month": "2026-07",
         "incomeYuan": 12345.0,
-        "expenseYuan": 9570.59,
-        "netYuan": 2774.41,
-        "txCount": 101
+        "expenseYuan": 9905.59,
+        "netYuan": 2439.41,
+        "txCount": 103
       },
       {
         "month": "2026-08",
         "incomeYuan": 12345.0,
-        "expenseYuan": 13841.26,
-        "netYuan": -1496.26,
-        "txCount": 101
+        "expenseYuan": 17701.26,
+        "netYuan": -5356.26,
+        "txCount": 102
       },
       {
         "month": "2026-09",
         "incomeYuan": 12579.5,
-        "expenseYuan": 11610.58,
-        "netYuan": 968.92,
-        "txCount": 102
+        "expenseYuan": 11755.08,
+        "netYuan": 824.42,
+        "txCount": 104
       },
       {
         "month": "2026-10",
         "incomeYuan": 12345.0,
-        "expenseYuan": 10643.42,
-        "netYuan": 1701.58,
-        "txCount": 101
+        "expenseYuan": 10732.42,
+        "netYuan": 1612.58,
+        "txCount": 102
       },
       {
         "month": "2026-11",
         "incomeYuan": 12345.0,
-        "expenseYuan": 8657.37,
-        "netYuan": 3687.63,
-        "txCount": 101
+        "expenseYuan": 8722.37,
+        "netYuan": 3622.63,
+        "txCount": 103
       }
     ]
   },

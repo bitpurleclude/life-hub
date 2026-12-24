@@ -18,8 +18,8 @@
     "cashSavingsSourceLabel": "账本银行卡最新余额",
     "cashSavingsAsOf": "2026-12-15",
     "emergencyMonths": 3,
-    "emergencyReserveYuan": 31373.26,
-    "availableDownCashYuan": 57598.72,
+    "emergencyReserveYuan": 33639.0,
+    "availableDownCashYuan": 55332.97,
     "ledgerConnected": true,
     "ledgerSampleMonths": [
       "2026-06",
@@ -30,21 +30,21 @@
       "2026-11"
     ],
     "ledgerAvgIncomeYuan": 12423.17,
-    "ledgerAvgExpenseYuan": 10457.75,
-    "ledgerAvgNetYuan": 1965.41,
+    "ledgerAvgExpenseYuan": 11213.0,
+    "ledgerAvgNetYuan": 1210.17,
     "planIncomeYuan": 15000.0,
     "planExpenseYuan": 4800.0,
     "planNetYuan": 6800.0,
-    "effectiveMonthlyNetYuan": 1965.41,
+    "effectiveMonthlyNetYuan": 1210.17,
     "avgUpkeepYuan": 721.0,
     "reserveSavingsRatio": 0.2,
-    "comfortableMonthlyTotalYuan": 1572.33,
-    "comfortableMonthlyPaymentYuan": 851.33,
-    "maxMonthlyTotalYuan": 1965.41,
-    "maxMonthlyPaymentYuan": 1244.41,
+    "comfortableMonthlyTotalYuan": 968.13,
+    "comfortableMonthlyPaymentYuan": 247.13,
+    "maxMonthlyTotalYuan": 1210.17,
+    "maxMonthlyPaymentYuan": 489.17,
     "redLinePaymentYuan": 3000.0,
     "redLineTotalYuan": 4000.0,
-    "explanation": "按 2026-06—2026-11 实测月均净结余 ¥1,965，预留 20% 储蓄缓冲并扣除参考养车 ¥721/月，受月供红线 ¥3,000 约束。"
+    "explanation": "按 2026-06—2026-11 实测月均净结余 ¥1,210，预留 20% 储蓄缓冲并扣除参考养车 ¥721/月，受月供红线 ¥3,000 约束。"
   },
   "axes": [
     {
@@ -486,7 +486,7 @@
       "activeFinanceOptionId": "zero_interest",
       "recommendedFinanceOptionId": "zero_interest",
       "affordability": {
-        "monthlyBufferYuan": -686.03,
+        "monthlyBufferYuan": -1441.28,
         "upfrontGapYuan": 0.0,
         "firstPaymentGapYuan": 0.0,
         "monthsToSaveUpfront": 0,
@@ -729,7 +729,7 @@
       "activeFinanceOptionId": "standard",
       "recommendedFinanceOptionId": "standard",
       "affordability": {
-        "monthlyBufferYuan": -399.59,
+        "monthlyBufferYuan": -1154.84,
         "upfrontGapYuan": 0.0,
         "firstPaymentGapYuan": 0.0,
         "monthsToSaveUpfront": 0,
@@ -999,7 +999,7 @@
       "activeFinanceOptionId": "zero_interest",
       "recommendedFinanceOptionId": "zero_interest",
       "affordability": {
-        "monthlyBufferYuan": -1088.49,
+        "monthlyBufferYuan": -1843.74,
         "upfrontGapYuan": 0.0,
         "firstPaymentGapYuan": 0.0,
         "monthsToSaveUpfront": 0,
@@ -1223,7 +1223,7 @@
       "activeFinanceOptionId": "standard",
       "recommendedFinanceOptionId": "standard",
       "affordability": {
-        "monthlyBufferYuan": -706.14,
+        "monthlyBufferYuan": -1461.39,
         "upfrontGapYuan": 0.0,
         "firstPaymentGapYuan": 0.0,
         "monthsToSaveUpfront": 0,
@@ -1453,7 +1453,7 @@
       "activeFinanceOptionId": "zero_interest",
       "recommendedFinanceOptionId": "zero_interest",
       "affordability": {
-        "monthlyBufferYuan": -490.05,
+        "monthlyBufferYuan": -1245.3,
         "upfrontGapYuan": 0.0,
         "firstPaymentGapYuan": 0.0,
         "monthsToSaveUpfront": 0,
@@ -1722,7 +1722,7 @@
       "activeFinanceOptionId": "zero_interest",
       "recommendedFinanceOptionId": "zero_interest",
       "affordability": {
-        "monthlyBufferYuan": -404.74,
+        "monthlyBufferYuan": -1159.99,
         "upfrontGapYuan": 0.0,
         "firstPaymentGapYuan": 0.0,
         "monthsToSaveUpfront": 0,
@@ -1982,7 +1982,7 @@
       "activeFinanceOptionId": "zero_interest",
       "recommendedFinanceOptionId": "zero_interest",
       "affordability": {
-        "monthlyBufferYuan": -1166.75,
+        "monthlyBufferYuan": -1922.0,
         "upfrontGapYuan": 0.0,
         "firstPaymentGapYuan": 0.0,
         "monthsToSaveUpfront": 0,
@@ -2234,11 +2234,11 @@
       "activeFinanceOptionId": "zero_interest",
       "recommendedFinanceOptionId": "zero_interest",
       "affordability": {
-        "monthlyBufferYuan": 30.33,
+        "monthlyBufferYuan": -724.92,
         "upfrontGapYuan": 0.0,
         "firstPaymentGapYuan": 0.0,
         "monthsToSaveUpfront": 0,
-        "level": "tight"
+        "level": "over_budget"
       },
       "effectiveFinancePolicy": {
         "summary": "示例：2 年 0 息或 5 年低息",
@@ -2474,7 +2474,7 @@
       "activeFinanceOptionId": "standard",
       "recommendedFinanceOptionId": "standard",
       "affordability": {
-        "monthlyBufferYuan": -1190.97,
+        "monthlyBufferYuan": -1946.22,
         "upfrontGapYuan": 0.0,
         "firstPaymentGapYuan": 0.0,
         "monthsToSaveUpfront": 0,
@@ -2691,7 +2691,7 @@
       "activeFinanceOptionId": "zero_interest",
       "recommendedFinanceOptionId": "zero_interest",
       "affordability": {
-        "monthlyBufferYuan": -1309.95,
+        "monthlyBufferYuan": -2065.2,
         "upfrontGapYuan": 0.0,
         "firstPaymentGapYuan": 0.0,
         "monthsToSaveUpfront": 0,

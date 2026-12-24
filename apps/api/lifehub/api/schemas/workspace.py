@@ -7,6 +7,10 @@ from typing import Any
 from pydantic import Field
 
 from lifehub.api.common import CamelModel
+from lifehub.core.car_expenses import (
+    CarExpenseCategory, CarExpenseConfidence, CarExpenseGroup, CarExpenseMatchSource,
+    CarExpenseOverrideAction, CarExpenseRange,
+)
 from lifehub.core.car_garage import (
     AccessoryCategory, AccessoryPriority, AccessoryStatus, GarageEntryKind, GarageMode, GaragePitfallCategory,
     PowerKind, ScheduleCategory, ScheduleStatus,
@@ -303,3 +307,169 @@ class CarGarageEntryUpsertIn(CamelModel):
     payload: dict[str, Any]
 
 
+# ---- 汽车台 · 现用车手账（从收支账本自动汇总） ----
+class CarExpenseRuleSchema(CamelModel):
+    keyword: str = Field(min_length=1, max_length=64)
+    category: CarExpenseCategory
+
+
+class CarExpenseConfigIn(CamelModel):
+    vehicle_name: str = Field(default="当前现用车", max_length=120)
+    plate_label: str = Field(default="", max_length=32)
+    power_kind: PowerKind = "ice"
+    start_date: str = Field(default="", max_length=32)
+    odometer_start_km: int | None = Field(default=None, ge=0, le=2000000)
+    odometer_current_km: int | None = Field(default=None, ge=0, le=2000000)
+    monthly_budget_yuan: float = Field(default=0.0, ge=0)
+    include_categories: list[str] = Field(default_factory=list, max_length=30)
+    exclude_keywords: list[str] = Field(default_factory=list, max_length=50)
+    custom_rules: list[CarExpenseRuleSchema] = Field(default_factory=list, max_length=50)
+
+
+class CarExpenseConfigOut(CarExpenseConfigIn):
+    updated_at: str | None = None
+
+
+class CarExpenseOverrideIn(CamelModel):
+    content_key: str = Field(min_length=1, max_length=500)
+    action: CarExpenseOverrideAction = "include"
+    category: CarExpenseCategory | None = None
+    note: str = Field(default="", max_length=500)
+
+
+class CarExpenseCategoryBreakdownOut(CamelModel):
+    key: CarExpenseCategory
+    label: str
+    group: CarExpenseGroup
+    hint: str
+    suggested_extra: bool = False
+    amount_yuan: float
+    monthly_yuan: float
+    ratio: float
+    count: int
+    last_date: str | None = None
+    last_amount_yuan: float | None = None
+    has_data: bool = False
+
+
+class CarExpenseMonthlyPointOut(CamelModel):
+    month: str
+    total_yuan: float
+    tx_count: int
+    by_category: dict[str, float] = Field(default_factory=dict)
+
+
+class CarExpenseItemOut(CamelModel):
+    tx_id: int
+    content_key: str
+    date: str
+    time: str = ""
+    platform: str
+    platform_label: str
+    counterparty: str = ""
+    item: str = ""
+    summary: str = ""
+    ledger_category: str = ""
+    note: str = ""
+    gross_amount_yuan: float
+    aa_offset_yuan: float = 0.0
+    amount_yuan: float
+    expense_category: CarExpenseCategory
+    expense_category_label: str
+    match_source: CarExpenseMatchSource
+    confidence: CarExpenseConfidence
+    match_reason: str = ""
+    override_id: str | None = None
+    override_note: str = ""
+
+
+class CarExpenseExcludedItemOut(CamelModel):
+    tx_id: int
+    content_key: str
+    date: str
+    time: str = ""
+    platform: str
+    platform_label: str
+    counterparty: str = ""
+    item: str = ""
+    summary: str = ""
+    ledger_category: str = ""
+    note: str = ""
+    gross_amount_yuan: float
+    aa_offset_yuan: float = 0.0
+    amount_yuan: float
+    override_id: str | None = None
+    override_note: str = ""
+    match_reason: str = ""
+
+
+class CarExpenseQuery(CamelModel):
+    range: CarExpenseRange = "all"
+    year: int | None = Field(default=None, ge=2000, le=2100)
+    category: CarExpenseCategory | None = None
+
+
+class CarExpenseCandidateQuery(CamelModel):
+    q: str = Field(default="", max_length=100)
+    month: str = Field(default="", max_length=16)
+    limit: int = Field(default=30, ge=1, le=100)
+
+
+class CarExpenseCandidateOut(CamelModel):
+    tx_id: int
+    content_key: str
+    date: str
+    time: str = ""
+    platform: str
+    platform_label: str
+    counterparty: str = ""
+    item: str = ""
+    summary: str = ""
+    ledger_category: str = ""
+    note: str = ""
+    amount_yuan: float
+    status: str
+    expense_category: CarExpenseCategory | None = None
+    expense_category_label: str | None = None
+    match_reason: str = ""
+    override_id: str | None = None
+
+
+class CarExpenseCandidatesOut(CamelModel):
+    ledger_connected: bool
+    items: list[CarExpenseCandidateOut] = Field(default_factory=list)
+
+
+class CarExpenseWorkspaceOut(CamelModel):
+    ledger_connected: bool
+    config: CarExpenseConfigOut
+    available_years: list[int] = Field(default_factory=list)
+    active_range: CarExpenseRange
+    active_year: int | None = None
+    window_from: str | None = None
+    window_to: str | None = None
+    ledger_from: str | None = None
+    ledger_to: str | None = None
+    span_months: float
+    is_partial_year: bool = False
+    total_yuan: float
+    monthly_avg_yuan: float
+    annualized_yuan: float
+    tx_count: int
+    review_count: int
+    covered_category_count: int
+    total_category_count: int
+    included_override_count: int
+    excluded_override_count: int
+    fuel_and_charging_yuan: float
+    driven_km: int | None = None
+    cost_per_km_yuan: float | None = None
+    energy_cost_per_km_yuan: float | None = None
+    planned_monthly_yuan: float
+    compare_baseline_yuan: float
+    compare_baseline_label: str
+    vs_compare_diff_yuan: float
+    by_category: list[CarExpenseCategoryBreakdownOut]
+    monthly: list[CarExpenseMonthlyPointOut]
+    items: list[CarExpenseItemOut]
+    excluded_items: list[CarExpenseExcludedItemOut]

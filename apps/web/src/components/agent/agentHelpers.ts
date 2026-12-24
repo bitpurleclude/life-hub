@@ -51,6 +51,7 @@ export function queryKeysForAgentDomains(domains: AgentUiDomain[]): ReadonlyArra
       add(QUERY_KEYS.ledger.all)
       add(QUERY_KEYS.car.carsPrefix)
       add(QUERY_KEYS.car.radarPrefix)
+      add(QUERY_KEYS.car.garageExpensesPrefix)
       add(QUERY_KEYS.house.scenariosPrefix)
       add(QUERY_KEYS.house.calcPrefix)
       add(QUERY_KEYS.house.carHousePlanPrefix)
@@ -60,6 +61,7 @@ export function queryKeysForAgentDomains(domains: AgentUiDomain[]): ReadonlyArra
       add(QUERY_KEYS.car.rules)
       add(QUERY_KEYS.car.radarPrefix)
       add(QUERY_KEYS.car.garage)
+      add(QUERY_KEYS.car.garageExpensesPrefix)
       add(QUERY_KEYS.house.carHousePlanPrefix)
     } else if (d === 'house') {
       add(QUERY_KEYS.house.scenariosPrefix)

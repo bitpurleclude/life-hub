@@ -89,6 +89,20 @@
       "file": "examples/car-garage.json"
     },
     {
+      "name": "car-garage-expenses",
+      "method": "GET",
+      "path": "/api/v1/car/garage/expenses",
+      "exampleUrl": "/api/v1/car/garage/expenses?range=all",
+      "file": "examples/car-garage-expenses.json"
+    },
+    {
+      "name": "car-garage-expenses-candidates",
+      "method": "GET",
+      "path": "/api/v1/car/garage/expenses/candidates",
+      "exampleUrl": "/api/v1/car/garage/expenses/candidates?q=示例",
+      "file": "examples/car-garage-expenses-candidates.json"
+    },
+    {
       "name": "house-scenarios",
       "method": "GET",
       "path": "/api/v1/house/scenarios",

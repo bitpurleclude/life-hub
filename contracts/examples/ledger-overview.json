@@ -2,10 +2,10 @@
   "fromMonth": "2026-05",
   "toMonth": "2026-12",
   "totals": {
-    "spendYuan": 83008.72,
+    "spendYuan": 87660.22,
     "incomeYuan": 99463.5,
-    "netYuan": 16454.78,
-    "savingsRate": 0.1654,
+    "netYuan": 11803.28,
+    "savingsRate": 0.1187,
     "transferOutYuan": 10050.97,
     "transferInYuan": 10050.97,
     "balanceOpeningYuan": 9668.51,
@@ -15,37 +15,37 @@
     {
       "key": "jd",
       "label": "京东",
-      "count": 88,
-      "amountYuan": 40068.42,
-      "ratio": 0.48270133547415256
+      "count": 89,
+      "amountYuan": 40157.42,
+      "ratio": 0.4581031167843293
     },
     {
       "key": "alipay",
       "label": "支付宝",
-      "count": 336,
-      "amountYuan": 16537.81,
-      "ratio": 0.19922979176163663
+      "count": 341,
+      "amountYuan": 20535.31,
+      "ratio": 0.23426030644230644
+    },
+    {
+      "key": "wechat",
+      "label": "微信支付",
+      "count": 212,
+      "amountYuan": 10670.35,
+      "ratio": 0.12172397012008412
     },
     {
       "key": "bank",
       "label": "银行卡",
       "count": 40,
       "amountYuan": 10440.55,
-      "ratio": 0.12577654492202744
-    },
-    {
-      "key": "wechat",
-      "label": "微信支付",
-      "count": 208,
-      "amountYuan": 10105.35,
-      "ratio": 0.12173841495206769
+      "ratio": 0.11910248457053838
     },
     {
       "key": "meituan",
       "label": "美团",
       "count": 128,
       "amountYuan": 5856.59,
-      "ratio": 0.07055391289011564
+      "ratio": 0.06681012208274176
     }
   ],
   "byCategory": [
@@ -54,70 +54,77 @@
       "label": "数码电器",
       "count": 35,
       "amountYuan": 30883.75,
-      "ratio": 0.37205428538110213
+      "ratio": 0.3523120293332597
     },
     {
       "key": "服饰美容",
       "label": "服饰美容",
       "count": 80,
       "amountYuan": 9886.89,
-      "ratio": 0.11910664325386537
+      "ratio": 0.1127865068100445
     },
     {
       "key": "医疗健康",
       "label": "医疗健康",
       "count": 60,
       "amountYuan": 8906.52,
-      "ratio": 0.10729619731517363
+      "ratio": 0.10160275664377753
     },
     {
       "key": "餐饮美食",
       "label": "餐饮美食",
       "count": 240,
       "amountYuan": 8437.09,
-      "ratio": 0.10164100831816224
+      "ratio": 0.09624764802096093
+    },
+    {
+      "key": "其他支出",
+      "label": "其他支出",
+      "count": 39,
+      "amountYuan": 7045.47,
+      "ratio": 0.08037248822784154
     },
     {
       "key": "交通出行",
       "label": "交通出行",
-      "count": 104,
-      "amountYuan": 5950.38,
-      "ratio": 0.0716837941845146
+      "count": 109,
+      "amountYuan": 6132.88,
+      "ratio": 0.06996195081417775
     },
     {
       "key": "商超日用",
       "label": "商超日用",
-      "count": 84,
-      "amountYuan": 5081.83,
-      "ratio": 0.06122043563615967
+      "count": 85,
+      "amountYuan": 5170.83,
+      "ratio": 0.058987189400163495
     },
     {
       "key": "娱乐休闲",
       "label": "娱乐休闲",
       "count": 94,
       "amountYuan": 4877.65,
-      "ratio": 0.05876069405720266
+      "ratio": 0.05564268490314078
     },
     {
       "key": "通讯网络",
       "label": "通讯网络",
       "count": 57,
       "amountYuan": 4428.29,
-      "ratio": 0.0533472868874499
-    },
-    {
-      "key": "其他支出",
-      "label": "其他支出",
-      "count": 36,
-      "amountYuan": 2785.47,
-      "ratio": 0.03355635407942684
+      "ratio": 0.05051652847779757
     },
     {
       "key": "居家物业",
       "label": "居家物业",
       "count": 10,
       "amountYuan": 1770.85,
-      "ratio": 0.02133330088694296
+      "ratio": 0.020201295410848842
+    },
+    {
+      "key": "爱车养车",
+      "label": "爱车养车",
+      "count": 1,
+      "amountYuan": 120.0,
+      "ratio": 0.0013689219579873287
     }
   ],
   "monthly": [
@@ -131,51 +138,51 @@
     {
       "month": "2026-06",
       "incomeYuan": 12579.5,
-      "expenseYuan": 8423.29,
-      "netYuan": 4156.21,
-      "txCount": 102
+      "expenseYuan": 8461.29,
+      "netYuan": 4118.21,
+      "txCount": 103
     },
     {
       "month": "2026-07",
       "incomeYuan": 12345.0,
-      "expenseYuan": 9570.59,
-      "netYuan": 2774.41,
-      "txCount": 101
+      "expenseYuan": 9905.59,
+      "netYuan": 2439.41,
+      "txCount": 103
     },
     {
       "month": "2026-08",
       "incomeYuan": 12345.0,
-      "expenseYuan": 13841.26,
-      "netYuan": -1496.26,
-      "txCount": 101
+      "expenseYuan": 17701.26,
+      "netYuan": -5356.26,
+      "txCount": 102
     },
     {
       "month": "2026-09",
       "incomeYuan": 12579.5,
-      "expenseYuan": 11610.58,
-      "netYuan": 968.92,
-      "txCount": 102
+      "expenseYuan": 11755.08,
+      "netYuan": 824.42,
+      "txCount": 104
     },
     {
       "month": "2026-10",
       "incomeYuan": 12345.0,
-      "expenseYuan": 10643.42,
-      "netYuan": 1701.58,
-      "txCount": 101
+      "expenseYuan": 10732.42,
+      "netYuan": 1612.58,
+      "txCount": 102
     },
     {
       "month": "2026-11",
       "incomeYuan": 12345.0,
-      "expenseYuan": 8657.37,
-      "netYuan": 3687.63,
-      "txCount": 101
+      "expenseYuan": 8722.37,
+      "netYuan": 3622.63,
+      "txCount": 103
     },
     {
       "month": "2026-12",
       "incomeYuan": 12579.5,
-      "expenseYuan": 11128.95,
-      "netYuan": 1450.55,
-      "txCount": 102
+      "expenseYuan": 11248.95,
+      "netYuan": 1330.55,
+      "txCount": 103
     }
   ],
   "pendingCount": 8

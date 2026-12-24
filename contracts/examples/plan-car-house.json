@@ -24,8 +24,8 @@
   ],
   "policyWarnings": [],
   "baseline": {
-    "monthsToReady": 22,
-    "readyMonth": "2028-10"
+    "monthsToReady": 26,
+    "readyMonth": "2029-02"
   },
   "rows": [
     {
@@ -66,9 +66,9 @@
           "totalInterestYuan": 9040.57
         }
       ],
-      "monthsToReady": 109,
-      "readyMonth": "2036-01",
-      "delayMonths": 87
+      "monthsToReady": 270,
+      "readyMonth": "2049-06",
+      "delayMonths": 244
     },
     {
       "carId": "beichen-l7",
@@ -142,9 +142,9 @@
           "totalInterestYuan": 11130.07
         }
       ],
-      "monthsToReady": 130,
-      "readyMonth": "2037-10",
-      "delayMonths": 108
+      "monthsToReady": 330,
+      "readyMonth": "2054-06",
+      "delayMonths": 304
     },
     {
       "carId": "yuanshan-s5",
@@ -201,9 +201,9 @@
           "totalInterestYuan": 9946.02
         }
       ],
-      "monthsToReady": 116,
-      "readyMonth": "2036-08",
-      "delayMonths": 94
+      "monthsToReady": 283,
+      "readyMonth": "2050-07",
+      "delayMonths": 257
     },
     {
       "carId": "langjing-c2",
@@ -260,9 +260,9 @@
           "totalInterestYuan": 9465.44
         }
       ],
-      "monthsToReady": 110,
-      "readyMonth": "2036-02",
-      "delayMonths": 88
+      "monthsToReady": 270,
+      "readyMonth": "2049-06",
+      "delayMonths": 244
     },
     {
       "carId": "haifeng-x1",
@@ -319,9 +319,9 @@
           "totalInterestYuan": 6958.04
         }
       ],
-      "monthsToReady": 82,
-      "readyMonth": "2033-10",
-      "delayMonths": 60
+      "monthsToReady": 204,
+      "readyMonth": "2043-12",
+      "delayMonths": 178
     },
     {
       "carId": "yunling-t9",
@@ -361,9 +361,9 @@
           "totalInterestYuan": 10433.57
         }
       ],
-      "monthsToReady": 131,
-      "readyMonth": "2037-11",
-      "delayMonths": 109
+      "monthsToReady": 344,
+      "readyMonth": "2055-08",
+      "delayMonths": 318
     },
     {
       "carId": "shiguang-y2",
@@ -437,9 +437,9 @@
           "totalInterestYuan": 13219.57
         }
       ],
-      "monthsToReady": 158,
-      "readyMonth": "2040-02",
-      "delayMonths": 136
+      "monthsToReady": 401,
+      "readyMonth": "2060-05",
+      "delayMonths": 375
     },
     {
       "carId": "xingye-m5",
@@ -496,9 +496,9 @@
           "totalInterestYuan": 13923.03
         }
       ],
-      "monthsToReady": 172,
-      "readyMonth": "2041-04",
-      "delayMonths": 150
+      "monthsToReady": 489,
+      "readyMonth": "2067-09",
+      "delayMonths": 463
     },
     {
       "carId": "taoyuan-z3",
@@ -538,9 +538,9 @@
           "totalInterestYuan": 12523.07
         }
       ],
-      "monthsToReady": 172,
-      "readyMonth": "2041-04",
-      "delayMonths": 150
+      "monthsToReady": 530,
+      "readyMonth": "2071-02",
+      "delayMonths": 504
     },
     {
       "carId": "wangchuan-gt",
@@ -597,9 +597,9 @@
           "totalInterestYuan": 14612.57
         }
       ],
-      "monthsToReady": 175,
-      "readyMonth": "2041-07",
-      "delayMonths": 153
+      "monthsToReady": 444,
+      "readyMonth": "2063-12",
+      "delayMonths": 418
     }
   ],
   "assumptions": [

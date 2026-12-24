@@ -397,6 +397,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/car/garage/expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 现用车手账：从收支账本自动识别并汇总当前车辆实付开支（12 类覆盖与人工修正） */
+        get: operations["get_car_expenses_api_v1_car_garage_expenses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/car/garage/expenses/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 检索收支账本支出流水，供手动关联或排除现用车记录 */
+        get: operations["get_car_expense_candidates_api_v1_car_garage_expenses_candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/car/garage/expenses/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 更新现用车配置（车名、动力类型、起算日期、里程、月预算及自定义识别规则） */
+        put: operations["update_car_expense_config_api_v1_car_garage_expenses_config_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/car/garage/expenses/overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 手动调整单笔流水的现用车归类或排除（基于稳定 content_key，重导报表不丢失） */
+        put: operations["upsert_car_expense_override_api_v1_car_garage_expenses_overrides_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/car/garage/expenses/overrides/{override_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 移除指定流水的人工归类/排除覆盖，恢复自动识别 */
+        delete: operations["delete_car_expense_override_api_v1_car_garage_expenses_overrides__override_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plan/car-house": {
         parameters: {
             query?: never;
@@ -2545,6 +2630,449 @@ export interface components {
              * Format: date
              */
             asOf: string;
+        };
+        /** CarExpenseCandidateOut */
+        CarExpenseCandidateOut: {
+            /** Tx Id */
+            txId: number;
+            /** Content Key */
+            contentKey: string;
+            /** Date */
+            date: string;
+            /**
+             * Time
+             * @default
+             */
+            time: string;
+            /** Platform */
+            platform: string;
+            /** Platform Label */
+            platformLabel: string;
+            /**
+             * Counterparty
+             * @default
+             */
+            counterparty: string;
+            /**
+             * Item
+             * @default
+             */
+            item: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Ledger Category
+             * @default
+             */
+            ledgerCategory: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Amount Yuan */
+            amountYuan: number;
+            /** Status */
+            status: string;
+            /** Expense Category */
+            expenseCategory?: ("fuel" | "charging" | "wash" | "maintenance" | "repair" | "parking" | "insurance" | "toll" | "tax_inspection" | "violation_rescue" | "supplies" | "other") | null;
+            /** Expense Category Label */
+            expenseCategoryLabel?: string | null;
+            /**
+             * Match Reason
+             * @default
+             */
+            matchReason: string;
+            /** Override Id */
+            overrideId?: string | null;
+        };
+        /** CarExpenseCandidatesOut */
+        CarExpenseCandidatesOut: {
+            /** Ledger Connected */
+            ledgerConnected: boolean;
+            /** Items */
+            items?: components["schemas"]["CarExpenseCandidateOut"][];
+        };
+        /** CarExpenseCategoryBreakdownOut */
+        CarExpenseCategoryBreakdownOut: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "fuel" | "charging" | "wash" | "maintenance" | "repair" | "parking" | "insurance" | "toll" | "tax_inspection" | "violation_rescue" | "supplies" | "other";
+            /** Label */
+            label: string;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "energy" | "care" | "fixed" | "trip" | "other";
+            /** Hint */
+            hint: string;
+            /**
+             * Suggested Extra
+             * @default false
+             */
+            suggestedExtra: boolean;
+            /** Amount Yuan */
+            amountYuan: number;
+            /** Monthly Yuan */
+            monthlyYuan: number;
+            /** Ratio */
+            ratio: number;
+            /** Count */
+            count: number;
+            /** Last Date */
+            lastDate?: string | null;
+            /** Last Amount Yuan */
+            lastAmountYuan?: number | null;
+            /**
+             * Has Data
+             * @default false
+             */
+            hasData: boolean;
+        };
+        /** CarExpenseConfigIn */
+        CarExpenseConfigIn: {
+            /**
+             * Vehicle Name
+             * @default 当前现用车
+             */
+            vehicleName: string;
+            /**
+             * Plate Label
+             * @default
+             */
+            plateLabel: string;
+            /**
+             * Power Kind
+             * @default ice
+             * @enum {string}
+             */
+            powerKind: "bev" | "phev" | "ice";
+            /**
+             * Start Date
+             * @default
+             */
+            startDate: string;
+            /** Odometer Start Km */
+            odometerStartKm?: number | null;
+            /** Odometer Current Km */
+            odometerCurrentKm?: number | null;
+            /**
+             * Monthly Budget Yuan
+             * @default 0
+             */
+            monthlyBudgetYuan: number;
+            /** Include Categories */
+            includeCategories?: string[];
+            /** Exclude Keywords */
+            excludeKeywords?: string[];
+            /** Custom Rules */
+            customRules?: components["schemas"]["CarExpenseRuleSchema"][];
+        };
+        /** CarExpenseConfigOut */
+        CarExpenseConfigOut: {
+            /**
+             * Vehicle Name
+             * @default 当前现用车
+             */
+            vehicleName: string;
+            /**
+             * Plate Label
+             * @default
+             */
+            plateLabel: string;
+            /**
+             * Power Kind
+             * @default ice
+             * @enum {string}
+             */
+            powerKind: "bev" | "phev" | "ice";
+            /**
+             * Start Date
+             * @default
+             */
+            startDate: string;
+            /** Odometer Start Km */
+            odometerStartKm?: number | null;
+            /** Odometer Current Km */
+            odometerCurrentKm?: number | null;
+            /**
+             * Monthly Budget Yuan
+             * @default 0
+             */
+            monthlyBudgetYuan: number;
+            /** Include Categories */
+            includeCategories?: string[];
+            /** Exclude Keywords */
+            excludeKeywords?: string[];
+            /** Custom Rules */
+            customRules?: components["schemas"]["CarExpenseRuleSchema"][];
+            /** Updated At */
+            updatedAt?: string | null;
+        };
+        /** CarExpenseExcludedItemOut */
+        CarExpenseExcludedItemOut: {
+            /** Tx Id */
+            txId: number;
+            /** Content Key */
+            contentKey: string;
+            /** Date */
+            date: string;
+            /**
+             * Time
+             * @default
+             */
+            time: string;
+            /** Platform */
+            platform: string;
+            /** Platform Label */
+            platformLabel: string;
+            /**
+             * Counterparty
+             * @default
+             */
+            counterparty: string;
+            /**
+             * Item
+             * @default
+             */
+            item: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Ledger Category
+             * @default
+             */
+            ledgerCategory: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Gross Amount Yuan */
+            grossAmountYuan: number;
+            /**
+             * Aa Offset Yuan
+             * @default 0
+             */
+            aaOffsetYuan: number;
+            /** Amount Yuan */
+            amountYuan: number;
+            /** Override Id */
+            overrideId?: string | null;
+            /**
+             * Override Note
+             * @default
+             */
+            overrideNote: string;
+            /**
+             * Match Reason
+             * @default
+             */
+            matchReason: string;
+        };
+        /** CarExpenseItemOut */
+        CarExpenseItemOut: {
+            /** Tx Id */
+            txId: number;
+            /** Content Key */
+            contentKey: string;
+            /** Date */
+            date: string;
+            /**
+             * Time
+             * @default
+             */
+            time: string;
+            /** Platform */
+            platform: string;
+            /** Platform Label */
+            platformLabel: string;
+            /**
+             * Counterparty
+             * @default
+             */
+            counterparty: string;
+            /**
+             * Item
+             * @default
+             */
+            item: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Ledger Category
+             * @default
+             */
+            ledgerCategory: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Gross Amount Yuan */
+            grossAmountYuan: number;
+            /**
+             * Aa Offset Yuan
+             * @default 0
+             */
+            aaOffsetYuan: number;
+            /** Amount Yuan */
+            amountYuan: number;
+            /**
+             * Expense Category
+             * @enum {string}
+             */
+            expenseCategory: "fuel" | "charging" | "wash" | "maintenance" | "repair" | "parking" | "insurance" | "toll" | "tax_inspection" | "violation_rescue" | "supplies" | "other";
+            /** Expense Category Label */
+            expenseCategoryLabel: string;
+            /**
+             * Match Source
+             * @enum {string}
+             */
+            matchSource: "override" | "auto_category" | "auto_keyword";
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "high" | "review";
+            /**
+             * Match Reason
+             * @default
+             */
+            matchReason: string;
+            /** Override Id */
+            overrideId?: string | null;
+            /**
+             * Override Note
+             * @default
+             */
+            overrideNote: string;
+        };
+        /** CarExpenseMonthlyPointOut */
+        CarExpenseMonthlyPointOut: {
+            /** Month */
+            month: string;
+            /** Total Yuan */
+            totalYuan: number;
+            /** Tx Count */
+            txCount: number;
+            /** By Category */
+            byCategory?: {
+                [key: string]: number;
+            };
+        };
+        /** CarExpenseOverrideIn */
+        CarExpenseOverrideIn: {
+            /** Content Key */
+            contentKey: string;
+            /**
+             * Action
+             * @default include
+             * @enum {string}
+             */
+            action: "include" | "exclude";
+            /** Category */
+            category?: ("fuel" | "charging" | "wash" | "maintenance" | "repair" | "parking" | "insurance" | "toll" | "tax_inspection" | "violation_rescue" | "supplies" | "other") | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** CarExpenseRuleSchema */
+        CarExpenseRuleSchema: {
+            /** Keyword */
+            keyword: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "fuel" | "charging" | "wash" | "maintenance" | "repair" | "parking" | "insurance" | "toll" | "tax_inspection" | "violation_rescue" | "supplies" | "other";
+        };
+        /** CarExpenseWorkspaceOut */
+        CarExpenseWorkspaceOut: {
+            /** Ledger Connected */
+            ledgerConnected: boolean;
+            /** Config */
+            config: components["schemas"]["CarExpenseConfigOut"];
+            /** Available Years */
+            availableYears?: number[];
+            /**
+             * Active Range
+             * @enum {string}
+             */
+            activeRange: "all" | "12m" | "ytd" | "year";
+            /** Active Year */
+            activeYear?: number | null;
+            /** Window From */
+            windowFrom?: string | null;
+            /** Window To */
+            windowTo?: string | null;
+            /** Ledger From */
+            ledgerFrom?: string | null;
+            /** Ledger To */
+            ledgerTo?: string | null;
+            /** Span Months */
+            spanMonths: number;
+            /**
+             * Is Partial Year
+             * @default false
+             */
+            isPartialYear: boolean;
+            /** Total Yuan */
+            totalYuan: number;
+            /** Monthly Avg Yuan */
+            monthlyAvgYuan: number;
+            /** Annualized Yuan */
+            annualizedYuan: number;
+            /** Tx Count */
+            txCount: number;
+            /** Review Count */
+            reviewCount: number;
+            /** Covered Category Count */
+            coveredCategoryCount: number;
+            /** Total Category Count */
+            totalCategoryCount: number;
+            /** Included Override Count */
+            includedOverrideCount: number;
+            /** Excluded Override Count */
+            excludedOverrideCount: number;
+            /** Fuel And Charging Yuan */
+            fuelAndChargingYuan: number;
+            /** Driven Km */
+            drivenKm?: number | null;
+            /** Cost Per Km Yuan */
+            costPerKmYuan?: number | null;
+            /** Energy Cost Per Km Yuan */
+            energyCostPerKmYuan?: number | null;
+            /** Planned Monthly Yuan */
+            plannedMonthlyYuan: number;
+            /** Compare Baseline Yuan */
+            compareBaselineYuan: number;
+            /** Compare Baseline Label */
+            compareBaselineLabel: string;
+            /** Vs Compare Diff Yuan */
+            vsCompareDiffYuan: number;
+            /** By Category */
+            byCategory: components["schemas"]["CarExpenseCategoryBreakdownOut"][];
+            /** Monthly */
+            monthly: components["schemas"]["CarExpenseMonthlyPointOut"][];
+            /** Items */
+            items: components["schemas"]["CarExpenseItemOut"][];
+            /** Excluded Items */
+            excludedItems: components["schemas"]["CarExpenseExcludedItemOut"][];
         };
         /** CarFinanceCalcOut */
         CarFinanceCalcOut: {
@@ -7217,6 +7745,169 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CarGarageWorkspaceOut"];
+                };
+            };
+        };
+    };
+    get_car_expenses_api_v1_car_garage_expenses_get: {
+        parameters: {
+            query?: {
+                range?: "all" | "12m" | "ytd" | "year";
+                year?: number | null;
+                category?: ("fuel" | "charging" | "wash" | "maintenance" | "repair" | "parking" | "insurance" | "toll" | "tax_inspection" | "violation_rescue" | "supplies" | "other") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CarExpenseWorkspaceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_car_expense_candidates_api_v1_car_garage_expenses_candidates_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                month?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CarExpenseCandidatesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_car_expense_config_api_v1_car_garage_expenses_config_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CarExpenseConfigIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CarExpenseWorkspaceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_car_expense_override_api_v1_car_garage_expenses_overrides_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CarExpenseOverrideIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CarExpenseWorkspaceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_car_expense_override_api_v1_car_garage_expenses_overrides__override_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                override_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CarExpenseWorkspaceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

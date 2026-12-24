@@ -1175,6 +1175,294 @@
         }
       }
     },
+    "/api/v1/car/garage/expenses": {
+      "get": {
+        "tags": [
+          "car"
+        ],
+        "summary": "现用车手账：从收支账本自动识别并汇总当前车辆实付开支（12 类覆盖与人工修正）",
+        "operationId": "get_car_expenses_api_v1_car_garage_expenses_get",
+        "parameters": [
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "12m",
+                "ytd",
+                "year"
+              ],
+              "type": "string",
+              "title": "Range",
+              "default": "all"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 2000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "fuel",
+                    "charging",
+                    "wash",
+                    "maintenance",
+                    "repair",
+                    "parking",
+                    "insurance",
+                    "toll",
+                    "tax_inspection",
+                    "violation_rescue",
+                    "supplies",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CarExpenseWorkspaceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/car/garage/expenses/candidates": {
+      "get": {
+        "tags": [
+          "car"
+        ],
+        "summary": "检索收支账本支出流水，供手动关联或排除现用车记录",
+        "operationId": "get_car_expense_candidates_api_v1_car_garage_expenses_candidates_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "title": "Q",
+              "default": ""
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 16,
+              "title": "Month",
+              "default": ""
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "default": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CarExpenseCandidatesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/car/garage/expenses/config": {
+      "put": {
+        "tags": [
+          "car"
+        ],
+        "summary": "更新现用车配置（车名、动力类型、起算日期、里程、月预算及自定义识别规则）",
+        "operationId": "update_car_expense_config_api_v1_car_garage_expenses_config_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CarExpenseConfigIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CarExpenseWorkspaceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/car/garage/expenses/overrides": {
+      "put": {
+        "tags": [
+          "car"
+        ],
+        "summary": "手动调整单笔流水的现用车归类或排除（基于稳定 content_key，重导报表不丢失）",
+        "operationId": "upsert_car_expense_override_api_v1_car_garage_expenses_overrides_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CarExpenseOverrideIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CarExpenseWorkspaceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/car/garage/expenses/overrides/{override_id}": {
+      "delete": {
+        "tags": [
+          "car"
+        ],
+        "summary": "移除指定流水的人工归类/排除覆盖，恢复自动识别",
+        "operationId": "delete_car_expense_override_api_v1_car_garage_expenses_overrides__override_id__delete",
+        "parameters": [
+          {
+            "name": "override_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Override Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CarExpenseWorkspaceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plan/car-house": {
       "get": {
         "tags": [
@@ -7309,6 +7597,1050 @@
           "asOf"
         ],
         "title": "CarBrandOut"
+      },
+      "CarExpenseCandidateOut": {
+        "properties": {
+          "txId": {
+            "type": "integer",
+            "title": "Tx Id"
+          },
+          "contentKey": {
+            "type": "string",
+            "title": "Content Key"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "time": {
+            "type": "string",
+            "title": "Time",
+            "default": ""
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "platformLabel": {
+            "type": "string",
+            "title": "Platform Label"
+          },
+          "counterparty": {
+            "type": "string",
+            "title": "Counterparty",
+            "default": ""
+          },
+          "item": {
+            "type": "string",
+            "title": "Item",
+            "default": ""
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "default": ""
+          },
+          "ledgerCategory": {
+            "type": "string",
+            "title": "Ledger Category",
+            "default": ""
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          },
+          "amountYuan": {
+            "type": "number",
+            "title": "Amount Yuan"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "expenseCategory": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "fuel",
+                  "charging",
+                  "wash",
+                  "maintenance",
+                  "repair",
+                  "parking",
+                  "insurance",
+                  "toll",
+                  "tax_inspection",
+                  "violation_rescue",
+                  "supplies",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense Category"
+          },
+          "expenseCategoryLabel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense Category Label"
+          },
+          "matchReason": {
+            "type": "string",
+            "title": "Match Reason",
+            "default": ""
+          },
+          "overrideId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "txId",
+          "contentKey",
+          "date",
+          "platform",
+          "platformLabel",
+          "amountYuan",
+          "status"
+        ],
+        "title": "CarExpenseCandidateOut"
+      },
+      "CarExpenseCandidatesOut": {
+        "properties": {
+          "ledgerConnected": {
+            "type": "boolean",
+            "title": "Ledger Connected"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CarExpenseCandidateOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ledgerConnected"
+        ],
+        "title": "CarExpenseCandidatesOut"
+      },
+      "CarExpenseCategoryBreakdownOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "fuel",
+              "charging",
+              "wash",
+              "maintenance",
+              "repair",
+              "parking",
+              "insurance",
+              "toll",
+              "tax_inspection",
+              "violation_rescue",
+              "supplies",
+              "other"
+            ],
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "energy",
+              "care",
+              "fixed",
+              "trip",
+              "other"
+            ],
+            "title": "Group"
+          },
+          "hint": {
+            "type": "string",
+            "title": "Hint"
+          },
+          "suggestedExtra": {
+            "type": "boolean",
+            "title": "Suggested Extra",
+            "default": false
+          },
+          "amountYuan": {
+            "type": "number",
+            "title": "Amount Yuan"
+          },
+          "monthlyYuan": {
+            "type": "number",
+            "title": "Monthly Yuan"
+          },
+          "ratio": {
+            "type": "number",
+            "title": "Ratio"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "lastDate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Date"
+          },
+          "lastAmountYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Amount Yuan"
+          },
+          "hasData": {
+            "type": "boolean",
+            "title": "Has Data",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "group",
+          "hint",
+          "amountYuan",
+          "monthlyYuan",
+          "ratio",
+          "count"
+        ],
+        "title": "CarExpenseCategoryBreakdownOut"
+      },
+      "CarExpenseConfigIn": {
+        "properties": {
+          "vehicleName": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Vehicle Name",
+            "default": "当前现用车"
+          },
+          "plateLabel": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Plate Label",
+            "default": ""
+          },
+          "powerKind": {
+            "type": "string",
+            "enum": [
+              "bev",
+              "phev",
+              "ice"
+            ],
+            "title": "Power Kind",
+            "default": "ice"
+          },
+          "startDate": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Start Date",
+            "default": ""
+          },
+          "odometerStartKm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer Start Km"
+          },
+          "odometerCurrentKm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer Current Km"
+          },
+          "monthlyBudgetYuan": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Monthly Budget Yuan",
+            "default": 0.0
+          },
+          "includeCategories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Include Categories"
+          },
+          "excludeKeywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Exclude Keywords"
+          },
+          "customRules": {
+            "items": {
+              "$ref": "#/components/schemas/CarExpenseRuleSchema"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Custom Rules"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CarExpenseConfigIn"
+      },
+      "CarExpenseConfigOut": {
+        "properties": {
+          "vehicleName": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Vehicle Name",
+            "default": "当前现用车"
+          },
+          "plateLabel": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Plate Label",
+            "default": ""
+          },
+          "powerKind": {
+            "type": "string",
+            "enum": [
+              "bev",
+              "phev",
+              "ice"
+            ],
+            "title": "Power Kind",
+            "default": "ice"
+          },
+          "startDate": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Start Date",
+            "default": ""
+          },
+          "odometerStartKm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer Start Km"
+          },
+          "odometerCurrentKm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer Current Km"
+          },
+          "monthlyBudgetYuan": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Monthly Budget Yuan",
+            "default": 0.0
+          },
+          "includeCategories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Include Categories"
+          },
+          "excludeKeywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Exclude Keywords"
+          },
+          "customRules": {
+            "items": {
+              "$ref": "#/components/schemas/CarExpenseRuleSchema"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Custom Rules"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CarExpenseConfigOut"
+      },
+      "CarExpenseExcludedItemOut": {
+        "properties": {
+          "txId": {
+            "type": "integer",
+            "title": "Tx Id"
+          },
+          "contentKey": {
+            "type": "string",
+            "title": "Content Key"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "time": {
+            "type": "string",
+            "title": "Time",
+            "default": ""
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "platformLabel": {
+            "type": "string",
+            "title": "Platform Label"
+          },
+          "counterparty": {
+            "type": "string",
+            "title": "Counterparty",
+            "default": ""
+          },
+          "item": {
+            "type": "string",
+            "title": "Item",
+            "default": ""
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "default": ""
+          },
+          "ledgerCategory": {
+            "type": "string",
+            "title": "Ledger Category",
+            "default": ""
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          },
+          "grossAmountYuan": {
+            "type": "number",
+            "title": "Gross Amount Yuan"
+          },
+          "aaOffsetYuan": {
+            "type": "number",
+            "title": "Aa Offset Yuan",
+            "default": 0.0
+          },
+          "amountYuan": {
+            "type": "number",
+            "title": "Amount Yuan"
+          },
+          "overrideId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Id"
+          },
+          "overrideNote": {
+            "type": "string",
+            "title": "Override Note",
+            "default": ""
+          },
+          "matchReason": {
+            "type": "string",
+            "title": "Match Reason",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "txId",
+          "contentKey",
+          "date",
+          "platform",
+          "platformLabel",
+          "grossAmountYuan",
+          "amountYuan"
+        ],
+        "title": "CarExpenseExcludedItemOut"
+      },
+      "CarExpenseItemOut": {
+        "properties": {
+          "txId": {
+            "type": "integer",
+            "title": "Tx Id"
+          },
+          "contentKey": {
+            "type": "string",
+            "title": "Content Key"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "time": {
+            "type": "string",
+            "title": "Time",
+            "default": ""
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "platformLabel": {
+            "type": "string",
+            "title": "Platform Label"
+          },
+          "counterparty": {
+            "type": "string",
+            "title": "Counterparty",
+            "default": ""
+          },
+          "item": {
+            "type": "string",
+            "title": "Item",
+            "default": ""
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "default": ""
+          },
+          "ledgerCategory": {
+            "type": "string",
+            "title": "Ledger Category",
+            "default": ""
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          },
+          "grossAmountYuan": {
+            "type": "number",
+            "title": "Gross Amount Yuan"
+          },
+          "aaOffsetYuan": {
+            "type": "number",
+            "title": "Aa Offset Yuan",
+            "default": 0.0
+          },
+          "amountYuan": {
+            "type": "number",
+            "title": "Amount Yuan"
+          },
+          "expenseCategory": {
+            "type": "string",
+            "enum": [
+              "fuel",
+              "charging",
+              "wash",
+              "maintenance",
+              "repair",
+              "parking",
+              "insurance",
+              "toll",
+              "tax_inspection",
+              "violation_rescue",
+              "supplies",
+              "other"
+            ],
+            "title": "Expense Category"
+          },
+          "expenseCategoryLabel": {
+            "type": "string",
+            "title": "Expense Category Label"
+          },
+          "matchSource": {
+            "type": "string",
+            "enum": [
+              "override",
+              "auto_category",
+              "auto_keyword"
+            ],
+            "title": "Match Source"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "high",
+              "review"
+            ],
+            "title": "Confidence"
+          },
+          "matchReason": {
+            "type": "string",
+            "title": "Match Reason",
+            "default": ""
+          },
+          "overrideId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Id"
+          },
+          "overrideNote": {
+            "type": "string",
+            "title": "Override Note",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "txId",
+          "contentKey",
+          "date",
+          "platform",
+          "platformLabel",
+          "grossAmountYuan",
+          "amountYuan",
+          "expenseCategory",
+          "expenseCategoryLabel",
+          "matchSource",
+          "confidence"
+        ],
+        "title": "CarExpenseItemOut"
+      },
+      "CarExpenseMonthlyPointOut": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "totalYuan": {
+            "type": "number",
+            "title": "Total Yuan"
+          },
+          "txCount": {
+            "type": "integer",
+            "title": "Tx Count"
+          },
+          "byCategory": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "By Category"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "totalYuan",
+          "txCount"
+        ],
+        "title": "CarExpenseMonthlyPointOut"
+      },
+      "CarExpenseOverrideIn": {
+        "properties": {
+          "contentKey": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Content Key"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "include",
+              "exclude"
+            ],
+            "title": "Action",
+            "default": "include"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "fuel",
+                  "charging",
+                  "wash",
+                  "maintenance",
+                  "repair",
+                  "parking",
+                  "insurance",
+                  "toll",
+                  "tax_inspection",
+                  "violation_rescue",
+                  "supplies",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "contentKey"
+        ],
+        "title": "CarExpenseOverrideIn"
+      },
+      "CarExpenseRuleSchema": {
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Keyword"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "fuel",
+              "charging",
+              "wash",
+              "maintenance",
+              "repair",
+              "parking",
+              "insurance",
+              "toll",
+              "tax_inspection",
+              "violation_rescue",
+              "supplies",
+              "other"
+            ],
+            "title": "Category"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "keyword",
+          "category"
+        ],
+        "title": "CarExpenseRuleSchema"
+      },
+      "CarExpenseWorkspaceOut": {
+        "properties": {
+          "ledgerConnected": {
+            "type": "boolean",
+            "title": "Ledger Connected"
+          },
+          "config": {
+            "$ref": "#/components/schemas/CarExpenseConfigOut",
+            "title": "Config"
+          },
+          "availableYears": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Available Years"
+          },
+          "activeRange": {
+            "type": "string",
+            "enum": [
+              "all",
+              "12m",
+              "ytd",
+              "year"
+            ],
+            "title": "Active Range"
+          },
+          "activeYear": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Year"
+          },
+          "windowFrom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window From"
+          },
+          "windowTo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window To"
+          },
+          "ledgerFrom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ledger From"
+          },
+          "ledgerTo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ledger To"
+          },
+          "spanMonths": {
+            "type": "number",
+            "title": "Span Months"
+          },
+          "isPartialYear": {
+            "type": "boolean",
+            "title": "Is Partial Year",
+            "default": false
+          },
+          "totalYuan": {
+            "type": "number",
+            "title": "Total Yuan"
+          },
+          "monthlyAvgYuan": {
+            "type": "number",
+            "title": "Monthly Avg Yuan"
+          },
+          "annualizedYuan": {
+            "type": "number",
+            "title": "Annualized Yuan"
+          },
+          "txCount": {
+            "type": "integer",
+            "title": "Tx Count"
+          },
+          "reviewCount": {
+            "type": "integer",
+            "title": "Review Count"
+          },
+          "coveredCategoryCount": {
+            "type": "integer",
+            "title": "Covered Category Count"
+          },
+          "totalCategoryCount": {
+            "type": "integer",
+            "title": "Total Category Count"
+          },
+          "includedOverrideCount": {
+            "type": "integer",
+            "title": "Included Override Count"
+          },
+          "excludedOverrideCount": {
+            "type": "integer",
+            "title": "Excluded Override Count"
+          },
+          "fuelAndChargingYuan": {
+            "type": "number",
+            "title": "Fuel And Charging Yuan"
+          },
+          "drivenKm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driven Km"
+          },
+          "costPerKmYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Km Yuan"
+          },
+          "energyCostPerKmYuan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy Cost Per Km Yuan"
+          },
+          "plannedMonthlyYuan": {
+            "type": "number",
+            "title": "Planned Monthly Yuan"
+          },
+          "compareBaselineYuan": {
+            "type": "number",
+            "title": "Compare Baseline Yuan"
+          },
+          "compareBaselineLabel": {
+            "type": "string",
+            "title": "Compare Baseline Label"
+          },
+          "vsCompareDiffYuan": {
+            "type": "number",
+            "title": "Vs Compare Diff Yuan"
+          },
+          "byCategory": {
+            "items": {
+              "$ref": "#/components/schemas/CarExpenseCategoryBreakdownOut"
+            },
+            "type": "array",
+            "title": "By Category"
+          },
+          "monthly": {
+            "items": {
+              "$ref": "#/components/schemas/CarExpenseMonthlyPointOut"
+            },
+            "type": "array",
+            "title": "Monthly"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CarExpenseItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "excludedItems": {
+            "items": {
+              "$ref": "#/components/schemas/CarExpenseExcludedItemOut"
+            },
+            "type": "array",
+            "title": "Excluded Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ledgerConnected",
+          "config",
+          "activeRange",
+          "spanMonths",
+          "totalYuan",
+          "monthlyAvgYuan",
+          "annualizedYuan",
+          "txCount",
+          "reviewCount",
+          "coveredCategoryCount",
+          "totalCategoryCount",
+          "includedOverrideCount",
+          "excludedOverrideCount",
+          "fuelAndChargingYuan",
+          "plannedMonthlyYuan",
+          "compareBaselineYuan",
+          "compareBaselineLabel",
+          "vsCompareDiffYuan",
+          "byCategory",
+          "monthly",
+          "items",
+          "excludedItems"
+        ],
+        "title": "CarExpenseWorkspaceOut"
       },
       "CarFinanceCalcOut": {
         "properties": {

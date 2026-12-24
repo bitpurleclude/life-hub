@@ -660,6 +660,42 @@ class Ledger(BaseSQLiteStore):
     def day_items(self, day: str) -> list[dict]:
         return self.scoped(f"t.tx_time LIKE ? AND {EFF_DIRECTION} IN ('expense','income')", (f"{day}%",), order="t.tx_time, t.id")
 
+    def expense_rows_for_classification(self) -> list[dict]:
+        """返回全部有效支出流水（含稳定 content_key、原始金额与 AA 净额），供用车手账等跨模块归类。"""
+        rows = self.q(
+            f"SELECT t.id, t.content_key, t.platform, t.tx_time, t.amount, t.summary, t.counterparty, t.item, "
+            f"t.pay_method, t.source, {EFF} FROM transactions t {TX_JOIN} "
+            f"WHERE {EFF_DIRECTION}='expense' ORDER BY t.tx_time DESC, t.id DESC"
+        )
+        out: list[dict] = []
+        for r in rows:
+            gross = round_fen(max(0.0, -float(r["amount"] or 0.0)))
+            aa_off = round_fen(max(0.0, float(r.get("eff_aa_offset_yuan") or 0.0)))
+            net = round_fen(max(0.0, gross - aa_off))
+            ckey = r.get("content_key") or make_content_key(
+                r["platform"], r["tx_time"], float(r["amount"] or 0.0), r.get("counterparty"), r.get("item"), 1
+            )
+            out.append({
+                "tx_id": int(r["id"]),
+                "content_key": str(ckey),
+                "platform": str(r["platform"]),
+                "platform_label": PLATFORM_LABELS.get(r["platform"], r["platform"]),
+                "tx_time": str(r["tx_time"]),
+                "date": str(r["tx_time"])[:10],
+                "time": str(r["tx_time"])[11:16],
+                "gross_amount_yuan": gross,
+                "aa_offset_yuan": aa_off,
+                "amount_yuan": net,
+                "summary": str(r.get("summary") or ""),
+                "counterparty": str(r.get("counterparty") or ""),
+                "item": str(r.get("item") or ""),
+                "pay_method": str(r.get("pay_method") or ""),
+                "ledger_category": str(r.get("eff_category") or "未分类"),
+                "note": str(r.get("eff_note") or ""),
+                "source": str(r.get("source") or ""),
+            })
+        return out
+
     def panorama(self) -> dict:
         """按 年 → 月 → 日 三层聚合收支（累加保留原始浮点数，输出边界统一舍入一次）。"""
         rows = self.q(

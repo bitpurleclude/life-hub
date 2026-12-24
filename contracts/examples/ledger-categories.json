@@ -64,31 +64,38 @@
       "note": "话费、流量、会员"
     },
     {
-      "name": "其他支出",
+      "name": "爱车养车",
       "kind": "expense",
       "star": false,
       "displayOrder": 9,
+      "note": "洗车、保养、维修、车险、停车"
+    },
+    {
+      "name": "其他支出",
+      "kind": "expense",
+      "star": false,
+      "displayOrder": 10,
       "note": "没有归入以上类目的支出"
     },
     {
       "name": "工资收入",
       "kind": "income",
       "star": false,
-      "displayOrder": 10,
+      "displayOrder": 11,
       "note": "工资、奖金"
     },
     {
       "name": "其他收入",
       "kind": "income",
       "star": false,
-      "displayOrder": 11,
+      "displayOrder": 12,
       "note": "退款之外的零星收入"
     },
     {
       "name": "划转还款",
       "kind": "transfer",
       "star": false,
-      "displayOrder": 12,
+      "displayOrder": 13,
       "note": "还款、账户间划转，不计收支"
     }
   ]

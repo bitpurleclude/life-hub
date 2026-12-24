@@ -69,7 +69,7 @@
     "cashAsOf": "2026-12-15",
     "cashYuan": 88971.98,
     "monthlySaveSourceLabel": "账本近 6 个完整月均净结余",
-    "monthlySaveYuan": 1965.41,
+    "monthlySaveYuan": 1210.17,
     "ledgerSampleMonths": [
       "2026-06",
       "2026-07",
@@ -79,8 +79,8 @@
       "2026-11"
     ],
     "ledgerAvgIncomeYuan": 12423.17,
-    "ledgerAvgExpenseYuan": 10457.75,
-    "ledgerAvgNetYuan": 1965.41,
+    "ledgerAvgExpenseYuan": 11213.0,
+    "ledgerAvgNetYuan": 1210.17,
     "planCashYuan": 80000.0,
     "planMonthlySaveYuan": 6800.0,
     "fundBalanceYuan": 30000.0,

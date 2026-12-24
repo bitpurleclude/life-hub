@@ -38,6 +38,8 @@ EXAMPLES = [
     ("car-finance", "GET", "/car/finance", "/car/finance?priceYuan=150000&downPayment=0.3&plan=A"),
     ("car-radar", "GET", "/car/radar", "/car/radar?downPayment=0.3&plan=A"),
     ("car-garage", "GET", "/car/garage", None),
+    ("car-garage-expenses", "GET", "/car/garage/expenses", "/car/garage/expenses?range=all"),
+    ("car-garage-expenses-candidates", "GET", "/car/garage/expenses/candidates", "/car/garage/expenses/candidates?q=示例"),
     ("house-scenarios", "GET", "/house/scenarios", None),
     ("house-calc", "GET", "/house/calc", "/house/calc?cashYuan=100000&monthlySaveYuan=6000"),
     ("house-renovation", "GET", "/house/renovation", None),

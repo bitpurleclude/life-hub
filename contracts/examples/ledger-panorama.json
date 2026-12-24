@@ -3,10 +3,10 @@
   "years": [
     {
       "year": 2026,
-      "expenseYuan": 83008.72,
+      "expenseYuan": 87660.22,
       "incomeYuan": 99463.5,
-      "netYuan": 16454.78,
-      "txCount": 811,
+      "netYuan": 11803.28,
+      "txCount": 821,
       "activeMonths": 8,
       "months": [
         {
@@ -203,10 +203,10 @@
         {
           "month": 6,
           "key": "2026-06",
-          "expenseYuan": 8423.29,
+          "expenseYuan": 8461.29,
           "incomeYuan": 12579.5,
-          "netYuan": 4156.21,
-          "txCount": 102,
+          "netYuan": 4118.21,
+          "txCount": 103,
           "days": {
             "1": {
               "expenseYuan": 377.34,
@@ -264,9 +264,9 @@
               "txCount": 3
             },
             "12": {
-              "expenseYuan": 87.63,
+              "expenseYuan": 125.63,
               "incomeYuan": 0.0,
-              "txCount": 4
+              "txCount": 5
             },
             "13": {
               "expenseYuan": 81.38,
@@ -363,10 +363,10 @@
         {
           "month": 7,
           "key": "2026-07",
-          "expenseYuan": 9570.59,
+          "expenseYuan": 9905.59,
           "incomeYuan": 12345.0,
-          "netYuan": 2774.41,
-          "txCount": 101,
+          "netYuan": 2439.41,
+          "txCount": 103,
           "days": {
             "1": {
               "expenseYuan": 96.54,
@@ -404,9 +404,9 @@
               "txCount": 7
             },
             "8": {
-              "expenseYuan": 1100.67,
+              "expenseYuan": 1420.67,
               "incomeYuan": 0.0,
-              "txCount": 5
+              "txCount": 6
             },
             "9": {
               "expenseYuan": 306.03,
@@ -489,9 +489,9 @@
               "txCount": 5
             },
             "26": {
-              "expenseYuan": 1413.41,
+              "expenseYuan": 1428.41,
               "incomeYuan": 0.0,
-              "txCount": 4
+              "txCount": 5
             },
             "27": {
               "expenseYuan": 35.64,
@@ -523,10 +523,10 @@
         {
           "month": 8,
           "key": "2026-08",
-          "expenseYuan": 13841.26,
+          "expenseYuan": 17701.26,
           "incomeYuan": 12345.0,
-          "netYuan": -1496.26,
-          "txCount": 101,
+          "netYuan": -5356.26,
+          "txCount": 102,
           "days": {
             "2": {
               "expenseYuan": 1715.94,
@@ -614,9 +614,9 @@
               "txCount": 2
             },
             "19": {
-              "expenseYuan": 67.09,
+              "expenseYuan": 3927.09,
               "incomeYuan": 0.0,
-              "txCount": 2
+              "txCount": 3
             },
             "20": {
               "expenseYuan": 39.44,
@@ -678,10 +678,10 @@
         {
           "month": 9,
           "key": "2026-09",
-          "expenseYuan": 11610.58,
+          "expenseYuan": 11755.08,
           "incomeYuan": 12579.5,
-          "netYuan": 968.92,
-          "txCount": 102,
+          "netYuan": 824.42,
+          "txCount": 104,
           "days": {
             "1": {
               "expenseYuan": 144.22,
@@ -704,9 +704,9 @@
               "txCount": 2
             },
             "5": {
-              "expenseYuan": 57.84,
+              "expenseYuan": 137.84,
               "incomeYuan": 0.0,
-              "txCount": 2
+              "txCount": 3
             },
             "6": {
               "expenseYuan": 1772.26,
@@ -819,9 +819,9 @@
               "txCount": 2
             },
             "28": {
-              "expenseYuan": 52.94,
+              "expenseYuan": 117.44,
               "incomeYuan": 0.0,
-              "txCount": 1
+              "txCount": 2
             },
             "29": {
               "expenseYuan": 2357.07,
@@ -838,10 +838,10 @@
         {
           "month": 10,
           "key": "2026-10",
-          "expenseYuan": 10643.42,
+          "expenseYuan": 10732.42,
           "incomeYuan": 12345.0,
-          "netYuan": 1701.58,
-          "txCount": 101,
+          "netYuan": 1612.58,
+          "txCount": 102,
           "days": {
             "1": {
               "expenseYuan": 75.18,
@@ -909,9 +909,9 @@
               "txCount": 7
             },
             "14": {
-              "expenseYuan": 132.34,
+              "expenseYuan": 221.34,
               "incomeYuan": 0.0,
-              "txCount": 3
+              "txCount": 4
             },
             "15": {
               "expenseYuan": 221.52,
@@ -998,10 +998,10 @@
         {
           "month": 11,
           "key": "2026-11",
-          "expenseYuan": 8657.37,
+          "expenseYuan": 8722.37,
           "incomeYuan": 12345.0,
-          "netYuan": 3687.63,
-          "txCount": 101,
+          "netYuan": 3622.63,
+          "txCount": 103,
           "days": {
             "1": {
               "expenseYuan": 308.83,
@@ -1009,9 +1009,9 @@
               "txCount": 6
             },
             "2": {
-              "expenseYuan": 1983.7,
+              "expenseYuan": 2028.7,
               "incomeYuan": 0.0,
-              "txCount": 5
+              "txCount": 6
             },
             "3": {
               "expenseYuan": 102.35,
@@ -1084,9 +1084,9 @@
               "txCount": 6
             },
             "18": {
-              "expenseYuan": 529.0,
+              "expenseYuan": 549.0,
               "incomeYuan": 0.0,
-              "txCount": 4
+              "txCount": 5
             },
             "19": {
               "expenseYuan": 69.44,
@@ -1153,15 +1153,15 @@
         {
           "month": 12,
           "key": "2026-12",
-          "expenseYuan": 11128.95,
+          "expenseYuan": 11248.95,
           "incomeYuan": 12579.5,
-          "netYuan": 1450.55,
-          "txCount": 102,
+          "netYuan": 1330.55,
+          "txCount": 103,
           "days": {
             "1": {
-              "expenseYuan": 428.38,
+              "expenseYuan": 548.38,
               "incomeYuan": 0.0,
-              "txCount": 8
+              "txCount": 9
             },
             "2": {
               "expenseYuan": 772.17,
@@ -1219,21 +1219,21 @@
     }
   ],
   "totals": {
-    "expenseYuan": 83008.72,
+    "expenseYuan": 87660.22,
     "incomeYuan": 99463.5,
-    "netYuan": 16454.78,
-    "txCount": 811,
+    "netYuan": 11803.28,
+    "txCount": 821,
     "years": 1,
     "activeMonths": 8,
-    "monthlyAvgYuan": 10376.09,
+    "monthlyAvgYuan": 10957.53,
     "peakMonth": {
       "key": "2026-08",
-      "expenseYuan": 13841.26,
-      "count": 101
+      "expenseYuan": 17701.26,
+      "count": 102
     },
     "peakYear": {
       "year": 2026,
-      "expenseYuan": 83008.72
+      "expenseYuan": 87660.22
     },
     "rangeLabel": "2026.05 — 2026.12",
     "firstMonth": "2026-05",

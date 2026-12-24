@@ -5,7 +5,7 @@
   "txCount": 2,
   "items": [
     {
-      "id": 672,
+      "id": 680,
       "platform": "bank",
       "platformLabel": "银行卡",
       "accountKey": "",
@@ -36,7 +36,7 @@
       "links": []
     },
     {
-      "id": 673,
+      "id": 681,
       "platform": "wechat",
       "platformLabel": "微信支付",
       "accountKey": "",

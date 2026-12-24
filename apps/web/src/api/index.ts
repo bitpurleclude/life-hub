@@ -27,6 +27,10 @@ import type {
   BillUploadItemOut,
   BillUploadResultOut,
   CachePurgeOut,
+  CarExpenseCandidatesOut,
+  CarExpenseConfigIn,
+  CarExpenseOverrideIn,
+  CarExpenseWorkspaceOut,
   CarFinanceOut,
   CarGarageEntryUpsertIn,
   CarGarageProfileIn,
@@ -660,6 +664,34 @@ export function deleteCarGarageEntry(entryId: string): Promise<CarGarageWorkspac
 
 export function resetCarGarage(): Promise<CarGarageWorkspaceOut> {
   return api.POST('/api/v1/car/garage/reset')
+}
+
+export type CarExpensesQuery = NonNullable<operations['get_car_expenses_api_v1_car_garage_expenses_get']['parameters']['query']>
+export type CarExpenseCandidatesQuery = NonNullable<operations['get_car_expense_candidates_api_v1_car_garage_expenses_candidates_get']['parameters']['query']>
+
+export function fetchCarExpenses(params?: CarExpensesQuery, signal?: AbortSignal): Promise<CarExpenseWorkspaceOut> {
+  return api.GET('/api/v1/car/garage/expenses', { query: params, signal })
+}
+
+export function fetchCarExpenseCandidates(
+  params?: CarExpenseCandidatesQuery,
+  signal?: AbortSignal,
+): Promise<CarExpenseCandidatesOut> {
+  return api.GET('/api/v1/car/garage/expenses/candidates', { query: params, signal })
+}
+
+export function saveCarExpenseConfig(body: CarExpenseConfigIn): Promise<CarExpenseWorkspaceOut> {
+  return api.PUT('/api/v1/car/garage/expenses/config', { body })
+}
+
+export function upsertCarExpenseOverride(body: CarExpenseOverrideIn): Promise<CarExpenseWorkspaceOut> {
+  return api.PUT('/api/v1/car/garage/expenses/overrides', { body })
+}
+
+export function deleteCarExpenseOverride(overrideId: string): Promise<CarExpenseWorkspaceOut> {
+  return api.DELETE('/api/v1/car/garage/expenses/overrides/{override_id}', {
+    params: { override_id: overrideId },
+  })
 }
 
 // ================================================================ Agent 与缓存观测

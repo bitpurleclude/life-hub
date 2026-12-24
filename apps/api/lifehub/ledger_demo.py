@@ -18,7 +18,8 @@ CATEGORY_SEED = [
     ("商超日用", "expense", "超市、便利店、日用"), ("居家物业", "expense", "物业、水电、宽带"),
     ("医疗健康", "expense", "药房、诊所、医院"), ("数码电器", "expense", "数码、家电、订阅"),
     ("服饰美容", "expense", "服装、理发、护肤"), ("娱乐休闲", "expense", "电影、运动、演出"),
-    ("通讯网络", "expense", "话费、流量、会员"), ("其他支出", "expense", "没有归入以上类目的支出"),
+    ("通讯网络", "expense", "话费、流量、会员"), ("爱车养车", "expense", "洗车、保养、维修、车险、停车"),
+    ("其他支出", "expense", "没有归入以上类目的支出"),
     ("工资收入", "income", "工资、奖金"), ("其他收入", "income", "退款之外的零星收入"),
     ("划转还款", "transfer", "还款、账户间划转，不计收支"),
 ]
@@ -93,6 +94,35 @@ def seed_demo(ledger: Ledger) -> Ledger:
                 else:
                     tx(f"{y}-{m:02d}-{day:02d}", hhmm, platform, -amount, category, category, cp, f"{cp}消费", "expense",
                        f"rule#N:{cp}" if rng.random() < 0.6 else "builtin:平台分类")
+    rows.sort(key=lambda r: r["tx_time"])
+    # 补充固定虚构现用车相关流水（洗车/保养/维修/停车/车险/高速ETC/用品配件/待复核），不改动随机序列
+    sample_vehicle_rows = [
+        ("2026-06-12", "10:15", "alipay", -38.0, "交通出行", "洗车", "示例洗车店", "精洗车身与内饰吸尘", "expense"),
+        ("2026-07-08", "14:20", "wechat", -320.0, "其他支出", "保养", "示例养车工坊", "常规小保养机油机滤更换", "expense"),
+        ("2026-07-26", "18:45", "alipay", -15.0, "交通出行", "停车费", "示例购物中心停车场", "临时停车缴费", "expense"),
+        ("2026-08-19", "09:10", "alipay", -3860.0, "其他支出", "车险续保", "示例车险渠道", "交强险+商业车险年度保单", "expense"),
+        ("2026-09-05", "16:30", "wechat", -80.0, "其他支出", "补胎", "示例汽修厂", "右后轮扎钉补胎与动平衡", "expense"),
+        ("2026-09-28", "20:05", "alipay", -64.5, "交通出行", "通行费", "示例高速ETC", "高速通行费自动扣费", "expense"),
+        ("2026-10-14", "11:40", "jd", -89.0, "商超日用", "汽车用品", "示例汽车用品旗舰店", "四季防冻玻璃水与硅胶雨刮片", "expense"),
+        ("2026-11-02", "15:12", "wechat", -45.0, "交通出行", "洗车", "示例自助洗车点", "自助洗车充值与精洗", "expense"),
+        ("2026-11-18", "17:50", "alipay", -20.0, "交通出行", "停车费", "示例景区停车场", "周末出游临时停车费", "expense"),
+        ("2026-12-01", "12:18", "wechat", -120.0, "爱车养车", "汽车服务", "示例汽车服务中心", "门店扫码付款", "expense"),
+    ]
+    for day_s, hhmm_s, plat_s, amt_s, cat_s, sum_s, cp_s, item_s, dir_s in sample_vehicle_rows:
+        rows.append({
+            "tx_time": f"{day_s} {hhmm_s}:00",
+            "platform": plat_s,
+            "amount": round(amt_s, 2),
+            "summary": sum_s,
+            "counterparty": cp_s,
+            "item": item_s,
+            "direction": dir_s,
+            "category_auto": cat_s,
+            "classify_by": "builtin:平台分类",
+            "source": "import",
+            "import_id": 1,
+            "flags": {},
+        })
     rows.sort(key=lambda r: r["tx_time"])
     balance = DEMO_OPENING_BALANCE
     refund_pairs: list[tuple[int, int]] = []

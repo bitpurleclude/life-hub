@@ -20,6 +20,9 @@ export const QUERY_KEYS = {
     radarPrefix: ['car-radar'] as const,
     financeCustomPrefix: ['car-finance-custom'] as const,
     garage: ['car-garage'] as const,
+    garageExpensesPrefix: ['car-garage-expenses'] as const,
+    garageExpenses: (params?: { range?: string; year?: number | null; category?: string | null }) =>
+      ['car-garage-expenses', params?.range ?? 'all', params?.year ?? null, params?.category ?? null] as const,
   },
 
   house: {

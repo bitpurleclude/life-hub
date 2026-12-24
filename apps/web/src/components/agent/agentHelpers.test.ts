@@ -28,6 +28,7 @@ describe('agentHelpers', () => {
     expect(serialized).toContain('["car-rules"]')
     expect(serialized).toContain('["car-radar"]')
     expect(serialized).toContain('["car-garage"]')
+    expect(serialized).toContain('["car-garage-expenses"]')
     expect(serialized).toContain('["house-scenarios"]')
     expect(serialized).toContain('["house-calc"]')
     expect(serialized).toContain('["car-house-plan"]')

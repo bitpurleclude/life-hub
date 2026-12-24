@@ -114,8 +114,10 @@ def parse_money(raw: str | None) -> float | None:
 
 
 def is_cmb_statement(doc: EmailDocument) -> bool:
-    """判断邮件是否为招商银行信用卡电子账单（兼容转发邮件，不依赖外层发件人）。"""
+    """判断邮件是否为招商银行信用卡电子账单（兼容转发邮件，不依赖外层发件人；排除每日信用管家）。"""
     haystack = "\n".join((doc.sender, doc.subject, doc.normalized_subject, doc.html_body[:8000], doc.text_body[:4000]))
+    if "每日信用管家" in doc.normalized_subject or "每日信用管家" in haystack:
+        return False
     has_cmb = ("招商银行" in haystack) or ("cmbchina.com" in haystack.lower())
     has_bill = any(k in haystack for k in ("信用卡电子账单", "电子账单", "本期应还金额", "本期应还款额", "招商银行信用卡"))
     return has_cmb and has_bill

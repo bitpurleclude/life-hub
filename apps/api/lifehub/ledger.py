@@ -1182,6 +1182,7 @@ class Ledger(BaseSQLiteStore):
     ) -> dict:
         """原子写入已核平的银行对账单与明细，自动套用分类规则并建立还款/退款/跨源去重关联。"""
         import hashlib
+        import re
         from lifehub.core.statements.reconcile import (
             match_cross_source_duplicates,
             match_refunds,
@@ -1817,6 +1818,7 @@ class Ledger(BaseSQLiteStore):
     ) -> dict:
         """全渠道原子写入已核平账单批次，并执行方案 A 双向跨源消重与勾稽。"""
         import hashlib
+        import re
 
         now_ts = datetime.now().isoformat(timespec="seconds")
         em = email_meta or {}
@@ -2079,8 +2081,8 @@ class Ledger(BaseSQLiteStore):
                     existing_orders.add((tx.channel, tx.order_no))
                 rows_new += 1
 
-            # 同步维护旧 bill_statements 表（针对信用卡账单，保证旧 /statements 兼容）
-            if batch.channel in {"cmb_credit", "icbc_credit"}:
+            # 同步维护旧 bill_statements 表（仅限月度信用卡账单 YYYY-MM，避免每日提醒污染）
+            if batch.channel in {"cmb_credit", "icbc_credit"} and re.fullmatch(r"\d{4}-\d{2}", batch.bill_period or ""):
                 st_hit = self.conn.execute("SELECT id FROM bill_statements WHERE eml_sha256=?", (file_sha256,)).fetchone()
                 if st_hit is None:
                     self.conn.execute(

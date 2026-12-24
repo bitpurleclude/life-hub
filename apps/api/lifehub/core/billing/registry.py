@@ -17,6 +17,10 @@ from lifehub.core.billing.adapters.wechat import (
     verify_wechat_batch,
 )
 from lifehub.core.billing.types import BillParseError, ParsedBatch, ReconcileResult
+from lifehub.core.billing.adapters.cmb_credit_daily import (
+    is_cmb_credit_daily,
+    parse_cmb_credit_daily_batch,
+)
 from lifehub.core.billing.adapters.cmb_debit_alert import (
     is_cmb_debit_alert,
     parse_cmb_debit_alert_batch,
@@ -44,6 +48,8 @@ def parse_bill_payload(
         doc = parse_html_bytes(raw_bytes, filename=filename) if fmt in {"html", "htm"} else parse_eml_bytes(raw_bytes)
         if is_cmb_debit_alert(doc):
             return parse_cmb_debit_alert_batch(doc)
+        if is_cmb_credit_daily(doc):
+            return parse_cmb_credit_daily_batch(doc)
         try:
             stmt, recon = parse_statement_document(doc)
         except StatementParseError as exc:

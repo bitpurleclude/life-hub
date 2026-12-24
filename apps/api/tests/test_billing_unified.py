@@ -414,3 +414,91 @@ def test_cmb_debit_alert_parsing_and_pipeline_ingest(tmp_path: Path):
         assert res2["rows_new"] == 1
     finally:
         led.conn.close()
+
+
+def test_cmb_credit_daily_butler_parsing_and_no_supersede(tmp_path: Path):
+    from email.message import EmailMessage
+
+    from lifehub.bill_pipeline import BillPipeline
+    from lifehub.core.billing.registry import parse_bill_payload
+    from lifehub.core.statements import detect_bank, parse_eml_bytes
+
+    def _build_daily(date_str: str, rows_html: str, *, forwarded: bool = True) -> bytes:
+        hdr = (
+            "<div>发件人：招商银行信用卡 &lt;ccsvc@message.cmbchina.com&gt;<br>主题：每日信用管家</div>"
+            if forwarded
+            else ""
+        )
+        html = f"""
+        <html><body>
+          {hdr}
+          <div>尊敬的客户，截至昨日最后一笔交易，您的额度和积分信息如下：</div>
+          <table><tr><td>可用额度 ￥10,000.00</td><td>积分余额 100</td></tr></table>
+          <div>{date_str}&nbsp;您的消费明细如下：</div>
+          <table>{rows_html}</table>
+        </body></html>
+        """
+        msg = EmailMessage()
+        msg["From"] = "my-primary@example.invalid" if forwarded else "ccsvc@message.cmbchina.com"
+        msg["To"] = "ledger@example.invalid"
+        msg["Subject"] = "转发：每日信用管家" if forwarded else "每日信用管家"
+        msg["Date"] = "Thu, 24 Dec 2026 22:00:00 +0800"
+        msg.set_content(html, subtype="html", charset="utf-8")
+        return msg.as_bytes()
+
+    day1_rows = """
+      <tr><td>10:15:30</td></tr><tr><td>CNY&nbsp;42.50</td></tr><tr><td>尾号8888&nbsp;消费&nbsp;京东支付-示例工具店</td></tr>
+      <tr><td>12:20:00</td></tr><tr><td>CNY&nbsp;88.00</td></tr><tr><td>尾号8888&nbsp;消费&nbsp;支付宝-示例餐饮店</td></tr>
+      <tr><td>15:05:10</td></tr><tr><td>CNY&nbsp;15.00</td></tr><tr><td>尾号8888&nbsp;消费&nbsp;财付通-示例便利店</td></tr>
+      <tr><td>18:00:00</td></tr><tr><td>USD&nbsp;9.99</td></tr><tr><td>尾号8888&nbsp;消费&nbsp;DEMO CLOUD INC</td></tr>
+    """
+    day2_rows = """
+      <tr><td>09:30:00</td></tr><tr><td>CNY&nbsp;20.00</td></tr><tr><td>尾号8888&nbsp;退款&nbsp;支付宝-示例餐饮店</td></tr>
+      <tr><td>14:00:00</td></tr><tr><td>CNY&nbsp;500.00</td></tr><tr><td>尾号8888&nbsp;还款&nbsp;掌上生活还款</td></tr>
+    """
+    eml1 = _build_daily("2026/12/23", day1_rows, forwarded=True)
+    eml2 = _build_daily("2026/12/24", day2_rows, forwarded=False)
+
+    # 不应被月度信用卡对账单检测器误捕获
+    assert detect_bank(parse_eml_bytes(eml1)) is None
+
+    b1, r1 = parse_bill_payload(file_format="eml", raw_bytes=eml1, filename="d1.eml")
+    assert b1.channel == "cmb_credit"
+    assert b1.bill_period == "2026-12-23"
+    assert r1.ok is True
+    assert len(b1.transactions) == 4
+    assert b1.transactions[0].pay_channel == "京东支付"
+    assert b1.transactions[0].amount_yuan == -42.5
+    assert b1.transactions[1].pay_channel == "支付宝"
+    assert b1.transactions[2].pay_channel == "微信支付"
+    assert b1.transactions[3].orig_currency == "USD"
+    assert b1.transactions[3].orig_amount == 9.99
+    assert b1.transactions[3].amount_yuan == 0.0
+
+    # 连续两天入库，互不 superseded，且不污染月度 bill_statements 表
+    db_path = tmp_path / "ledger.db"
+    led = connect(db_path)
+    try:
+        settings = Settings(
+            data_root=DEMO_ROOT,
+            demo=False,
+            state_db=tmp_path / "state.db",
+            web_dist=None,
+            ledger_db=db_path,
+            statement_dir=tmp_path / "statements",
+            radar_scheduler_enabled=False,
+            statement_sync_scheduler_enabled=False,
+        )
+        pipe = BillPipeline(settings=settings, ledger_provider=lambda: led)
+        res1 = pipe.ingest_file(eml1, filename="mail_1.eml", source_type="mail_imap", require_recognized=True)
+        res2 = pipe.ingest_file(eml2, filename="mail_2.eml", source_type="mail_imap", require_recognized=True)
+        assert res1["status"] == "imported" and res1["rows_new"] == 4
+        assert res2["status"] == "imported" and res2["rows_new"] == 2
+        docs = led.list_bill_documents(limit=10)
+        assert [d["status"] for d in docs] == ["imported", "imported"]
+        assert led.list_statements(limit=10) == []
+        # 同日重复邮件严格幂等
+        res_dup = pipe.ingest_file(eml1, filename="mail_1.eml", source_type="mail_imap", require_recognized=True)
+        assert res_dup["status"] == "duplicate"
+    finally:
+        led.conn.close()
